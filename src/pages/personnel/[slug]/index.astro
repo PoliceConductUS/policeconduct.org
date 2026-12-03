@@ -656,7 +656,7 @@ const structuredData = {
     <PersonnelArrestProfiles profiles={arrestProfiles} />
     <CoverageLinks links={coverageLinks} />
     {licensing.licenses.length ? (
-      <section class="personnel-panel personnel-panel-wide">
+      <section class="personnel-panel">
         <div class="personnel-panel-heading">
           <h2>Licenses &amp; certification</h2>
           <p>Licenses issued to this individual by a licensing authority.</p>
@@ -704,7 +704,7 @@ const structuredData = {
     ) : null}
 
     {licensing.timeline.length ? (
-      <section class="personnel-panel personnel-panel-wide">
+      <section class="personnel-panel">
         <div class="personnel-panel-heading">
           <h2>License history</h2>
           <p>Certification actions across all licenses, most recent first.</p>
@@ -714,7 +714,7 @@ const structuredData = {
     ) : null}
 
     {discipline.length ? (
-      <section id="discipline" class="personnel-panel personnel-panel-wide">
+      <section id="discipline" class="personnel-panel">
         <div class="personnel-panel-heading">
           <h2>Discipline</h2>
           <p>Disciplinary or administrative certification actions.</p>
@@ -724,7 +724,7 @@ const structuredData = {
     ) : null}
 
     {education.length ? (
-      <section class="personnel-panel personnel-panel-wide">
+      <section class="personnel-panel">
         <div class="personnel-panel-heading">
           <h2>Education &amp; training</h2>
           <p>Recorded courses, newest completion dates first.</p>
@@ -733,12 +733,12 @@ const structuredData = {
       </section>
     ) : null}
 
-    <section class="personnel-panel personnel-panel-wide">
-      <div class="personnel-panel-heading">
-        <h2>Civil Cases</h2>
-        <p>Cases connected through agency assignments.</p>
-      </div>
-      {civilCasesWithPaths.length ? (
+    {civilCasesWithPaths.length ? (
+      <section class="personnel-panel">
+        <div class="personnel-panel-heading">
+          <h2>Civil Cases</h2>
+          <p>Cases connected through agency assignments.</p>
+        </div>
         <div class="personnel-table-wrap">
           <table class="personnel-mini-table">
             <thead>
@@ -767,8 +767,8 @@ const structuredData = {
             </tbody>
           </table>
         </div>
-      ) : null}
-    </section>
+      </section>
+    ) : null}
 
     <PersonnelAssignments
       assignmentHistory={assignmentHistory}
@@ -964,12 +964,13 @@ const structuredData = {
     margin: 0;
   }
 
-  .personnel-section-grid {
-    align-items: stretch;
+  .personnel-footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
   }
 
   :global(.personnel-panel) {
-    min-height: 15rem;
     padding: 1rem 1.1rem;
   }
 
@@ -1008,16 +1009,6 @@ const structuredData = {
     font-size: 0.68rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-  }
-
-  @media (min-width: 992px) {
-    .personnel-section-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    :global(.personnel-panel-wide) {
-      grid-column: span 2;
-    }
   }
 
   @media (max-width: 991.98px) {
