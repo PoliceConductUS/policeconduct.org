@@ -26,6 +26,7 @@ async function check(
     absences = [],
     htmlRoutes = [],
     redirectMap,
+    pagePath = [],
   } = {},
 ) {
   const cwd = await mkdtemp(path.join(tmpdir(), "route-coverage-"));
@@ -37,6 +38,13 @@ async function check(
     await writeFile(
       path.join(cwd, "dist/_redirect-map.json"),
       redirectMap ?? JSON.stringify({ redirects }),
+    );
+  }
+  if (pagePath !== null) {
+    await mkdir(path.join(cwd, ".release"), { recursive: true });
+    await writeFile(
+      path.join(cwd, ".release/page-path.json"),
+      typeof pagePath === "string" ? pagePath : JSON.stringify(pagePath),
     );
   }
   for (const route of htmlRoutes) {
@@ -206,4 +214,84 @@ test("retired pagination is covered by its terminal wildcard redirect", async (t
     redirects: [{ from: "/law-enforcement-agency/tx/page/*", to: "/tx/" }],
   });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("a removed page whose own row is aged_out passes", async (t) => {
+  const r = await check(t, {
+    prior: ["/tx/a/b/agency-x/"],
+    pagePath: [{ path: "/tx/a/b/agency-x/", status: "aged_out" }],
+  });
+  assert.equal(r.status, 0, r.stderr);
+});
+test("a removed list page whose own row is aged_out passes", async (t) => {
+  const r = await check(t, {
+    prior: ["/tx/a/b/civil-cases/"],
+    pagePath: [{ path: "/tx/a/b/civil-cases/", status: "aged_out" }],
+  });
+  assert.equal(r.status, 0, r.stderr);
+});
+test("a removed published page fails", async (t) => {
+  const r = await check(t, {
+    prior: ["/tx/a/b/agency-x/"],
+    pagePath: [{ path: "/tx/a/b/agency-x/", status: "published" }],
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /\/tx\/a\/b\/agency-x\//);
+});
+test("a URL with no row fails", async (t) => {
+  assert.equal((await check(t, { prior: ["/tx/a/b/agency-x/"] })).status, 1);
+});
+test("a missing page/2/ of a built list passes", async (t) => {
+  const r = await check(t, {
+    prior: ["/tx/reports/page/2/"],
+    current: ["/", "/tx/reports/"],
+    pagePath: [{ path: "/tx/reports/", status: "published" }],
+  });
+  assert.equal(r.status, 0, r.stderr);
+});
+test("page of an aged-out list passes", async (t) => {
+  const r = await check(t, {
+    prior: ["/tx/reports/page/2/"],
+    pagePath: [{ path: "/tx/reports/", status: "aged_out" }],
+  });
+  assert.equal(r.status, 0, r.stderr);
+});
+test("a missing watch page of an aged_out case passes", async (t) => {
+  const r = await check(t, {
+    prior: ["/civil-cases/c/watch/abc123/"],
+    pagePath: [{ path: "/civil-cases/c/", status: "aged_out" }],
+  });
+  assert.equal(r.status, 0, r.stderr);
+});
+test("a missing watch page of a published case fails", async (t) => {
+  const r = await check(t, {
+    prior: ["/civil-cases/c/watch/abc123/"],
+    pagePath: [{ path: "/civil-cases/c/", status: "published" }],
+  });
+  assert.equal(r.status, 1);
+});
+test("a row is matched by exact path, not prefix", async (t) => {
+  const r = await check(t, {
+    prior: ["/tx/a/b/agency-x/"],
+    pagePath: [{ path: "/tx/a/b/", status: "aged_out" }],
+  });
+  assert.equal(r.status, 1);
+});
+test("every failure is printed", async (t) => {
+  const prior = Array.from({ length: 60 }, (_, i) => `/personnel/p-${i}/`);
+  const r = await check(t, { prior });
+  for (const p of prior)
+    assert.match(r.stderr, new RegExp(p.replaceAll("/", "\\/")));
+});
+test("a missing page list fails", async (t) => {
+  assert.equal(
+    (await check(t, { pagePath: null, absences: [absence] })).status,
+    1,
+  );
+});
+test("a malformed page list fails", async (t) => {
+  assert.equal(
+    (await check(t, { pagePath: "{}", absences: [absence] })).status,
+    1,
+  );
 });
