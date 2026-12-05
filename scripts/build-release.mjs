@@ -63,6 +63,8 @@ const options = {
 
 rmSync(".release/id", { force: true });
 rmSync(".release/data", { recursive: true, force: true });
+rmSync(".release/refreshed-at", { force: true });
+rmSync(".release/page-path.json", { force: true });
 mkdirSync(".release", { recursive: true });
 writeFileSync(
   ".release/source.json",
@@ -70,6 +72,11 @@ writeFileSync(
 );
 execFileSync("npm", ["run", "build:site"], options);
 execFileSync(process.execPath, ["scripts/write-release-news.mjs"], options);
+execFileSync(
+  process.execPath,
+  ["scripts/verify-refresh-unchanged.mjs"],
+  options,
+);
 execFileSync(
   process.execPath,
   ["scripts/release-files.mjs", "--record", releaseId],

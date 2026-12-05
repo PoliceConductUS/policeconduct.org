@@ -192,6 +192,10 @@ test("successful builds bind matching folder IDs to the site and private roster;
       new URL("terraform-outputs.mjs", import.meta.url),
       join(dir, "scripts/terraform-outputs.mjs"),
     );
+    writeFileSync(
+      join(dir, "scripts/verify-refresh-unchanged.mjs"),
+      "process.exit(Number(process.env.REFRESH_EXIT ?? 0));",
+    );
     const commit = initializeRepository(dir);
     const build = (env = {}) =>
       spawnSync(process.execPath, ["scripts/build-release.mjs"], {
@@ -226,6 +230,18 @@ test("successful builds bind matching folder IDs to the site and private roster;
     writeFileSync(join(dir, "scripts/write-release-news.mjs"), original + "\n");
     assert.match(build().stderr, /clean repository/);
     writeFileSync(join(dir, "scripts/write-release-news.mjs"), original);
+    assert.notEqual(build({ REFRESH_EXIT: "1" }).status, 0);
+    assert.throws(() => readFileSync(join(dir, ".release/id")), {
+      code: "ENOENT",
+    });
+    mkdirSync(join(dir, ".release"), { recursive: true });
+    writeFileSync(join(dir, ".release/refreshed-at"), "stale\n");
+    writeFileSync(join(dir, ".release/page-path.json"), "[]");
+    assert.notEqual(build({ BUILD_EXIT: "1" }).status, 0);
+    for (const stale of ["refreshed-at", "page-path.json"])
+      assert.throws(() => readFileSync(join(dir, ".release", stale)), {
+        code: "ENOENT",
+      });
     const ids = new Set();
     for (const [pr, exit] of [
       ["", "0"],
@@ -415,6 +431,10 @@ test("a production release build is given the Sentry token from Parameter Store,
       join(dir, "bin/aws"),
       '#!/bin/sh\necho "aws $*" >> "$AWS_LOG"\nprintf "%s\\tstored-token\\n" "${PARAMETER_TYPE:-SecureString}"\n',
       { mode: 0o755 },
+    );
+    writeFileSync(
+      join(dir, "scripts/verify-refresh-unchanged.mjs"),
+      "process.exit(Number(process.env.REFRESH_EXIT ?? 0));",
     );
     initializeRepository(dir);
     const awsLog = join(dir, "calls");
