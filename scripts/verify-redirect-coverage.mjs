@@ -5,7 +5,14 @@
 //   (b) redirect to a static route that is NOT itself a redirect source
 //       (single hop => no chains, no cycles, no redirect-to-404), or
 //   (c) explicitly listed in route-absences.json with a reason (normal 404).
-//       Absence does not mean permanent removal or promise a return date.
+//       Absence does not mean permanent removal or promise a return date, or
+//   (d) a page whose own row in .release/page-path.json is "aged_out" (intake
+//       stopped publishing it). A page/<N>/ or watch/<segment>/ URL passes when
+//       its page URL (that suffix removed) is "aged_out" there; a page/<N>/ URL
+//       also passes when its page URL is a route in this build.
+//
+// .release/page-path.json is a JSON array of { path, status } entries with
+// status "published" or "aged_out". A missing or malformed file fails.
 //
 // Prior sitemap source (env PRIOR_SITEMAP), in preference order:
 //   - the previous build's sitemap (e.g. a synced builds/<prev-sha>/sitemap-index.xml
@@ -69,22 +76,20 @@ const loadSitemapPaths = async (source) => {
   return paths;
 };
 
+// A missing or unreadable map must fail: read as empty, every retired URL
+// would look uncovered for the wrong reason, or a broken build would pass.
 const loadRedirects = async () => {
-  try {
-    const raw = await readFile(
-      path.join(DIST_DIR, "_redirect-map.json"),
-      "utf8",
-    );
-    const { redirects: list } = JSON.parse(raw);
-    const map = new Map();
-    for (const entry of list) {
-      if (entry && entry.from && entry.to)
-        map.set(toPath(entry.from), toPath(entry.to));
-    }
-    return map;
-  } catch {
-    return new Map();
+  const mapPath = path.join(DIST_DIR, "_redirect-map.json");
+  const { redirects: list } = JSON.parse(await readFile(mapPath, "utf8"));
+  if (!Array.isArray(list)) {
+    throw new Error(`${mapPath} must contain a redirects array.`);
   }
+  const map = new Map();
+  for (const entry of list) {
+    if (entry && entry.from && entry.to)
+      map.set(toPath(entry.from), toPath(entry.to));
+  }
+  return map;
 };
 
 const hasGeneratedRoute = async (route) => {
@@ -122,6 +127,24 @@ const loadAbsences = async () => {
   return paths;
 };
 
+const loadPagePath = async () => {
+  const entries = JSON.parse(
+    await readFile(path.resolve(".release", "page-path.json"), "utf8"),
+  );
+  const statuses = new Set(["published", "aged_out"]);
+  if (
+    !Array.isArray(entries) ||
+    !entries.every(
+      (entry) => typeof entry?.path === "string" && statuses.has(entry.status),
+    )
+  ) {
+    throw new Error(
+      ".release/page-path.json must contain an array of { path, status } entries with status published or aged_out.",
+    );
+  }
+  return new Map(entries.map((entry) => [entry.path, entry.status]));
+};
+
 const main = async () => {
   const prior = process.env.PRIOR_SITEMAP?.trim() || DEFAULT_PRIOR;
   if (prior.toLowerCase() === "skip" || prior.toLowerCase() === "none") {
@@ -141,10 +164,11 @@ const main = async () => {
     process.exitCode = 1;
     return;
   }
-  const [newPaths, redirects, absences] = await Promise.all([
+  const [newPaths, redirects, absences, pagePath] = await Promise.all([
     loadSitemapPaths(path.join(DIST_DIR, "sitemap-index.xml")),
     loadRedirects(),
     loadAbsences(),
+    loadPagePath(),
   ]);
   const redirectSources = new Set(redirects.keys());
 
@@ -165,6 +189,16 @@ const main = async () => {
     }
   }
 
+  const isPageRemoved = async (p) => {
+    const suffix = p.match(/^(.*\/)(page\/\d+|watch\/[^/]+)\/$/);
+    const pageUrl = suffix ? suffix[1] : p;
+    if (pagePath.get(pageUrl) === "aged_out") return true;
+    return (
+      suffix?.[2].startsWith("page/") === true &&
+      (newPaths.has(pageUrl) || (await hasGeneratedRoute(pageUrl)))
+    );
+  };
+
   // Current routes and redirects take precedence over an old absence record.
   let covered = 0;
   let absent = 0;
@@ -183,6 +217,8 @@ const main = async () => {
       covered += 1; // target validity already checked above
     } else if (absences.has(p)) {
       absent += 1;
+    } else if (await isPageRemoved(p)) {
+      absent += 1;
     } else {
       failures.push(
         `missing route with no redirect or recorded absence (would 404): ${p}`,
@@ -198,9 +234,7 @@ const main = async () => {
 
   if (failures.length) {
     console.error(`Redirect-coverage guard failed (${failures.length}):`);
-    for (const f of failures.slice(0, 50)) console.error(`- ${f}`);
-    if (failures.length > 50)
-      console.error(`… and ${failures.length - 50} more`);
+    for (const f of failures) console.error(`- ${f}`);
     process.exitCode = 1;
     return;
   }
