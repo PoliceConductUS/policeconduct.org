@@ -132,9 +132,13 @@ Each is specified in the section named.
   state chain of an agency in `reached_record` stops the refresh ("The agency rule", "The
   refresh").
 - A build fails when another refresh replaced its data before it
-  finished (`.release/refresh-id`, "The refresh").
+  finished (`.release/refreshed-at`, "The refresh").
 - The refresh is called by the website build with `SITE_AS_OF` or the
   UTC date ("The refresh").
+- The report summary's single `agencyName`, `agencySlug` and
+  `agencyCanonicalPath` fields are deleted: no page renders them, and a
+  report's agencies are those of the officers it names
+  (`site_report_personnel`), which the report page already shows.
 - In the redirect check, the lookup drops a trailing `page/N/` or
   `watch/{videoId}/`, and a removed `page/N/` page passes when its list
   page is still built ("Website changes"), an exception to the 2026-12-04
@@ -193,8 +197,8 @@ Start and end are each resolved as:
 
 - the stored `start_date` / `end_date`;
 - when that column is null, `data_source_values -> 'start_date' ->>
-  'effective_value'` / `data_source_values -> 'end_date' ->>
-  'effective_value'`;
+'effective_value'` / `data_source_values -> 'end_date' ->>
+'effective_value'`;
 - absent when both are null; otherwise valid only when it matches
   `^\d{4}-\d{2}-\d{2}$` and `pg_input_is_valid` accepts it as a date,
   and invalid otherwise.
@@ -204,12 +208,12 @@ Start and end are each resolved as:
 With a start that is absent or a date on or before as-of, and, when both
 are present, an end on or after the start:
 
-| End | `reported_employment` | Status |
-| --- | --- | --- |
-| a date before as-of | any | `Former` |
-| a date on or after as-of | any | `Current` |
-| absent | `not_employed` | `Former`, end unknown |
-| absent | `employed` or null | `Current` |
+| End                      | `reported_employment` | Status                |
+| ------------------------ | --------------------- | --------------------- |
+| a date before as-of      | any                   | `Former`              |
+| a date on or after as-of | any                   | `Current`             |
+| absent                   | `not_employed`        | `Former`, end unknown |
+| absent                   | `employed` or null    | `Current`             |
 
 `employment_status` returns only `Current`, `Former`, or `Unknown`. Every other row is
 `Unknown`: an invalid start or end, a start after
@@ -259,11 +263,11 @@ before does not.
 
 [intake] table `public.state_filing_period`:
 
-| Column | Type |
-| --- | --- |
+| Column             | Type                                                                        |
+| ------------------ | --------------------------------------------------------------------------- |
 | `location_path_id` | text primary key, references `location_path`; the row must be level `state` |
-| `years` | integer not null, greater than 0 |
-| `citation` | text not null |
+| `years`            | integer not null, greater than 0                                            |
+| `citation`         | text not null                                                               |
 
 Rows come only from the manual source (`sources/org/policeconduct/manual`)
 as a new record kind `StateFilingPeriod` (migration, spec, artifact kind
@@ -274,19 +278,19 @@ with `LocationPaths` and `LocationPathAliases`, which runs before any
 source that calls `data.agencies`. Outside a
 reset (`data update` does not run the manual source), the rows must already
 exist; `selected_agency` raising on a missing period is the guard. Record
-shape: `{state: "/tx/",
-years: 2, citation: "Tex. Civ. Prac. & Rem. Code § 16.003"}`; `state` must
+shape: `{location_path_id: "/tx/",
+years: 2, citation: "Tex. Civ. Prac. & Rem. Code § 16.003"}`; `location_path_id` must
 resolve to exactly one `location_path` row of level `state`, or the import
 fails.
 
 Initial rows, one per state with an agency that is not a federal office:
 
-| State | Years | Citation |
-| --- | --- | --- |
-| `/tx/` | 2 | Tex. Civ. Prac. & Rem. Code § 16.003 |
-| `/mn/` | 6 | Minn. Stat. § 541.05, subd. 1(5) |
-| `/or/` | 2 | Or. Rev. Stat. § 12.110(1) |
-| `/wa/` | 3 | Rev. Code Wash. § 4.16.080(2) |
+| State  | Years | Citation                             |
+| ------ | ----- | ------------------------------------ |
+| `/tx/` | 2     | Tex. Civ. Prac. & Rem. Code § 16.003 |
+| `/mn/` | 6     | Minn. Stat. § 541.05, subd. 1(5)     |
+| `/or/` | 2     | Or. Rev. Stat. § 12.110(1)           |
+| `/wa/` | 3     | Rev. Code Wash. § 4.16.080(2)        |
 
 ## The graph
 
@@ -359,15 +363,15 @@ primary key.
 
 [intake] `meta.approved_edge`:
 
-| Column | Type |
-| --- | --- |
-| `constraint_name` | text |
-| `from_table` | text |
-| `to_table` | text |
-| `key_table` | text, the table that declares the key |
-| `key_columns` | text[], in `conkey` order |
-| `referenced_columns` | text[], in `confkey` order |
-| `distance` | integer, of `to_table` |
+| Column               | Type                                  |
+| -------------------- | ------------------------------------- |
+| `constraint_name`    | text                                  |
+| `from_table`         | text                                  |
+| `to_table`           | text                                  |
+| `key_table`          | text, the table that declares the key |
+| `key_columns`        | text[], in `conkey` order             |
+| `referenced_columns` | text[], in `confkey` order            |
+| `distance`           | integer, of `to_table`                |
 
 Primary key `(constraint_name, key_table)`. Table names are
 schema-qualified (`public.agency`), as in `reached_record`. Every edge between
@@ -461,11 +465,11 @@ Consequences:
 ## The refresh
 
 [intake] PR #99's `public.refresh_site_projections()` is dropped and
-replaced by `public.refresh_site_projections(as_of date) returns bigint`,
+replaced by `public.refresh_site_projections(as_of date) returns timestamptz`,
 `language plpgsql`, one transaction:
 
-1. Replace the one row of `site_refresh(refresh_id bigint generated always
-   as identity, as_of date not null)`.
+1. Replace the one row of `site_refresh(refreshed_at timestamptz not null,
+as_of date not null)`, with `refreshed_at` from `clock_timestamp()`.
 2. `meta.check_graph()`.
 3. Truncate and fill `reached_record` (see "The walk"); `analyze` it.
 4. Refresh every materialized view in a fixed order, each after every
@@ -480,7 +484,7 @@ replaced by `public.refresh_site_projections(as_of date) returns bigint`,
    every review has an `incident_date` is replaced by one that every
    review in `reached_record` has one; plus every `agency` in
    `reached_record` has the place, area, state chain.
-6. Return `refresh_id`.
+6. Return `refreshed_at`.
 
 If any step raises, the transaction rolls back, the previous projections
 stay, and the caller fails.
@@ -489,14 +493,14 @@ Caller: [website] `scripts/refresh-build-projections.mjs` is reduced to
 `select public.refresh_site_projections($1)`, with `$1` the `SITE_AS_OF`
 environment variable or, when unset, the UTC date. `npm run build`,
 `scripts/dev.mjs`, and e2e run the refresh. When `RELEASE_ID` is set (only
-`npm run build` sets it), it writes the returned `refresh_id` to
-`.release/refresh-id` and every `page_path` row, as a JSON array of
+`npm run build` sets it), it writes the returned `refreshed_at` to
+`.release/refreshed-at` and every `page_path` row, as a JSON array of
 objects with the row's columns, to `.release/page-path.json`, both git-ignored and outside `dist/`.
 `scripts/build-release.mjs`
 removes both files at start with `.release/id` and `.release/data`, and,
 after `scripts/write-release-news.mjs` and before writing `.release/id`,
 runs `scripts/verify-refresh-unchanged.mjs`, a new script that fails when
-`site_refresh.refresh_id` no longer equals `.release/refresh-id`.
+`site_refresh.refreshed_at` no longer equals `.release/refreshed-at`.
 `scripts/deploy-release-guard.test.mjs` stubs it as it stubs
 `write-release-news.mjs`.
 
@@ -556,26 +560,26 @@ ones. A route with a `page_path` row is built exactly when that row is
 `published`; other routes follow this table. Routes not listed are
 unchanged.
 
-| Route | Owning row | List contents |
-| --- | --- | --- |
-| `{loc}` | reached `location_path` | reached `location_path` children (direct); reached `agency` rows within; reached `reviews` within; reached `civil_cases` linked to reached `agency` rows within |
-| `/{state}/counties/`, `/{state}/{area}/places/`, `/{state}/{area}/{place}/agencies/` and their `page/N/` | reached `location_path` | reached direct children, or reached `agency` rows at the place |
-| `{loc}reports/`, `{loc}reports/{yyyy}/`, `{loc}reports/{yyyy}/{mm}/`, `{loc}reports/{yyyy}/{mm}/{dd}/` | reached `location_path` | reached `reviews` within |
-| `{loc}civil-cases/` | reached `location_path` | reached `civil_cases` linked to reached `agency` rows within |
-| `/{state}/{area}/{place}/{agency}/` and its `personnel/`, `reports/`, `civil-cases/`, with `page/N/` under `reports/` and `civil-cases/` | reached `agency` | all related: its `personnel` (one entry per person, rows nested); `reviews` and `civil_cases` through its `agency_personnel`; a separate "Cases from staff members' other jobs" section (in-flight `agency-staff-other-job-cases`); each case is a link when reached and text otherwise; the agency's `civil-cases/` route exists when either list has rows |
-| `/{state}/{area}/{place}/reports/{yyyy}/{mm}/{dd}/{slug}/` and its `watch/{videoId}/` | reached `reviews` | all related: `review_personnel` with `personnel` and `agency`; `review_links` with `civil_cases`; location breadcrumb |
-| `/civil-cases/{slug}/` and its `watch/{videoId}/` | reached `civil_cases` | all related: `civil_case_personnel` with `personnel` and `agency`; `civil_case_links`; linking `reviews` |
-| `/civil-cases/` and `page/N/` | — | reached only |
-| `/personnel/{slug}/` and its `reports/`, `civil-cases/` (`arrests/`, `salary/`, `liability-costs/` not built today; unchanged) | reached `personnel` | all related: every `agency_personnel` row with its `agency`; `license`, `license_action`, `discipline`, `personnel_education`, `personnel_photo`, `arrest_profile`, `coverage_links`; `reviews` and `civil_cases` through every one of their `agency_personnel` rows |
-| `/personnel/` | — | reached `personnel` with a `Current` row, with the state counts from the same rows |
-| `/federal/` | — | every `federal_agency` |
-| `/federal/{slug}/` | `federal_agency` | its federal offices |
-| `/federal/{slug}/personnel/`, `reports/`, `civil-cases/` | `federal_agency` | reached rows of its federal offices; its personnel count equals the `personnel/` list length, and `site_federal_agency_count.current_personnel_count` is an unlinked subcount |
-| `/federal/reports/`, `civil-cases/`, `budget/`, `liability-costs/`, `outcomes-by-income/` | — | reached rows of every federal office; budget routes unchanged |
-| `/{state}/licensing-authority/` and its `data-annotations/` | reached `licensing_authority` | all related; each person is a link by the `page_path` rule |
-| `data-annotations` routes and CSV | — | as in "Annotations" |
-| `/find-records/data.json` | — | reached only |
-| home page | — | state tiles count reached `agency`, `reviews`, and `civil_cases` within, and `personnel` as `/personnel/` counts them; `coverage_homepage_placements` whose `coverage_links` row is reached |
+| Route                                                                                                                                    | Owning row                    | List contents                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{loc}`                                                                                                                                  | reached `location_path`       | reached `location_path` children (direct); reached `agency` rows within; reached `reviews` within; reached `civil_cases` linked to reached `agency` rows within                                                                                                                                                                                             |
+| `/{state}/counties/`, `/{state}/{area}/places/`, `/{state}/{area}/{place}/agencies/` and their `page/N/`                                 | reached `location_path`       | reached direct children, or reached `agency` rows at the place                                                                                                                                                                                                                                                                                              |
+| `{loc}reports/`, `{loc}reports/{yyyy}/`, `{loc}reports/{yyyy}/{mm}/`, `{loc}reports/{yyyy}/{mm}/{dd}/`                                   | reached `location_path`       | reached `reviews` within                                                                                                                                                                                                                                                                                                                                    |
+| `{loc}civil-cases/`                                                                                                                      | reached `location_path`       | reached `civil_cases` linked to reached `agency` rows within                                                                                                                                                                                                                                                                                                |
+| `/{state}/{area}/{place}/{agency}/` and its `personnel/`, `reports/`, `civil-cases/`, with `page/N/` under `reports/` and `civil-cases/` | reached `agency`              | all related: its `personnel` (one entry per person, rows nested); `reviews` and `civil_cases` through its `agency_personnel`; a separate "Cases from staff members' other jobs" section (in-flight `agency-staff-other-job-cases`); each case is a link when reached and text otherwise; the agency's `civil-cases/` route exists when either list has rows |
+| `/{state}/{area}/{place}/reports/{yyyy}/{mm}/{dd}/{slug}/` and its `watch/{videoId}/`                                                    | reached `reviews`             | all related: `review_personnel` with `personnel` and `agency`; `review_links` with `civil_cases`; location breadcrumb                                                                                                                                                                                                                                       |
+| `/civil-cases/{slug}/` and its `watch/{videoId}/`                                                                                        | reached `civil_cases`         | all related: `civil_case_personnel` with `personnel` and `agency`; `civil_case_links`; linking `reviews`                                                                                                                                                                                                                                                    |
+| `/civil-cases/` and `page/N/`                                                                                                            | —                             | reached only                                                                                                                                                                                                                                                                                                                                                |
+| `/personnel/{slug}/` and its `reports/`, `civil-cases/` (`arrests/`, `salary/`, `liability-costs/` not built today; unchanged)           | reached `personnel`           | all related: every `agency_personnel` row with its `agency`; `license`, `license_action`, `discipline`, `personnel_education`, `personnel_photo`, `arrest_profile`, `coverage_links`; `reviews` and `civil_cases` through every one of their `agency_personnel` rows                                                                                        |
+| `/personnel/`                                                                                                                            | —                             | reached `personnel` with a `Current` row, with the state counts from the same rows                                                                                                                                                                                                                                                                          |
+| `/federal/`                                                                                                                              | —                             | every `federal_agency`                                                                                                                                                                                                                                                                                                                                      |
+| `/federal/{slug}/`                                                                                                                       | `federal_agency`              | its federal offices                                                                                                                                                                                                                                                                                                                                         |
+| `/federal/{slug}/personnel/`, `reports/`, `civil-cases/`                                                                                 | `federal_agency`              | reached rows of its federal offices; its personnel count equals the `personnel/` list length, and `site_federal_agency_count.current_personnel_count` is an unlinked subcount                                                                                                                                                                               |
+| `/federal/reports/`, `civil-cases/`, `budget/`, `liability-costs/`, `outcomes-by-income/`                                                | —                             | reached rows of every federal office; budget routes unchanged                                                                                                                                                                                                                                                                                               |
+| `/{state}/licensing-authority/` and its `data-annotations/`                                                                              | reached `licensing_authority` | all related; each person is a link by the `page_path` rule                                                                                                                                                                                                                                                                                                  |
+| `data-annotations` routes and CSV                                                                                                        | —                             | as in "Annotations"                                                                                                                                                                                                                                                                                                                                         |
+| `/find-records/data.json`                                                                                                                | —                             | reached only                                                                                                                                                                                                                                                                                                                                                |
+| home page                                                                                                                                | —                             | state tiles count reached `agency`, `reviews`, and `civil_cases` within, and `personnel` as `/personnel/` counts them; `coverage_homepage_placements` whose `coverage_links` row is reached                                                                                                                                                                 |
 
 A person's headline agency keeps PR #99's rule, picking from all their
 `agency_personnel` rows; it is a link only when the agency is reached.
@@ -658,7 +662,7 @@ so a link to a `page/N/` URL is null.
   that points at an MN roster job row points at the new key (today 1
   `coverage_link_agency_personnel` row, from `org/psvproject/arrest-tracker`,
   and no `discipline_agency_personnel` row). Current roster rows set `reported_employment =
-  employed`; a license that leaves the roster keeps its row and its
+employed`; a license that leaves the roster keeps its row and its
   `reported_employment = employed` (MN POST gives no end date).
 - Clearinghouse (`sources/net/clearinghouse/api/transform.ts`): delete the
   `filed < minYear` drop, a transform-time drop of valid records,
@@ -718,8 +722,8 @@ The website reads intake's `site_*` views and decides nothing.
 - Every other reader of `build_page_payload` reads the `site_*` page
   views and `page_path` instead: `src/lib/data/agencies.ts`,
   `agency-detail.ts`, `build-payloads.ts`, `civic-topic-records.ts`
-  (which also stops reading `location_path_closure` and uses
-  `site_location_ancestor`),
+  (which reads `site_civil_case_scope` by `scope_path` in place of its
+  own case SQL and `location_path_closure`),
   `civil-litigation-detail.ts`, `data-annotations.ts`,
   `federal-agencies.ts`, `personnel.ts`, `src/lib/report-detail.ts`,
   `src/lib/sitemap-lastmod.js`, `src/pages/personnel/[slug]/index.astro`,
@@ -794,7 +798,7 @@ product owner as needed.
   evidence and identity" keeps its MN `end_date` null and missing-data
   sentences; those and its other requirements (TCOLE invalid candidates,
   address validation, retired Texas duplicates, deferred MN identities,
-  federal identities, arrest aggregates) move to a surviving spec.
+  federal identities, arrest aggregates) stay in `agency-record-selection`.
 - [intake] `oregon-dpsst`, `mn-post-discipline-coverage`, `assignment-identities` (MN POST rows keyed by agency and license).
 - [intake] PR #99: `site-page-selection-views`, `site-page-views`,
   `site-build-projections`, `site-public-counts`,
@@ -822,7 +826,7 @@ product owner as needed.
 - [intake] PR #99 `person-annotation-attachment` (attachment columns are
   kept; reach replaces page selection).
 - [website] `current-schema-consumers` (the `SITE_AS_OF` caller and the
-  refresh-id check; "Federal office has no current personnel" removed), `public-record-coverage`,
+  refreshed-at check; "Federal office has no current personnel" removed), `public-record-coverage`,
   `agency-browsing`, `annotation-employment`, `public-data-annotations`,
   `civic-index-pages`, `report-pages`, `state-licensing-authority`; in-flight
   `agency-staff-other-job-cases` (reads intake's view instead of its own
@@ -927,7 +931,7 @@ product owner as needed.
 - `scripts/deploy-release-guard.test.mjs`: a failing
   `verify-refresh-unchanged.mjs` fails the build.
 - `verify-refresh-unchanged.mjs` exits non-zero when
-  `site_refresh.refresh_id` differs from `.release/refresh-id`.
+  `site_refresh.refreshed_at` differs from `.release/refreshed-at`.
 - `/personnel/` lists only reached `personnel` with a `Current` row;
   `/find-records/data.json` holds reached rows only; a stored annotation
   link to an unreached page or to a `page/N/` URL has a null url.
