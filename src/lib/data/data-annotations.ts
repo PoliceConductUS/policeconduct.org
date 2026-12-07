@@ -17,7 +17,7 @@ function required(value: unknown, field: string): string {
 // entity_id). Its link is that row's own page: the page_path row of the
 // matching page_type, and only when it is published.
 const attachedPageSql = `
-  select a.*, s.entity_kind, s.entity_id, p.path as record_url, l.label as record_label
+  select a.id, a.field, a.value, a.type, a.message, a.source_namespace, a.source_record_id, a.replacement_value, a.evidence, s.entity_kind, s.entity_id, p.path as record_url, l.label as record_label
   from public.site_annotation s
   join public.data_annotation a on a.id = s.data_annotation_id
   left join (values

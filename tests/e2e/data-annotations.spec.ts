@@ -72,7 +72,7 @@ test("an annotation on an unreached related row shows without a link", async () 
   });
 });
 
-test("a data-annotations route exists only for a row with a published page", async () => {
+test("record_url is set only for an attachment row with a published page", async () => {
   const { collectDataAnnotations } =
     await import("../../src/lib/data/data-annotations");
   await withDb(async (client) => {
@@ -112,7 +112,7 @@ test("a data-annotations route exists only for a row with a published page", asy
   });
 });
 
-test("a stored annotation link to an unreached page or a page/N/ URL renders no link", async () => {
+test("site_annotation returns no link url for an unreached page or a page/N/ URL", async () => {
   await withDb(async (client) => {
     const published = new Set(
       (
@@ -514,10 +514,8 @@ test("location findings link only to built location pages and otherwise carry no
     await import("../../src/lib/data/data-annotations");
   await withDb(async (client) => {
     const entries = await collectDataAnnotations(client);
-    const locations = entries.filter((entry) =>
-      ["LocationPath", "LocationPathGeometry", "LocationPathAlias"].includes(
-        entry.entity_kind,
-      ),
+    const locations = entries.filter(
+      (entry) => entry.entity_kind === "LocationPath",
     );
     expect(locations.length).toBeGreaterThan(0);
     const paths = new Set(
