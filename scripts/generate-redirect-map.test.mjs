@@ -105,10 +105,21 @@ const createFixture = async (
     path.join(cwd, "src/lib/db.js"),
     `const responses = ${JSON.stringify(responses)};
      export const withDb = (run) => run({query: async (sql) => {
-       if (responses.length >= 5 && (!sql.includes("lp.location_path_id = a.location_path_id")
+       if (/build_page_payload/.test(sql)) throw new Error("build_page_payload must not be read.");
+       const joinsPublished = (kind, alias) => new RegExp(
+         "join\\\\s+public\\\\.page_path\\\\s+pp\\\\s+on\\\\s+pp\\\\.entity_kind\\\\s*=\\\\s*'" + kind
+         + "'\\\\s+and\\\\s+pp\\\\.entity_id\\\\s*=\\\\s*" + alias + "\\\\.id\\\\s+and\\\\s+pp\\\\.status\\\\s*=\\\\s*'published'").test(sql);
+       if (/from public\\.agency a\\b/.test(sql) && /canonical_path/.test(sql)
+           && (!sql.includes("lp.location_path_id = a.location_path_id")
            || !sql.includes("lp.path || a.slug || '/' as canonical_path")
-           || !sql.includes("bpp.entity_id = a.id") || /bpp\\.path|payload->/.test(sql))) {
-         throw new Error("Agency route identity must use the agency location join and stored slug; projections only select eligibility.");
+           || !joinsPublished("Agency", "a") || /pp\\.path|payload->/.test(sql))) {
+         throw new Error("Agency route identity must use the agency location join and stored slug; page_path only selects published rows.");
+       }
+       if (/from public\\.civil_cases c\\b/.test(sql) && !joinsPublished("CivilCase", "c")) {
+         throw new Error("Civil-case query must inner join published page_path.");
+       }
+       if (/from public\\.reviews r\\b/.test(sql) && !joinsPublished("Review", "r")) {
+         throw new Error("Report query must inner join published page_path.");
        }
        return {rows: responses.shift()};
      }});`,
