@@ -107,8 +107,7 @@ The `data/` subfolder holds one JSON data file, `tcole-department-types.json`. N
 
 - The file has no `throw` and no try/catch. A rejected `client.query` (for example a missing `public.agency` table) propagates. `[held-counts.js:from public.agency]`
 - `now` must be a `Date`. `[held-counts.js:now.toISOString()]`
-- The optional column `agency.parent_federal_agency_id` and optional table `build_page_payload` are probed first. When one is missing, its figure is null and a limitation is recorded; nothing is thrown. `[held-counts.js:hasFederalParent]`
-- The limitation order is fixed: federal-parent first, page-payload second. `[held-counts.js:hasPagePayload]`
+- The optional column `agency.parent_federal_agency_id` is probed first. When it is missing, its figure is null and a limitation is recorded; nothing is thrown. `[held-counts.js:hasFederalParent]`
 - States are grouped by `upper(btrim(state))` and ordered by count descending, then code ascending, in SQL. `[held-counts.js:upper(btrim(state))]`
 - `totalHeld` is the sum of the per-state counts; `fingerprint.rows` is a separate `count(*)`. `[held-counts.js:const totalHeld = stateRows.reduce]`
 - `federalHeld` counts rows with a non-null federal parent; those rows stay in `byState` and `totalHeld`. `[held-counts.js:where parent_federal_agency_id is not null]`
@@ -176,7 +175,7 @@ The `data/` subfolder holds one JSON data file, `tcole-department-types.json`. N
 
 ## Side Effects
 
-- `held-counts.js` reads the database through the injected client and writes nothing. It reads `information_schema.columns`, `information_schema.tables`, `public.agency` and, when present, `public.build_page_payload`. `[held-counts.js:information_schema.columns]`
+- `held-counts.js` reads the database through the injected client and writes nothing. It reads `information_schema.columns`, `public.agency` and `public.page_path`. `[held-counts.js:information_schema.columns]`
 - `held-counts.js` calls the server functions `current_database()`, `inet_server_addr()` and `inet_server_port()`. `[held-counts.js:inet_server_port()]`
 - `held-counts.js` reads the system clock only through the default `now`. `[held-counts.js:now = new Date()]`
 - `held-counts.js` reads no environment variables and has no file access, console output or module-level mutable state. `[held-counts.js:const limitations = [];]`

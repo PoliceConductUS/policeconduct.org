@@ -147,23 +147,6 @@ const requiredTables = {
     columns: ["id", "agency_id", "phone_number", "created_at"],
     notNull: ["id", "phone_number"],
   },
-  agency_zip_index: {
-    columns: ["postal_code", "agency_id", "relationship_type"],
-    notNull: ["postal_code", "agency_id", "relationship_type"],
-  },
-  build_page_payload: {
-    columns: [
-      "path",
-      "page_type",
-      "entity_id",
-      "payload",
-      "content_hash",
-      "content_updated_at",
-      "generated_at",
-    ],
-    notNull: ["path", "page_type", "payload"],
-    uniqueColumnSets: [["path"]],
-  },
   civil_case_links: {
     columns: [
       "id",
@@ -308,18 +291,6 @@ const requiredTables = {
     columns: ["location_path_id", "boundary"],
     notNull: ["location_path_id", "boundary"],
     uniqueColumnSets: [["location_path_id"]],
-  },
-  location_path_closure: {
-    columns: [
-      "ancestor_location_path_id",
-      "descendant_location_path_id",
-      "depth",
-    ],
-    notNull: [
-      "ancestor_location_path_id",
-      "descendant_location_path_id",
-      "depth",
-    ],
   },
   personnel: {
     columns: [
@@ -473,10 +444,20 @@ const validate = async () => {
     const columnRows = (
       await client.query(
         `
-          select table_name, column_name, is_nullable
-          from information_schema.columns
-          where table_schema = 'public'
-            and table_name = any($1)
+          select
+            table_class.relname as table_name,
+            attribute.attname as column_name,
+            case when attribute.attnotnull then 'NO' else 'YES' end as is_nullable
+          from pg_attribute attribute
+          join pg_class table_class
+            on table_class.oid = attribute.attrelid
+          join pg_namespace namespace
+            on namespace.oid = table_class.relnamespace
+          where namespace.nspname = 'public'
+            and table_class.relkind in ('r', 'v', 'm')
+            and attribute.attnum > 0
+            and not attribute.attisdropped
+            and table_class.relname = any($1)
         `,
         [tableNames],
       )

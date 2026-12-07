@@ -87,7 +87,6 @@ The Site Is A View Of The Database
 - The site never decides what a record says. Statuses, categories, labels, badges, messages and summaries come from database columns. Do not derive them with rules, regular expressions or text matching, and do not rewrite stored text.
 - The site never moves, re-attaches, hides or adds records by its own rules. When the data does not fit a page, stop and report it so intake or the database can change; do not add a site-side rule.
 - The site may read rows, follow recorded relationships, route by database-backed paths, and format values (dates, numbers, sort order, pagination, escaping).
-- Exception: build projections (`scripts/refresh-build-projections.mjs` and the `build_page_payload` rows it writes) may compute counts and rollups from recorded relationships. They follow the scope rules below and add no relationship that the database does not record.
 - When existing site code breaks this rule, remove the logic and move the fact into intake and the database.
 
 Data + Routing Conventions
@@ -95,7 +94,7 @@ Data + Routing Conventions
 - URLs use database-backed slugs. Do not compute slugs during build/runtime.
 - Route pages must resolve every URL/path segment from exact database-backed path data. Do not pass route identity through `getStaticPaths()` props, route props, parallel columns, or precomputed convenience fields. `getStaticPaths()` may enumerate valid params from database-backed paths, but the page render must reload the required entity by exact canonical path/slug and fail loudly if it is missing or the wrong entity type.
 - Do not generate IDs for database entities anywhere in the website, build scripts, seed data, or runtime code. Database entity IDs must come from explicit database or seed data values only.
-- Agency location identity must come from `public.agency.location_path_id` joined to `public.location_path`. Do not reconstruct agency location, agency canonical URLs, or agency route parameters from parallel agency columns, derived slugs, `build_page_payload.path`, or generated path logic.
+- Agency location identity must come from `public.agency.location_path_id` joined to `public.location_path`. Do not reconstruct agency location, agency canonical URLs, or agency route parameters from parallel agency columns, derived slugs, or generated path logic.
 - Seed data and data-loading code must use one authoritative representation for each fact or relationship. Keep required parent/reference identity in the same seed row whenever the table has that relationship column. Do not create parallel source-of-truth structures, derived relationship lists, split seed maps, or other drift-prone implementations unless the user has explicitly approved the architectural compromise.
 - Location-scoped reports and policy context must render only for the exact `location_path_id` they are attached to. Do not inherit, roll up, or cascade `location_reports` or similar location-scoped report records to child or parent locations unless inheritance is explicitly modeled in the database and approved for that report type.
 - Civil-case counts are always distinct cases: one case record is one case, however many entities link to it. Scopes use linked records through `public.civil_case_personnel -> public.agency_personnel -> public.agency -> public.location_path`:
