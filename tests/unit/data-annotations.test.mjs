@@ -290,3 +290,74 @@ test("reference values and internal evidence identifiers are absent from public 
   assert.ok(!csv.includes("canonical-target"));
   assert.ok(!csv.includes("canonical_id"));
 });
+
+test("the annotation collector reads site_annotation and page_path, not build_page_payload", async () => {
+  const { collectDataAnnotations } =
+    await import("../../src/lib/data/data-annotations.ts");
+  const statements = [];
+  const row = (id, kind, url) => ({
+    id,
+    entity_kind: kind,
+    entity_id: `${kind}-1`,
+    record_url: url,
+    record_label: `${kind} label`,
+    type: "warning",
+    field: "end_date",
+    value: "x",
+    message: `message ${id}`,
+    source_namespace: "provider.a",
+    source_record_id: id,
+    replacement_value: null,
+    evidence: null,
+  });
+  const client = {
+    query: async (sql) => {
+      statements.push(sql);
+      return {
+        rows: [
+          row("a", "Agency", null),
+          row("p", "Personnel", "/personnel/x/"),
+        ],
+      };
+    },
+  };
+  const entries = await collectDataAnnotations(client);
+  assert.equal(statements.length, 1);
+  assert.match(statements[0], /public\.site_annotation/);
+  assert.match(statements[0], /public\.page_path/);
+  assert.match(statements[0], /p\.page_type = /);
+  assert.match(statements[0], /p\.status = 'published'/);
+  assert.doesNotMatch(statements[0], /build_page_payload/);
+  assert.deepEqual(
+    entries.map((entry) => [entry.source_record_id, entry.record_url]),
+    [
+      ["a", null],
+      ["p", "/personnel/x/"],
+    ],
+  );
+});
+
+test("the annotation collector fails on an annotation without an owner label", async () => {
+  const { collectDataAnnotations } =
+    await import("../../src/lib/data/data-annotations.ts");
+  const client = {
+    query: async () => ({
+      rows: [
+        {
+          id: "a",
+          entity_kind: "Agency",
+          entity_id: "x",
+          record_url: null,
+          record_label: null,
+          type: "warning",
+          field: "f",
+          value: "v",
+          message: "m",
+          source_namespace: "n",
+          source_record_id: "s",
+        },
+      ],
+    }),
+  };
+  await assert.rejects(collectDataAnnotations(client), /record_label/);
+});

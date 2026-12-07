@@ -6,7 +6,7 @@ Build-time data layer for the Astro site. The files here read the Postgres datab
 
 - Database loaders: `agencies.ts`, `agency-detail.ts`, `arrest-profiles.ts`, `build-payloads.ts`, `civic-topic-records.ts`, `civil-cases.ts`, `civil-litigation-detail.ts`, `coverage.ts`, `data-annotations.ts`, `federal-agencies.ts`, `licensing-authority.ts`, `licensing.ts`, `personnel-education.ts`, `personnel.ts`.
 - Loaders that only reuse another loader in this directory: `civic-scoped-routes.ts`, `reports.ts`, `summaries.ts`.
-- Pure functions with no input or output: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-access.js`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `assignment-status.js`, `civic-index.ts`, `location-paths.ts`, `release-news.ts`, `report-archives.ts`, `report-paths.ts`.
+- Pure functions with no input or output: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `assignment-status.js`, `civic-index.ts`, `location-paths.ts`, `release-news.ts`, `report-archives.ts`, `report-paths.ts`.
 - Static data and types: `annotation-contract.json`, `personnel-topic-config.ts`, `types.ts`.
 
 Citations have the form `[file:text]`. `file` is relative to this directory and `text` appears verbatim in that file. All SQL in this directory is `select` only. Test files (`*.test.*`) are not documented here.
@@ -58,10 +58,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `requireAiComplaintSummary(value): AiComplaintSummary | null` returns `null` for `null`, otherwise validates the value and returns the same object. [ai-complaint-summary.ts:requireAiComplaintSummary]
 - Type `ComplaintSummaryUnavailability`: `reason`, `sourceUrl`, `checkedAt`, `detail`. The reasons are `missing_copy`, `pending`, `retrieval_failed`, `authentication_failed`, `generation_failed`, `available_unsummarized`. [ai-complaint-summary.ts:available_unsummarized]
 - `requireComplaintSummaryUnavailability(value, summary): ComplaintSummaryUnavailability | null` returns `null` for `null`, otherwise validates the value and returns the same object. [ai-complaint-summary.ts:requireComplaintSummaryUnavailability]
-
-### annotation-access.js
-
-- `currentAssignmentSql(alias = "")` returns a SQL predicate string for an open assignment. It requires `end_date is null`, a null `end_date` effective value in `data_source_values`, and either a `start_date` on or before the database's UTC date or a null `start_date` with a null effective value. It runs no query. Only `scripts/refresh-build-projections.mjs` and the e2e test `tests/e2e/data-annotations.spec.ts` still use it; no file in this directory does. [annotation-access.js:currentAssignmentSql]
 
 ### annotation-contract.json
 
@@ -202,12 +198,11 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### data-annotations.ts
 
-- `collectDataAnnotations(client: PoolClient): Promise<AnnotationEntry[]>` builds one entry per active annotation whose owner resolves to a public record. It uses the database client passed in. [data-annotations.ts:export async function collectDataAnnotations]
+- `collectDataAnnotations(client: PoolClient): Promise<AnnotationEntry[]>` builds one entry per active annotation in `public.site_annotation`. It uses the database client passed in. [data-annotations.ts:export async function collectDataAnnotations]
 - `loadDataAnnotations()` returns the result of `collectDataAnnotations` run through `withDb`. [data-annotations.ts:export function loadDataAnnotations()]
-- `collectDataAnnotations` reads the active rows of `public.data_annotation`. [data-annotations.ts:select * from public.data_annotation where status = 'active' order by id]
-- `collectDataAnnotations` reads each owner row from the table and primary key named for its kind in `annotation-contract.json`. [data-annotations.ts:select * from ${descriptor.table} where ${descriptor.primaryKey} = $1]
-- `collectDataAnnotations` reads the public page path from `public.build_page_payload` for page types `agency` and `report_summary`. [data-annotations.ts:select path from public.build_page_payload where entity_id=$1 and page_type=$2]
-- `collectDataAnnotations` checks `public.build_page_payload` for a location page at an exact path. [data-annotations.ts:where page_type='location' and path=$1]
+- `collectDataAnnotations` runs one query that joins `public.site_annotation` to `public.data_annotation` on the annotation id. It returns one entry per `site_annotation` row, ordered by annotation id. [data-annotations.ts:from public.site_annotation s]
+- The same query reads each owner's label from its own table: `agency.name`, `civil_cases.title`, `federal_agency.name`, `licensing_authority.name`, `location_path.display_name`, the joined `personnel` name parts, or `reviews.title`. [data-annotations.ts:union all select 'Review', id, title from public.reviews]
+- `record_url` is the `path` of the `public.page_path` row whose `entity_kind` and `entity_id` equal the annotation's `site_annotation` values, whose `page_type` is that kind's own page type (`agency`, `civil_case`, `federal_agency`, `licensing_authority`, `location`, `personnel` or `report`), and whose `status` is `published`. With no such row it is `null`. [data-annotations.ts:and p.status = 'published']
 
 ### federal-agencies.ts
 
@@ -320,7 +315,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Loaders that inner-join `public.build_page_payload` with `page_type = 'agency'` leave out agencies that have no such row, with no error. This applies to `loadAgencyFinderResults`, `loadAgencyLocationStaticPaths`, `loadAgencyLocationStaticPathsForTopic`, `loadCivilCaseDetail`, and the agencies `loadCivicTopicRecords` lists on each case; its case scope does not join `public.build_page_payload`, so such an agency's cases still count. [agencies.ts:bpp.entity_id = a.id] [civic-topic-records.ts:with scoped_agencies as (]
 - `loadCivicTopicRecords`, `loadAgencyDetail` and the federal loaders count distinct cases linked through `public.civil_case_personnel` to the `public.agency_personnel` rows of the agencies in scope only; a person's assignments at other agencies add nothing. [civic-topic-records.ts:on scoped_agency.id = ao.agency_id]
 - A state licensing authority must sit on a location with `level` equal to `state` and a path of exactly one segment. `licensing-authority.ts` and `licensing.ts` check both conditions. [licensing-authority.ts:Expected exactly one state licensing authority at]
-- `data-annotations.ts` checks only that the authority's location path has exactly one segment; it does not check `level`. [data-annotations.ts:requires a state path.]
 - These loads cache a promise for the life of the process and drop it when it rejects, so the next call loads again: `loadLocationBuildPayloads`, `loadReportSummaryBuildPayloads`, `loadArrestProfilesForPersonnel`, `loadArrestProfilesForAgency`, `loadReleaseCoverage`, `loadDataAnnotations`, the full licensing load, and the two "has rows" sets for discipline and education. [build-payloads.ts:locationPayloadCache = null;] [licensing.ts:allLicensingPromise = null;] [personnel-education.ts:educatedPersonnelPromise = null;]
 
 ### agencies.ts
@@ -364,11 +358,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Throws `AI complaint summary requires a retrieval timestamp with timezone.` when `checkedAt` has no time or no `Z` or offset. [ai-complaint-summary.ts:AI complaint summary requires a retrieval timestamp with timezone.]
 - Throws `A completed summary cannot also be unavailable.` when both a summary and an unavailability value are present. [ai-complaint-summary.ts:A completed summary cannot also be unavailable.]
 - Throws `Invalid complaint summary state.` when `reason` is not one of the six allowed values. [ai-complaint-summary.ts:Invalid complaint summary state.]
-
-### annotation-access.js
-
-- Throws `Invalid assignment alias.` when the alias is non-empty and contains anything other than lower-case letters and underscores. [annotation-access.js:Invalid assignment alias.]
-- "Today" in the predicate is the database's UTC date. [annotation-access.js:current_timestamp at time zone 'UTC']
 
 ### annotation-values.js
 
@@ -477,26 +466,9 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### data-annotations.ts
 
-- Throws `Annotation owner requires {field}.` for a blank `subject_kind`, `subject_id`, parent key, `slug`, `path`, `display_name`, `name`, `title` or `location_path_id`. [data-annotations.ts:Annotation owner requires]
-- Throws `Unknown annotation owner kind {kind}.` when the kind is not in `annotation-contract.json`. [data-annotations.ts:Unknown annotation owner kind]
-- Throws `Missing annotation owner {kind}:{id}.` when the owner row does not exist. [data-annotations.ts:Missing annotation owner]
-- Child kinds resolve to a parent kind through a fixed map of 18 entries (for example `LicenseAction` to `License`, `AgencyPhoneNumber` to `Agency`). Junction kinds (`AgencyPersonnel`, `DisciplineAgencyPersonnel`, `CoverageLinkAgencyPersonnel`, `CivilCasePersonnel`, `ReviewPersonnel`) still resolve to one fixed side; this is a site-chosen owner pending a database display-record column. [data-annotations.ts:CoverageLinkAgencyPersonnel: ["AgencyPersonnel", "agency_personnel_id"]]
-- A `Personnel` owner links to `/personnel/{slug}/`. [data-annotations.ts:/personnel/]
-- A `FederalAgency` owner links to `/federal/{slug}/`. [data-annotations.ts:/federal/${required(row.slug, "slug")}/]
-- A `CivilCase` owner links to `/civil-cases/{slug}/`. [data-annotations.ts:/civil-cases/${required(row.slug, "slug")}/]
-- A `LocationPath` owner links to its `path` and is labelled with its `display_name`. [data-annotations.ts:url: required(row.path, "path")]
-- A `LicensingAuthority` owner must sit on a one-segment state path, or the loader throws `Authority {id} requires a state path.` [data-annotations.ts:requires a state path.]
-- An `Agency` or `Review` with no row in `public.build_page_payload` has no record URL; it is labelled with its `name` or `title`. [data-annotations.ts:if (!paths.length) return { url: null, label };]
-- An `Agency` or `Review` with more than one public page throws `Expected at most one public page for {kind}:{id}.` [data-annotations.ts:Expected at most one public page for]
-- That `Agency` owner links to its location path followed by its slug, not to the path stored in `public.build_page_payload`. [data-annotations.ts:${location.url}${required(row.slug, "slug")}/]
-- A `Review` owner links to the path stored in `public.build_page_payload`. [data-annotations.ts:url: paths[0].path, label: required(row.title, "title")]
-- Throws `Agency {id} requires a location path.` [data-annotations.ts:requires a location path.]
-- A `CoverageLink` owner has no record URL and is labelled with its `title`: it has no page, and the database records no single display record for it. [data-annotations.ts:if (kind === "CoverageLink")]
-- Throws `No public annotation owner for {kind}:{id}.` for any other root kind. [data-annotations.ts:No public annotation owner for]
-- When `NO_PERSONNEL` is set, an annotation owned by a person keeps its label but has no record link, because no personnel page is built. No annotation is left out. [data-annotations.ts:NO_PERSONNEL only stops personnel pages]
-- An annotation on a location with no location page in `public.build_page_payload` has no record URL. [data-annotations.ts:A location without a built page has no link.]
-- An annotation whose record has no public page keeps `record_url` `null`; it is listed in the index without a link. [data-annotations.ts:record_url: recordUrl]
-- Throws `Source authority {id} requires a public page.` [data-annotations.ts:requires a public page.]
+- Throws `Annotation owner requires {field}.` for a blank `id`, `entity_kind`, `entity_id` or `record_label`. [data-annotations.ts:Annotation owner requires]
+- Throws `Annotation {id} has more than one page.` when the query returns the same annotation twice. [data-annotations.ts:has more than one page]
+- An annotation whose attachment row has no published page of its own keeps `record_url` `null` and its `record_label`; it is listed in the index without a link. [data-annotations.ts:record_url: (row.record_url as string | null) ?? null]
 - Entries are sorted by `source_namespace`, `entity_kind`, `canonical_id`, `field`, `type`, `source_record_id`, `message` in code-unit order. [data-annotations.ts:].join("\u0000")]
 - `source_provider` is the annotation's `source_namespace`. [data-annotations.ts:source_provider: annotation.source_namespace]
 
@@ -584,13 +556,12 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Database reads: every loader file queries Postgres through `withDb`. Most import it from `#src/lib/db.js`. [agencies.ts:#src/lib/db.js]
 - `coverage.ts` imports the same helper by relative path. [coverage.ts:import { withDb } from "../db.js"]
-- `collectDataAnnotations` runs its queries one at a time on the client it is given. [data-annotations.ts:import type { PoolClient } from "pg"]
+- `collectDataAnnotations` runs one query on the client it is given. [data-annotations.ts:import type { PoolClient } from "pg"]
 - No file in this directory writes to the database; every statement is a `select`. [civil-cases.ts:from public.civil_cases]
 - Environment variable `NODE_ENV`: `loadAgencyDetail` caches results only when it is `production`. [agency-detail.ts:process.env.NODE_ENV]
-- Environment variable `NO_PERSONNEL`: when it is non-blank, `collectDataAnnotations` gives person-owned annotations no record link. [data-annotations.ts:process.env.NO_PERSONNEL]
 - No other environment variable is read in this directory, and no file uses `import.meta.env`. Database connection settings are read inside `withDb`, outside this directory. [build-payloads.ts:#src/lib/db.js]
 - Console output: `loadAgencyDetail` writes one `console.warn` for each report id that has no build projection. No other file logs. [agency-detail.ts:console.warn]
-- File access: no file reads or writes files at run time. `annotation-values.js` and `data-annotations.ts` import `annotation-contract.json` as a JSON module. [annotation-values.js:with { type: "json" }]
+- File access: no file reads or writes files at run time. `annotation-values.js` imports `annotation-contract.json` as a JSON module. [annotation-values.js:with { type: "json" }]
 - Network: no file makes a network call other than the database connection. `ai-complaint-summary.ts` and `release-news.ts` only parse URLs. [release-news.ts:new URL(]
 - Process-wide cache in `build-payloads.ts`: location payloads. [build-payloads.ts:locationPayloadCache]
 - Process-wide cache in `build-payloads.ts`: report summary payloads. [build-payloads.ts:reportSummaryPayloadCache]
@@ -600,7 +571,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Process-wide caches in `licensing.ts`: all licensing, and the set of disciplined people. [licensing.ts:let disciplinedPersonnelPromise]
 - Process-wide cache in `personnel-education.ts`: the set of people with education rows. [personnel-education.ts:let educatedPersonnelPromise]
 - Process-wide cache in `agency-detail.ts`: agency details by id, in production only. [agency-detail.ts:agencyDetailCache.set]
-- These files have no side effects at all: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-access.js`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `civic-index.ts`, `location-paths.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `report-paths.ts`, `types.ts`. [location-paths.ts:const trimText]
+- These files have no side effects at all: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `civic-index.ts`, `location-paths.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `report-paths.ts`, `types.ts`. [location-paths.ts:const trimText]
 
 ## Verification
 
@@ -612,6 +583,5 @@ Commands are defined in the repository root `package.json`.
   - `test:data`, as above.
   - `test:annotations`: `tests/unit/data-annotations.test.mjs` covers `annotation-values.js`.
   - `test:client`: `scripts/ai-complaint-summary.test.mjs` covers `ai-complaint-summary.ts`.
-  - `test:redirects`: `scripts/generate-redirect-map.test.mjs` references `annotation-access.js`.
   - `test:personal-data`: `scripts/scan-personal-data.test.mjs` references `summaries.ts`.
-  - `test:e2e`: Playwright specs under `tests/e2e/` reference `agency-detail`, `annotation-access.js`, `annotation-values.js`, `arrest-beats`, `arrest-profiles`, `build-payloads`, `data-annotations`, `federal-agencies`, `licensing`, `licensing-authority` and `personnel-education`.
+  - `test:e2e`: Playwright specs under `tests/e2e/` reference `agency-detail`, `annotation-values.js`, `arrest-beats`, `arrest-profiles`, `build-payloads`, `data-annotations`, `federal-agencies`, `licensing`, `licensing-authority` and `personnel-education`.

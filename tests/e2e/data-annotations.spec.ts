@@ -7,37 +7,7 @@ import { pathToFileURL } from "node:url";
 import { transform } from "@astrojs/compiler-rs";
 import ts from "typescript";
 import { experimental_AstroContainer } from "astro/container";
-import type { PoolClient } from "pg";
-import {
-  annotationDisplay,
-  annotationsCsv,
-} from "../../src/lib/data/annotation-values.js";
-import { currentAssignmentSql } from "../../src/lib/data/annotation-access.js";
-
-test("current assignment SQL distinguishes open dates from unrepresentable source dates", async () => {
-  const rows = await withDb(
-    async (client) =>
-      (
-        await client.query(`
-    with assignments(id, end_date, data_source_values, start_date) as (values
-      ('open', null::date, '{}'::jsonb, null::date),
-      ('explicit-null', null::date, '{"end_date":{"effective_value":null}}'::jsonb, null::date),
-      ('invalid', null::date, '{"end_date":{"effective_value":"not a date"}}'::jsonb, null::date),
-      ('empty', null::date, '{"end_date":{"effective_value":""}}'::jsonb, null::date),
-      ('ended', '2024-01-01'::date, '{}'::jsonb, '2023-01-01'::date),
-      ('known-start', null::date, '{}'::jsonb, (current_timestamp at time zone 'UTC')::date),
-      ('future-start', null::date, '{}'::jsonb, (current_timestamp at time zone 'UTC')::date + 1),
-      ('invalid-start', null::date, '{"start_date":{"effective_value":"not a date"}}'::jsonb, null::date)
-    ) select id from assignments a where ${currentAssignmentSql("a")} order by id
-  `)
-      ).rows,
-  );
-  expect(rows.map((row) => row.id)).toEqual([
-    "explicit-null",
-    "known-start",
-    "open",
-  ]);
-});
+import { annotationDisplay } from "../../src/lib/data/annotation-values.js";
 
 test("personnel profiles show reported dates without calculated tenure", async ({
   page,
@@ -50,67 +20,119 @@ test("personnel profiles show reported dates without calculated tenure", async (
   await expect(page.locator(".personnel-profile-aside")).toBeVisible();
 });
 
-test("agency findings without a public agency page stay in the index without a record link", async () => {
+const ownPageType = {
+  Agency: "agency",
+  CivilCase: "civil_case",
+  FederalAgency: "federal_agency",
+  LicensingAuthority: "licensing_authority",
+  LocationPath: "location",
+  Personnel: "personnel",
+  Review: "report",
+};
+
+test("an annotation on an unreached related row shows without a link", async () => {
   const { collectDataAnnotations } =
     await import("../../src/lib/data/data-annotations");
   await withDb(async (client) => {
-    await client.query("begin");
-    try {
-      await client.query(
-        `insert into public.agency (id, slug, name, state, location_path_id, address, city, zip_code, latitude, longitude) select $1::jsonb->>'id', $1::jsonb->>'slug', $1::jsonb->>'name', a.state, a.location_path_id, a.address, a.city, a.zip_code, a.latitude, a.longitude from public.agency a limit 1`,
-        [
-          JSON.stringify({
-            id: "annotation-no-page-fixture",
-            slug: "annotation-no-page-fixture",
-            name: "Fixture agency without assignments",
-          }),
-        ],
+    const entries = await collectDataAnnotations(client);
+    const unreached = (
+      await client.query<{
+        entity_kind: string;
+        entity_id: string;
+        count: number;
+      }>(
+        `select s.entity_kind, s.entity_id, count(*)::int as count
+         from public.site_annotation s
+         where not exists (
+           select 1 from public.page_path p
+           where p.entity_kind = s.entity_kind and p.entity_id = s.entity_id
+             and p.page_type = case s.entity_kind
+               when 'Agency' then 'agency' when 'CivilCase' then 'civil_case'
+               when 'FederalAgency' then 'federal_agency'
+               when 'LicensingAuthority' then 'licensing_authority'
+               when 'LocationPath' then 'location' when 'Personnel' then 'personnel'
+               when 'Review' then 'report' end
+             and p.status = 'published')
+         group by 1, 2`,
+      )
+    ).rows;
+    expect(unreached.length).toBeGreaterThan(0);
+    for (const row of unreached) {
+      const findings = entries.filter(
+        (entry) =>
+          entry.entity_kind === row.entity_kind &&
+          entry.canonical_id === row.entity_id,
       );
-      for (const producer of ["manual", "fixture.no-page", "intake"]) {
-        await client.query(
-          `insert into public.data_annotation (id, subject_kind, subject_id, type, field, value, message, source_namespace, source_record_id, producer_namespace, producer_record_id, status)
-           values ($1, 'Agency', 'annotation-no-page-fixture', 'error', 'contact_email', '"invalid"'::jsonb, 'Invalid source email', 'fixture.no-page', 'fixture-1', $2, 'fixture-1', 'active')`,
-          [`annotation-fixture-${producer}`, producer],
-        );
+      expect(findings).toHaveLength(row.count);
+      for (const finding of findings) {
+        expect(finding.record_label).toBeTruthy();
+        expect(finding.record_url).toBeNull();
       }
-      await client.query(
-        `insert into public.data_annotation (id, subject_kind, subject_id, type, field, value, message, source_namespace, source_record_id, producer_namespace, producer_record_id, status)
-         values ('annotation-fixture-resolved', 'Agency', 'annotation-no-page-fixture', 'error', 'contact_email', '"resolved"'::jsonb, 'Resolved finding', 'fixture.no-page', 'fixture-2', 'manual', 'fixture-2', 'resolved')`,
-      );
-      const entries = await collectDataAnnotations(client);
-      const unlisted = (
-        await client.query(
-          `select a.id, count(*)::int as count from public.agency a join public.data_annotation da on da.subject_kind='Agency' and da.subject_id=a.id and da.status='active' where not exists (select 1 from public.build_page_payload p where p.page_type='agency' and p.entity_id=a.id) group by a.id`,
-        )
-      ).rows;
-      for (const agency of unlisted) {
-        const findings = entries.filter(
-          (entry) =>
-            entry.entity_kind === "Agency" && entry.canonical_id === agency.id,
-        );
-        expect(findings).toHaveLength(agency.count);
-        for (const finding of findings) expect(finding.record_url).toBeNull();
-      }
-      expect(
-        entries.filter(
-          (entry) => entry.canonical_id === "annotation-no-page-fixture",
-        ),
-      ).toHaveLength(3);
-      expect(
-        entries.some((entry) => entry.message === "Resolved finding"),
-      ).toBe(false);
-      const finding = entries.find(
-        (entry) => entry.canonical_id === "annotation-no-page-fixture",
-      );
-      expect(finding).toMatchObject({
-        record_label: "Fixture agency without assignments",
-        source_record_id: "fixture-1",
-        value: "invalid",
-      });
-      expect(finding?.record_url).toBeNull();
-    } finally {
-      await client.query("rollback");
     }
+  });
+});
+
+test("a data-annotations route exists only for a row with a published page", async () => {
+  const { collectDataAnnotations } =
+    await import("../../src/lib/data/data-annotations");
+  await withDb(async (client) => {
+    const entries = await collectDataAnnotations(client);
+    const published = new Set(
+      (
+        await client.query<{
+          entity_kind: string;
+          entity_id: string;
+          page_type: string;
+        }>(
+          "select entity_kind, entity_id, page_type from public.page_path where status = 'published'",
+        )
+      ).rows.map(
+        (row) => `${row.entity_kind}:${row.entity_id}:${row.page_type}`,
+      ),
+    );
+    for (const entry of entries) {
+      const pageType =
+        ownPageType[entry.entity_kind as keyof typeof ownPageType];
+      const reached = published.has(
+        `${entry.entity_kind}:${entry.canonical_id}:${pageType}`,
+      );
+      expect(entry.record_url !== null).toBe(reached);
+    }
+    const authorityPaths = (
+      await client.query<{ path: string }>(
+        "select path from public.page_path where page_type = 'licensing_authority' and status = 'published'",
+      )
+    ).rows.map((row) => row.path);
+    for (const entry of entries.filter(
+      (entry) => entry.entity_kind === "LicensingAuthority",
+    ))
+      expect(
+        entry.record_url === null || authorityPaths.includes(entry.record_url),
+      ).toBe(true);
+  });
+});
+
+test("a stored annotation link to an unreached page or a page/N/ URL renders no link", async () => {
+  await withDb(async (client) => {
+    const published = new Set(
+      (
+        await client.query<{ path: string }>(
+          "select path from public.page_path where status = 'published'",
+        )
+      ).rows.map((row) => row.path),
+    );
+    const annotations = (
+      await client.query<{ links: { url: string | null }[] | null }>(
+        "select links from public.site_annotation where links is not null",
+      )
+    ).rows;
+    expect(annotations.length).toBeGreaterThan(0);
+    for (const { links } of annotations)
+      for (const { url } of links ?? []) {
+        if (url === null) continue;
+        expect(url).not.toMatch(/\/page\/\d+\//);
+        expect(published.has(url.split("#")[0])).toBe(true);
+      }
   });
 });
 
@@ -130,7 +152,7 @@ test("agency email lists render individual addresses without pairing them with a
     async (client) =>
       (
         await client.query(
-          `select a.contact_email, a.contact_name, lp.path || a.slug || '/' as path from public.agency a join public.location_path lp on lp.location_path_id=a.location_path_id where a.contact_email like '%;%' and a.contact_name is not null and exists (select 1 from public.build_page_payload p where p.page_type='agency' and p.entity_id=a.id) order by a.id limit 1`,
+          `select a.contact_email, a.contact_name, lp.path || a.slug || '/' as path from public.agency a join public.location_path lp on lp.location_path_id=a.location_path_id where a.contact_email like '%;%' and a.contact_name is not null and exists (select 1 from public.page_path p where p.entity_kind='Agency' and p.page_type='agency' and p.entity_id=a.id and p.status='published') order by a.id limit 1`,
         )
       ).rows,
   );
@@ -300,77 +322,6 @@ test("shared chrome renders without any record-annotation dependency", async () 
   expect(html).toContain("Listing content");
   expect(html).not.toContain("Source data annotations");
 });
-
-for (const noPersonnel of ["", "1"]) {
-  test(`NO_PERSONNEL=${JSON.stringify(noPersonnel)} hides no annotations in the common HTML and CSV collector`, async () => {
-    const { collectDataAnnotations } =
-      await import("../../src/lib/data/data-annotations");
-    const records = ["Personnel", "Agency"].map((kind) => ({
-      id: `synthetic-${kind}`,
-      subject_kind: "LicensingAuthority",
-      subject_id: "synthetic-board",
-      type: "warning",
-      field: "excluded_records",
-      value: { kind, key: `synthetic-${kind}-source` },
-      message: "Excluded source record",
-      source_namespace: "synthetic.provider",
-      source_record_id: `synthetic-${kind}-source`,
-      producer_namespace: "manual",
-      producer_record_id: `synthetic-${kind}-source`,
-      status: "active",
-      replacement_value: null,
-      evidence: null,
-    }));
-    const client = {
-      query: async (sql: string, values?: string[]) => {
-        if (sql.startsWith("select * from public.data_annotation"))
-          return { rows: records };
-        if (
-          sql.startsWith("select * from public.licensing_authority") &&
-          values?.[0] === "synthetic-board"
-        )
-          return {
-            rows: [
-              {
-                id: "synthetic-board",
-                name: "Synthetic board",
-                location_path_id: "synthetic-state",
-              },
-            ],
-          };
-        if (
-          sql.startsWith("select * from public.location_path") &&
-          values?.[0] === "synthetic-state"
-        )
-          return {
-            rows: [
-              {
-                location_path_id: "synthetic-state",
-                path: "/tx/",
-                display_name: "Texas",
-              },
-            ],
-          };
-        throw new Error(`Unexpected fixture query: ${sql}`);
-      },
-    } as unknown as PoolClient;
-    const previous = process.env.NO_PERSONNEL;
-    try {
-      process.env.NO_PERSONNEL = noPersonnel;
-      const entries = await collectDataAnnotations(client);
-      expect(entries.map((entry) => entry.source_record_id).sort()).toEqual([
-        "synthetic-Agency-source",
-        "synthetic-Personnel-source",
-      ]);
-      const csv = annotationsCsv(entries);
-      expect(csv).toContain("synthetic-Agency-source");
-      expect(csv).toContain("synthetic-Personnel-source");
-    } finally {
-      if (previous === undefined) delete process.env.NO_PERSONNEL;
-      else process.env.NO_PERSONNEL = previous;
-    }
-  });
-}
 
 for (const [type, label] of [
   ["warning", "Warning"],
@@ -572,7 +523,7 @@ test("location findings link only to built location pages and otherwise carry no
     const paths = new Set(
       (
         await client.query(
-          "select path from public.build_page_payload where page_type='location'",
+          "select path from public.page_path where page_type='location' and status='published'",
         )
       ).rows.map((row) => row.path),
     );
