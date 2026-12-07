@@ -12,8 +12,9 @@
  *
  * 2. Query only what the schema contract guarantees. `agency.state` is in
  *    `scripts/validate-schema-contract.mjs` and is NOT NULL, so it is safe
- *    everywhere. The optional federal parent pointer is probed first and its absence becomes a recorded limitation
- *    rather than a crash or, worse, a silently wrong number.
+ *    everywhere. The optional federal parent pointer is probed first and its
+ *    absence becomes a recorded limitation rather than a crash or, worse, a
+ *    silently wrong number.
  * ---------------------------------------------------------------------------
  */
 

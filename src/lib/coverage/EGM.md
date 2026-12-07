@@ -38,8 +38,8 @@ The `data/` subfolder holds one JSON data file, `tcole-department-types.json`. N
 - The file has no imports; the database client is injected. `[held-counts.js:export const measureHeldAgencies]`
 - `measureHeldAgencies(client, { now = new Date(), connectionTarget = null } = {})` is async and is the only export. `client` must expose a pg-style `query(sql, params)`. It resolves to a frozen `{ measuredAt, database, fingerprint, totalHeld, federalHeld, projectedAgencyPages, byState, limitations }`. `[held-counts.js:connectionTarget = null]`
 - `database` is a frozen `{ database, host, port, connectedTo }`; `fingerprint` is a frozen `{ rows, newest_updated_at, oldest_created_at }`; `measuredAt` is `now.toISOString()`. `[held-counts.js:connectedTo]`
-- `byState` is a frozen array of frozen `{ code, held }`; `totalHeld` is their sum; `federalHeld` and `projectedAgencyPages` are integers, or null when the optional column or table is absent; `limitations` is a frozen array of `{ missing, consequence }`. `[held-counts.js:projectedAgencyPages]`
-- Module-private: `OPTIONAL`, `columnExists`, `tableExists`, `describeDatabase`, `asIso`, `fingerprintCorpus`. `[held-counts.js:agency.parent_federal_agency_id]`
+- `byState` is a frozen array of frozen `{ code, held }`; `totalHeld` is their sum; `projectedAgencyPages` is always an integer; `federalHeld` is an integer, or null when the optional column is absent; `limitations` is a frozen array of `{ missing, consequence }`. `[held-counts.js:projectedAgencyPages]`
+- Module-private: `OPTIONAL`, `columnExists`, `describeDatabase`, `asIso`, `fingerprintCorpus`. `[held-counts.js:agency.parent_federal_agency_id]`
 
 ### `denominators.js`
 
@@ -111,7 +111,7 @@ The `data/` subfolder holds one JSON data file, `tcole-department-types.json`. N
 - States are grouped by `upper(btrim(state))` and ordered by count descending, then code ascending, in SQL. `[held-counts.js:upper(btrim(state))]`
 - `totalHeld` is the sum of the per-state counts; `fingerprint.rows` is a separate `count(*)`. `[held-counts.js:const totalHeld = stateRows.reduce]`
 - `federalHeld` counts rows with a non-null federal parent; those rows stay in `byState` and `totalHeld`. `[held-counts.js:where parent_federal_agency_id is not null]`
-- `projectedAgencyPages` counts join rows of agencies to payload rows with page type `agency`. `[held-counts.js:bpp.page_type = 'agency']`
+- `projectedAgencyPages` counts `public.page_path` rows with status `published` and page type `agency`. `[held-counts.js:page_type = 'agency']`
 - The connection string is never captured; the host falls back to `local-socket`. `[held-counts.js:local-socket]`
 - Queries run one at a time, with no transaction opened here. `[held-counts.js:describeDatabase(client)]`
 

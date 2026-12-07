@@ -143,6 +143,11 @@ const requiredTables = {
       "updated_at",
     ],
   },
+  // Intake materialized view that lists every page. The held agency count reads
+  // it. View columns report as nullable, so only their presence is checked.
+  page_path: {
+    columns: ["status", "page_type"],
+  },
   agency_phone_numbers: {
     columns: ["id", "agency_id", "phone_number", "created_at"],
     notNull: ["id", "phone_number"],

@@ -415,10 +415,7 @@ test("the rendered report names the store, the fingerprint and both denominators
   assert.match(markdown, /14,924 general-purpose agencies/);
   assert.match(markdown, /17,541 law enforcement agencies of all types/);
   // Held is not published.
-  assert.match(
-    markdown,
-    /2,800.*projection rows do not establish live publication/,
-  );
+  assert.match(markdown, /Published agency pages: \*\*2,800\*\*/);
   assert.match(
     markdown,
     /Federal agency records included in that total: \*\*11\*\*/,

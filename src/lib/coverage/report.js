@@ -497,11 +497,9 @@ export const renderCoverageReportMarkdown = (report) => {
   push(
     `- Agency records in the measured store: **${num(report.national.held)}**`,
   );
-  if (Number.isInteger(report.measurement.projectedAgencyPages)) {
-    push(
-      `- Of those, present in the database agency page projection: **${num(report.measurement.projectedAgencyPages)}** (projection rows do not establish live publication)`,
-    );
-  }
+  push(
+    `- Published agency pages: **${num(report.measurement.projectedAgencyPages)}**`,
+  );
   if (Number.isInteger(report.measurement.federalHeld)) {
     push(
       `- Federal agency records included in that total: **${num(report.measurement.federalHeld)}** (the BJS denominators count state and local agencies only)`,
