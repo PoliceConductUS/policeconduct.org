@@ -63,7 +63,7 @@ const generatedRedirects = await withDb(async (client) => {
           lp.path || a.slug || '/' as canonical_path
         from public.agency a
         join public.location_path lp on lp.location_path_id = a.location_path_id
-        join public.page_path pp on pp.entity_kind = 'Agency' and pp.entity_id = a.id and pp.status = 'published'
+        join public.page_path pp on pp.entity_kind = 'Agency' and pp.entity_id = a.id and pp.page_type = 'agency' and pp.status = 'published'
         order by lower(split_part(lp.path, '/', 2)), a.slug
       `,
     )
@@ -79,6 +79,7 @@ const generatedRedirects = await withDb(async (client) => {
         join public.page_path pp
           on pp.entity_kind = 'Agency'
          and pp.entity_id = a.id
+         and pp.page_type = 'agency'
          and pp.status = 'published'
         join public.location_path lp on lp.location_path_id = a.location_path_id
         where a.parent_federal_agency_id is not null
@@ -96,7 +97,7 @@ const generatedRedirects = await withDb(async (client) => {
         from public.civil_cases c
         join public.location_path lp
           on lp.location_path_id = c.location_path_id
-        join public.page_path pp on pp.entity_kind = 'CivilCase' and pp.entity_id = c.id and pp.status = 'published'
+        join public.page_path pp on pp.entity_kind = 'CivilCase' and pp.entity_id = c.id and pp.page_type = 'civil_case' and pp.status = 'published'
         where c.slug is not null
         order by split_part(lp.path, '/', 2), c.slug
       `,
@@ -113,7 +114,7 @@ const generatedRedirects = await withDb(async (client) => {
         from public.reviews r
         join public.location_path lp
           on lp.location_path_id = r.location_path_id
-        join public.page_path pp on pp.entity_kind = 'Review' and pp.entity_id = r.id and pp.status = 'published'
+        join public.page_path pp on pp.entity_kind = 'Review' and pp.entity_id = r.id and pp.page_type = 'report' and pp.status = 'published'
         where r.slug is not null
         order by split_part(lp.path, '/', 2), r.slug
       `,
