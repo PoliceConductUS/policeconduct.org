@@ -8,7 +8,7 @@ const authority = {
   website: "https://example.org/",
   statePath: "/fixture/",
   stateName: "Fixture State",
-  level: "state",
+  path: "/fixture/licensing-authority/",
 };
 test("resolves an exact state authority", () => {
   expect(requireStateAuthority([authority], "/fixture/")).toEqual(authority);
@@ -17,7 +17,10 @@ for (const fixture of [
   { name: "missing", rows: [] },
   { name: "duplicate", rows: [authority, { ...authority, id: "second" }] },
   { name: "wrong path", rows: [{ ...authority, statePath: "/other/" }] },
-  { name: "non-state", rows: [{ ...authority, level: "place" }] },
+  {
+    name: "wrong page path",
+    rows: [{ ...authority, path: "/fixture/other/" }],
+  },
 ]) {
   test(`rejects ${fixture.name} authority identity`, () => {
     expect(() => requireStateAuthority(fixture.rows, "/fixture/")).toThrow();

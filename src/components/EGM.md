@@ -321,9 +321,9 @@ of this directory.
   `[LicenseTimeline.astro:formatShortDate(entry.actionDate) : null]`
 - `LicensingAuthorityRecords` renders a section nav plus up to three sections:
   a licenses table (type, status, count), a license actions table (action,
-  count, latest date) and discipline record cards linking to
-  `/personnel/${record.personnelSlug}/`.
-  `[LicensingAuthorityRecords.astro:record.personnelSlug]`
+  count, latest date) and discipline record cards whose person's name links
+  to `record.personnelPath` and is plain text when it is `null`.
+  `[LicensingAuthorityRecords.astro:record.personnelPath]`
 - `PersonnelDiscipline` renders one card per record with the authority link,
   effective date, case number, linked agencies, allegation, and a details
   block (end date, rule violation, finding, chief's action, penalty, source

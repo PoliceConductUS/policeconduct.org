@@ -7,7 +7,7 @@ export type StateAuthority = {
   website: string | null;
   statePath: string;
   stateName: string;
-  level: string;
+  path: string;
 };
 export type AuthorityRecords = {
   licenses: { licenseType: string; status: string | null; count: number }[];
@@ -15,7 +15,7 @@ export type AuthorityRecords = {
   discipline: {
     id: string;
     personnelName: string;
-    personnelSlug: string;
+    personnelPath: string | null;
     action: string;
     effectiveDate: string | null;
     expirationDate: string | null;
@@ -36,8 +36,8 @@ export const requireStateAuthority = (
   if (
     rows.length !== 1 ||
     rows[0].statePath !== statePath ||
-    rows[0].level !== "state" ||
-    !/^\/[^/]+\/$/.test(statePath)
+    !/^\/[^/]+\/$/.test(statePath) ||
+    rows[0].path !== `${statePath}licensing-authority/`
   ) {
     throw new Error(
       `Expected exactly one state licensing authority at ${statePath}.`,
@@ -46,17 +46,26 @@ export const requireStateAuthority = (
   return rows[0];
 };
 
-const authoritySelect = `select la.id, la.name, la.abbreviation, la.website,
-  lp.path as "statePath", lp.display_name as "stateName", lp.level
-  from public.licensing_authority la
-  join public.location_path lp on lp.location_path_id = la.location_path_id`;
+// An authority route is built exactly when its page_path row (page_type
+// 'licensing_authority') is published; the view supplies the page fields.
+const authoritySelect = `select authority.licensing_authority_id as id,
+  authority.name, authority.abbreviation, authority.website,
+  authority.state_path as "statePath", authority.state_name as "stateName",
+  page.path
+  from public.site_licensing_authority_page authority
+  join public.page_path page
+    on page.entity_kind = 'LicensingAuthority'
+   and page.entity_id = authority.licensing_authority_id
+   and page.page_type = 'licensing_authority'
+   and page.status = 'published'
+   and page.path = authority.path`;
 
 export const loadStateAuthority = async (statePath: string) => {
   const rows = await withDb(
     async (client) =>
       (
         await client.query<StateAuthority>(
-          `${authoritySelect} where lp.path = $1`,
+          `${authoritySelect} where authority.state_path = $1`,
           [statePath],
         )
       ).rows,
@@ -69,13 +78,13 @@ export const loadStateAuthorityLink = async (statePath: string) => {
     async (client) =>
       (
         await client.query<StateAuthority>(
-          `${authoritySelect} where lp.path = $1`,
+          `${authoritySelect} where authority.state_path = $1`,
           [statePath],
         )
       ).rows,
   );
   if (!rows.length) return null;
-  return `${requireStateAuthority(rows, statePath).statePath}licensing-authority/`;
+  return requireStateAuthority(rows, statePath).path;
 };
 
 export const loadStateAuthorityPaths = async () => {
@@ -96,38 +105,53 @@ export const loadAuthorityRecords = async (
   authorityId: string,
 ): Promise<AuthorityRecords> =>
   withDb(async (client) => {
-    const licenses = (
-      await client.query<AuthorityRecords["licenses"][number]>(
+    const counts = (
+      await client.query<{
+        rowKind: string;
+        typeName: string;
+        status: string | null;
+        count: number;
+        latestDate: string | null;
+      }>(
         `
-    select al.name as "licenseType", l.status, count(*)::int as count
-    from public.license l
-    join public.authority_license al on al.id = l.authority_license_id
-    where al.licensing_authority_id = $1
-    group by al.name, l.status order by al.name, l.status nulls last`,
+    select c.row_kind as "rowKind", c.type_name as "typeName", c.status,
+      c.record_count as count, c.latest_date::text as "latestDate"
+    from public.site_licensing_authority_count c
+    join public.site_licensing_authority_page authority
+      on authority.path = c.authority_path
+    where authority.licensing_authority_id = $1`,
         [authorityId],
       )
     ).rows;
-    const actions = (
-      await client.query<AuthorityRecords["actions"][number]>(
-        `
-    select a.action, count(*)::int as count, max(a.action_date)::text as "latestDate"
-    from public.license_action a
-    join public.license l on l.id = a.license_id
-    join public.authority_license al on al.id = l.authority_license_id
-    where al.licensing_authority_id = $1
-    group by a.action order by a.action`,
-        [authorityId],
-      )
-    ).rows;
+    const licenses = counts
+      .filter((row) => row.rowKind === "license")
+      .map((row) => ({
+        licenseType: row.typeName,
+        status: row.status,
+        count: row.count,
+      }));
+    const actions = counts
+      .filter((row) => row.rowKind === "license_action")
+      .map((row) => ({
+        action: row.typeName,
+        count: row.count,
+        latestDate: row.latestDate,
+      }));
     const discipline = (
       await client.query<AuthorityRecords["discipline"][number]>(
         `
     select d.id, concat_ws(' ', p.first_name, p.middle_name, p.last_name, p.suffix) as "personnelName",
-      p.slug as "personnelSlug", d.action, d.effective_date::text as "effectiveDate",
+      person_page.path as "personnelPath", d.action, d.effective_date::text as "effectiveDate",
       d.expiration_date::text as "expirationDate", d.case_number as "caseNumber",
       d.document_url as "documentUrl", d.allegation, d.violation, d.finding,
       d.chief_action as "chiefAction", d.sanction
-    from public.discipline d join public.personnel p on p.id = d.personnel_id
+    from public.discipline d
+    join public.personnel p on p.id = d.personnel_id
+    left join public.page_path person_page
+      on person_page.entity_kind = 'Personnel'
+     and person_page.entity_id = d.personnel_id
+     and person_page.page_type = 'personnel'
+     and person_page.status = 'published'
     where d.licensing_authority_id = $1
     order by d.effective_date desc nulls last, d.id`,
         [authorityId],

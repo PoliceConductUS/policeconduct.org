@@ -216,15 +216,15 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### licensing-authority.ts
 
-- Type `StateAuthority`: `id`, `name`, `abbreviation`, `website`, `statePath`, `stateName`, `level`. [licensing-authority.ts:export type StateAuthority]
-- Type `AuthorityRecords`: `licenses` (`licenseType`, `status`, `count`), `actions` (`action`, `count`, `latestDate`), `discipline` (record fields with `personnelName` and `personnelSlug`). [licensing-authority.ts:export type AuthorityRecords]
-- `requireStateAuthority(rows, statePath)` returns `rows[0]` or throws. [licensing-authority.ts:export const requireStateAuthority]
-- `loadStateAuthority(statePath)` reads `public.licensing_authority` joined to `public.location_path` by exact path and returns the one authority. [licensing-authority.ts:from public.licensing_authority la]
-- `loadStateAuthorityLink(statePath)` returns `null` when the state has no authority, otherwise the state path followed by `licensing-authority/`. [licensing-authority.ts:export const loadStateAuthorityLink]
-- `loadStateAuthorityPaths()` returns `{ params: { category } }` for every authority. [licensing-authority.ts:export const loadStateAuthorityPaths]
-- `loadAuthorityRecords(authorityId)` returns license counts by type and status from `public.license` and `public.authority_license`. [licensing-authority.ts:group by al.name, l.status order by al.name, l.status nulls last]
-- `loadAuthorityRecords` returns action counts and latest dates from `public.license_action`. [licensing-authority.ts:from public.license_action a]
-- `loadAuthorityRecords` returns discipline rows from `public.discipline` joined to `public.personnel`. [licensing-authority.ts:from public.discipline d join public.personnel p]
+- Type `StateAuthority`: `id`, `name`, `abbreviation`, `website`, `statePath`, `stateName`, `path`. [licensing-authority.ts:export type StateAuthority]
+- Type `AuthorityRecords`: `licenses` (`licenseType`, `status`, `count`), `actions` (`action`, `count`, `latestDate`), `discipline` (record fields with `personnelName` and `personnelPath`, which is `null` unless the person's `page_path` row is published). [licensing-authority.ts:export type AuthorityRecords]
+- `requireStateAuthority(rows, statePath)` returns `rows[0]` or throws unless its `path` is the state path followed by `licensing-authority/`. [licensing-authority.ts:export const requireStateAuthority]
+- `loadStateAuthority(statePath)` reads `public.site_licensing_authority_page` joined to the authority's `public.page_path` row (`entity_kind` `LicensingAuthority`, `entity_id`, `page_type` `licensing_authority`, `status` `published`, same `path`) by exact `state_path` and returns the one authority. [licensing-authority.ts:from public.site_licensing_authority_page authority]
+- `loadStateAuthorityLink(statePath)` returns `null` when the state has no published authority page, otherwise that page's `path`. [licensing-authority.ts:export const loadStateAuthorityLink]
+- `loadStateAuthorityPaths()` returns `{ params: { category } }` for every authority whose `page_path` row is published. [licensing-authority.ts:export const loadStateAuthorityPaths]
+- `loadAuthorityRecords(authorityId)` returns license counts by type and status from the `license` rows of `public.site_licensing_authority_count`. [licensing-authority.ts:from public.site_licensing_authority_count c]
+- `loadAuthorityRecords` returns action counts and latest dates from the `license_action` rows of the same view. [licensing-authority.ts:row_kind === "license_action"]
+- `loadAuthorityRecords` returns discipline rows from `public.discipline` joined to `public.personnel`, with `personnelPath` from the person's published `page_path` row (`page_type` `personnel`) or `null`. [licensing-authority.ts:left join public.page_path person_page]
 
 ### licensing.ts
 
@@ -303,7 +303,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - No loader in this directory reads `public.build_page_payload` for agency pages. Agency paths come from `public.site_agency_page.path` and `public.page_path`, and a related row's link is its own published `public.page_path` row. [agency-detail.ts:from public.site_agency_page ap]
 - `loadAgencyFinderResults`, `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` read `public.site_agency_page`, which holds only agencies with a published `agency` page row; `loadCivicTopicRecords` still inner-joins `public.build_page_payload` and leaves out agencies without a row, with no error. [agencies.ts:from public.site_agency_page] [civic-topic-records.ts:with scoped_agencies as (]
 - `loadCivicTopicRecords` counts distinct cases linked through `public.civil_case_personnel` to the `public.agency_personnel` rows of the agencies in scope only; a person's assignments at other agencies add nothing. `loadAgencyDetail` and the federal loaders take their case sets from `public.site_civil_case_scope`. [civic-topic-records.ts:on scoped_agency.id = ao.agency_id]
-- A state licensing authority must sit on a location with `level` equal to `state` and a path of exactly one segment. `licensing-authority.ts` and `licensing.ts` check both conditions. [licensing-authority.ts:Expected exactly one state licensing authority at]
+- A state licensing authority must sit on a one-segment state path, and `licensing-authority.ts` also requires its page path to be that state path followed by `licensing-authority/`. `licensing.ts` checks the state path. [licensing-authority.ts:Expected exactly one state licensing authority at]
 - These loads cache a promise for the life of the process and drop it when it rejects, so the next call loads again: `loadLocationBuildPayloads`, `loadReportSummaryBuildPayloads`, `loadArrestProfilesForPersonnel`, `loadArrestProfilesForAgency`, `loadReleaseCoverage`, `loadDataAnnotations`, the full licensing load, and the two "has rows" sets for discipline and education. [build-payloads.ts:locationPayloadCache = null;] [licensing.ts:allLicensingPromise = null;] [personnel-education.ts:educatedPersonnelPromise = null;]
 
 ### agencies.ts
@@ -473,8 +473,8 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### licensing-authority.ts
 
-- `requireStateAuthority` throws `Expected exactly one state licensing authority at {statePath}.` unless there is exactly one row, at that path, at level `state`, on a one-segment path. [licensing-authority.ts:Expected exactly one state licensing authority at]
-- `loadStateAuthorityLink` returns `null` only for zero rows. [licensing-authority.ts:if (!rows.length) return null;]
+- `requireStateAuthority` throws `Expected exactly one state licensing authority at {statePath}.` unless there is exactly one row, at that state path (one segment), with the matching `licensing-authority/` page path. [licensing-authority.ts:Expected exactly one state licensing authority at]
+- `loadStateAuthorityLink` returns `null` only for zero published authority pages in the state. [licensing-authority.ts:if (!rows.length) return null;]
 - `loadStateAuthorityPaths` checks every authority and throws when two share a state path. [licensing-authority.ts:rows.filter((row) => row.statePath === authority.statePath)]
 - `loadAuthorityRecords` sorts licenses and actions with `Intl.Collator("en", { sensitivity: "base" })`; discipline is ordered by effective date descending. An unknown id returns three empty lists. [licensing-authority.ts:new Intl.Collator("en", { sensitivity: "base" })]
 
