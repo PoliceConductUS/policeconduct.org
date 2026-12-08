@@ -86,6 +86,18 @@ test.describe("civil cases follow page_path", () => {
         expect(published.has(href), href).toBe(true);
       }
 
+      // The last page number and its row count follow from the published
+      // count, and the page after it is not built.
+      const lastPage = Math.ceil(publishedCount / 25);
+      if (lastPage > 1) {
+        await page.goto(`/civil-cases/page/${lastPage}/`);
+        await expect(page.locator(".profile-record-title a")).toHaveCount(
+          publishedCount - 25 * (lastPage - 1),
+        );
+      }
+      const beyond = await page.goto(`/civil-cases/page/${lastPage + 1}/`);
+      expect(beyond?.status()).toBe(404);
+
       // An unpublished case has no page; the first unpublished row (if any)
       // and the first published row are checked.
       const unpublished = rows.find((row) => !row.published);
@@ -125,6 +137,11 @@ test.describe("civil cases follow page_path", () => {
                 and p.entity_id = v.personnel_id and p.status = 'published'
             ) as published
           from public.site_civil_case_personnel v
+          join public.page_path case_path
+            on case_path.page_type = 'civil_case'
+           and case_path.entity_kind = 'CivilCase'
+           and case_path.entity_id = v.civil_case_id
+           and case_path.status = 'published'
           union
           select distinct v.civil_case_id, v.civil_case_path, 'agency',
             v.agency_name,
@@ -134,6 +151,11 @@ test.describe("civil cases follow page_path", () => {
                 and p.entity_id = v.agency_id and p.status = 'published'
             )
           from public.site_civil_case_personnel v
+          join public.page_path case_path
+            on case_path.page_type = 'civil_case'
+           and case_path.entity_kind = 'CivilCase'
+           and case_path.entity_id = v.civil_case_id
+           and case_path.status = 'published'
         ),
         chosen as (
           select civil_case_id from parties

@@ -555,7 +555,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 Commands are defined in the repository root `package.json`.
 
-- Run: `npm run test:data`. It runs `src/lib/data/assignment-status.test.mjs` (covers `assignment-status.js`), `scripts/report-detail.test.mjs` and `scripts/release-news.test.mjs` (covers `release-news.ts`).
+- Run: `npm run test:data`. It runs `src/lib/data/assignment-status.test.mjs` (covers `assignment-status.js`), `scripts/report-detail.test.mjs`, `scripts/civil-case-detail.test.mjs` (covers `civil-litigation-detail.ts`) and `scripts/release-news.test.mjs` (covers `release-news.ts`).
 - In the same group, `scripts/report-detail.test.mjs` loads `src/lib/report-detail.ts`, which imports no file from this directory.
 - Run: `npm test`. It runs every test group. The groups that reference files in this directory are:
   - `test:data`, as above.
