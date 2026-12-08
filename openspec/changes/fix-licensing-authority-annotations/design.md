@@ -7,7 +7,7 @@ says "ours"; messages say what is wrong and with which field. Owner decisions,
 2026-11-22: the site is a view of the database and never guesses an
 attachment; each annotation has a message code that the build joins to a
 stored message; annotations about a person attach to the licensing authority
-(intake stores it); `NO_PERSONNEL` hides personnel pages only; say
+(intake stores it); say
 "annotations", never "notes".
 
 Record pages: `DataAnnotations` renders each annotation as
@@ -48,8 +48,8 @@ annotation's subject resolves to through the `parent` foreign keys. Task 3.3
 changes the `LicensingAuthority` owner URL to the authority's
 `licensing-authority/data-annotations/` page, because the authority page no
 longer lists annotations. `AuthorityLicense` reaches that owner through its
-`licensing_authority_id` foreign key. Records with no built page (an agency, a
-location, or a person when `NO_PERSONNEL` is set) have no link and stay in the
+`licensing_authority_id` foreign key. Records whose own page has no published `page_path` row (an agency, a
+location or a person) have no link and stay in the
 central index and CSV (`2445cd6`, `cc0c973`).
 
 Annotations about a person: today they show only in the central index
@@ -68,7 +68,7 @@ this change's deltas.
 - 6.1 implements "Complete filtered CSV download" (main spec): one prefix step
   in `annotationsCsv` before `quote`.
 - 6.2 enforces the agency canonical URL rule in AGENTS.md: the Agency URL built
-  from its location path and slug must equal its `build_page_payload` path.
+  from its location path and slug must equal the `path` of its published `page_path` row.
 - 6.3 reduces build queries with no change in output.
 - 6.4 keeps the contract and `resolveOwner` in step.
 - 6.5 implements `analytics-measurement` "form_submit_success stays un-marked"

@@ -53,12 +53,11 @@ None.
   `src/pages/personnel/index.astro`.
 - A new loader for each page's state: `src/lib/data/search-states.ts`, with
   its unit test `src/lib/data/search-states.test.mjs`.
-- Loaders and projections that supply each page's `location_path_id`:
+- Loaders that supply each page's `location_path_id`:
   `src/lib/data/build-payloads.ts`, `src/lib/data/civic-index.ts`,
   `src/lib/data/civic-scoped-routes.ts`, `src/lib/data/agency-detail.ts`,
   `src/lib/data/report-archives.ts`, `src/lib/data/licensing-authority.ts`,
-  `src/lib/data/civil-litigation-detail.ts`,
-  `scripts/refresh-build-projections.mjs`.
+  `src/lib/data/civil-litigation-detail.ts`.
 - Components: `CivicIndexPage`, `CivicScopedIndexPage`,
   `CivicScopedOverviewPage`, `CivicChildIndexPage`, `AgencyTopicPage`,
   `AgencyCivilCasesPage`, `AgencyReportsPage`, `ReportArchivePage`,

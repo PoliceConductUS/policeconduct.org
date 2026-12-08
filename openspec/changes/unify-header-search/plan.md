@@ -9,7 +9,7 @@ event.
 
 **Architecture:** `PageShell` renders Pagefind `state` filter values loaded
 from each page's own `location_path` record, through the
-`location_path_closure` build projection, by a new memoized loader. The
+`site_location_ancestor` view, by a new memoized loader. The
 masthead gets a JavaScript-only "State" control whose options come from
 Pagefind's filter list. Analytics fields are added in `site.js` and
 `/find-records/`. See `design.md`.
@@ -23,8 +23,8 @@ Pagefind's filter list. Analytics fields are added in `site.js` and
 - `/find-records/` stays; only its analytics events change (Q44).
 - Do not edit roster routes; `paginate-long-lists` owns them (Q48).
 - State values come only from `public.location_path` and
-  `public.location_path_closure` through `location_path_id`; never from URLs,
-  breadcrumbs or `build_page_payload.path`.
+  `public.site_location_ancestor` through `location_path_id`; never from URLs,
+  breadcrumbs or `page_path.path`.
 - No URL rules or regular expressions that classify pages.
 - No query text in any analytics event.
 - No inline CSS, no boolean flags, no hard-coded database row IDs, no new
@@ -36,12 +36,11 @@ Pagefind's filter list. Analytics fields are added in `site.js` and
   `src/lib/data/search-states.test.mjs`,
   `scripts/validate-search-filters.mjs`,
   `openspec/changes/unify-header-search/verify.md`.
-- Modify (loaders and projections): `src/lib/data/build-payloads.ts`,
+- Modify (loaders): `src/lib/data/build-payloads.ts`,
   `src/lib/data/civic-index.ts`, `src/lib/data/civic-scoped-routes.ts`,
   `src/lib/data/agency-detail.ts`, `src/lib/data/report-archives.ts`,
   `src/lib/data/licensing-authority.ts`,
-  `src/lib/data/civil-litigation-detail.ts`,
-  `scripts/refresh-build-projections.mjs`.
+  `src/lib/data/civil-litigation-detail.ts`.
 - Modify (layout and components): `src/layouts/PageShell.astro`,
   `src/components/MastheadSearch.astro`, `src/components/CivicIndexPage.astro`,
   `src/components/CivicScopedIndexPage.astro`,
@@ -87,7 +86,7 @@ Pagefind's filter list. Analytics fields are added in `site.js` and
       `loadSearchStateNames`: state row, place under a state, no state
       ancestor, unknown id throws; add it to `test:data`.
 - [ ] **Step 2:** Implement one memoized query over
-      `public.location_path_closure` joined to `public.location_path`
+      `public.site_location_ancestor` joined to `public.location_path`
       (`level = 'state'`, `display_name`).
 - [ ] **Step 3:** Record the stored `level` of each top-level `location_path`
       row in `verify.md`.

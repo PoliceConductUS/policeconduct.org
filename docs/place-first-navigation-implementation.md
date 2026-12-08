@@ -23,11 +23,10 @@ Schema, migrations, and data loading belong to the intake repository; see [Local
 The build uses these existing tables:
 
 - `location_path`
-- `location_path_closure`
-- `build_page_payload`
-- `agency_zip_index`
+- `page_path`
+- `site_location_ancestor`
 
-Agency canonical URLs are not stored on `public.agency`. Projection refresh requires agencies to have valid location links before it runs. The canonical agency path uses the joined `location_path.path` and persisted `agency.slug`.
+Agency canonical URLs are not stored on `public.agency`. Agencies need valid location links before intake's refresh runs. The canonical agency path uses the joined `location_path.path` and persisted `agency.slug`.
 
 This geography describes an agency's address, not its jurisdiction or service area.
 

@@ -30,7 +30,7 @@
 
 - [ ] 3.1 Create `src/lib/data/search-states.ts` with
       `loadSearchStateNames(locationPathIds: readonly string[]): Promise<string[]>`
-      (design D2): one memoized query over `public.location_path_closure`
+      (design D2): one memoized query over `public.site_location_ancestor`
       joined to `public.location_path`; throws for an unknown id; returns the
       distinct stored `display_name` values of the `level = 'state'` rows.
       Create the unit test `src/lib/data/search-states.test.mjs` and add it to
@@ -46,7 +46,7 @@
       inside `<main>`. No inline CSS. Pass: `npm run validate:no-inline-css`
       passes.
 - [ ] 3.3 Location pages. Modify `src/lib/data/build-payloads.ts`
-      (`loadLocationBuildPayloads` returns `entity_id` with the payload),
+      (`loadLocationBuildPayloads` returns `location_path_id` with the payload, from `public.site_location_page`),
       `src/lib/data/civic-index.ts` (`CivicIndexModel.locationPathId`) and
       `src/lib/data/civic-scoped-routes.ts` (scoped-route models carry
       `locationPathId`). Modify `src/components/CivicIndexPage.astro`,
@@ -82,8 +82,9 @@
       route `.../[agencySlug]/personnel/index.astro` is `paginate-long-lists`
       work and is not edited. Pass: each built agency page and agency topic
       page has the agency's state filter element.
-- [ ] 3.5 Report pages. Modify `scripts/refresh-build-projections.mjs` (add the
-      report row's `location_path_id` to the report summary payload),
+- [ ] 3.5 Report pages. Modify `loadReportSummaryBuildPayloads` (add the
+      report's `location_path_id`, found from `public.site_report_page.place_path`
+      joined to `public.location_path`, to the report summary payload),
       `ReportSummaryPayload` in `src/lib/data/build-payloads.ts`, and
       `src/pages/[category]/[administrativeArea]/[place]/reports/[year]/[month]/[day]/[slug]/index.astro`.
       Pass: each built report page has its state filter element.
@@ -102,7 +103,7 @@
 - [ ] 3.8 Civil-case pages. Modify `src/lib/data/civil-litigation-detail.ts`:
       add a query that returns the distinct `agency.location_path_id` of every
       agency linked through `civil_case_personnel -> agency_personnel ->
-agency`, with no `build_page_payload` join. Modify
+agency`, with no `page_path` join. Modify
       `src/pages/civil-cases/[slug]/index.astro` to pass those ids. Do not use
       `civil_cases.location_path_id`. Pass: a case linked to agencies in two
       states has two state filter elements, and a linked agency with no agency

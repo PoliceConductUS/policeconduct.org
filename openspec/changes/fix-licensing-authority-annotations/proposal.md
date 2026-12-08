@@ -29,8 +29,8 @@ intake will add 494 more (163 Texas, 270 Oregon, 61 Minnesota).
   that authority and, once intake stores it, every annotation whose
   `licensing_authority_id` names that authority, including annotations about a
   person. The site never picks an authority from a source namespace.
-- `NO_PERSONNEL` hides personnel pages only; annotations about a person stay
-  listed, without a link to the page that is not built.
+- Annotations about a person stay listed; one has a link only when the
+  person's own page has a published `page_path` row.
 - The data-annotations listings and their CSV keep the field, value,
   replacement, source, record ID and evidence. No route or CSV-column change.
   No positive-deviance or public-trust claim.
@@ -45,8 +45,8 @@ intake will add 494 more (163 Texas, 270 Oregon, 61 Minnesota).
   only; labels follow the type and messages come from message codes;
   annotations whose record is a licensing authority link to, and are listed
   on, its data-annotations page; an authority's page also lists annotations
-  intake attaches to it by `licensing_authority_id`; records with no built
-  page have no link; `NO_PERSONNEL` hides personnel pages only.
+  intake attaches to it by `licensing_authority_id`; records whose own page has
+  no published `page_path` row have no link.
 - `entity-page-chrome`: the "Homepage clearly identifies independent
   ownership" requirement is removed (moved).
 - `home-introduction-video`: the same requirement is added, text unchanged.

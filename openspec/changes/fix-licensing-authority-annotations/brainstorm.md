@@ -19,7 +19,8 @@ guesses which authority an annotation belongs to. Each annotation has a
 message code, and the build joins it to a message intake stores. Intake
 attaches every annotation about a person to the licensing authority and keeps
 the person link; the person's page shows it when built, and the authority's
-page always does. `NO_PERSONNEL` hides personnel pages only. Say
+page always does. A person's annotation links only when the person's own
+page has a published `page_path` row. Say
 "annotations", never "notes".
 
 ## What existed before this change (`58e8b1f`)

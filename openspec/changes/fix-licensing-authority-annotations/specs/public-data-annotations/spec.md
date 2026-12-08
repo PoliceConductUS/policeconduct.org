@@ -55,11 +55,11 @@ The site SHALL display reported dates without calculated tenure totals or assign
 
 ### Requirement: Agencies without public pages keep their annotations without a link
 
-Annotations SHALL NOT change agency-page eligibility. When an agency has no built page (no `build_page_payload` row of page type `agency`), its annotations SHALL stay in the central annotation listing and CSV, and on the subpage of any authority they are attached to. Each entry SHALL keep the agency's label, source record ID, public value and explanation, and SHALL have an empty `record_url`. The site SHALL NOT send such an entry to another page.
+Annotations SHALL NOT change agency-page eligibility. When an agency has no public page (no `published` `page_path` row of page type `agency`), its annotations SHALL stay in the central annotation listing and CSV, and on the subpage of any authority they are attached to. Each entry SHALL keep the agency's label, source record ID, public value and explanation, and SHALL have an empty `record_url`. The site SHALL NOT send such an entry to another page.
 
-#### Scenario: Agency without a built page has an annotation
+#### Scenario: Agency without a public page has an annotation
 
-- **GIVEN** an agency with no built page and an active annotation whose record is that agency
+- **GIVEN** an agency with no `published` `page_path` row and an active annotation whose record is that agency
 - **WHEN** annotation pages are generated
 - **THEN** the annotation appears in the central listing and download with no record link
 - **AND** no agency page is created because the annotation exists
@@ -69,13 +69,13 @@ Annotations SHALL NOT change agency-page eligibility. When an agency has no buil
 - **WHEN** an annotation's record row is missing, or a field the owner lookup requires is empty
 - **THEN** collection SHALL fail and name the record, rather than discard the annotation or invent a record URL
 
-### Requirement: The personnel publication switch hides only personnel pages
+### Requirement: Annotations about a person link only to a published page
 
-The `NO_PERSONNEL` environment variable hides personnel pages and nothing else. When it is set, every annotation SHALL stay in the central and authority listings and CSV downloads. An annotation whose record resolves through its parent records to a person SHALL have an empty `record_url`, because that person's page is not built.
+Every annotation SHALL stay in the central and authority listings and CSV downloads. An annotation whose record resolves through its parent records to a person SHALL show on that person's own page, and SHALL have a `record_url` only when that person's own page has a `published` `page_path` row; otherwise `record_url` is empty.
 
-#### Scenario: Annotation about a person with personnel pages hidden
+#### Scenario: Annotation about a person with no published page
 
-- **WHEN** `NO_PERSONNEL` is set and an annotation's record is a `License` of a person
+- **WHEN** an annotation's record is a `License` of a person whose page has no `published` `page_path` row
 - **THEN** the annotation appears in the listings and CSV with an empty `record_url`
 - **AND** annotation listing routes are excluded from search indexes and the sitemap
 
@@ -164,11 +164,11 @@ The footer SHALL link to "Data annotations" under Data and methods. Global and l
 
 ### Requirement: Preserve findings for locations without public pages
 
-Location annotations SHALL link to the exact database path only when that path is in the existing location build inventory. Annotations on locations without pages SHALL stay in the central annotation listing and CSV, keeping their label, source identity and explanation, with an empty `record_url`. Annotation presence SHALL NOT change location-page eligibility.
+Location annotations SHALL link to the exact database path only when that path is a `published` `page_path` row. Annotations on locations without pages SHALL stay in the central annotation listing and CSV, keeping their label, source identity and explanation, with an empty `record_url`. Annotation presence SHALL NOT change location-page eligibility.
 
 #### Scenario: Location without a generated page
 
-- **WHEN** an annotated location has no location build payload
+- **WHEN** an annotated location has no `published` `page_path` row
 - **THEN** its annotations stay in the listing and export with no record link instead of a link to a missing location page
 
 ## REMOVED Requirements
@@ -187,6 +187,6 @@ Location annotations SHALL link to the exact database path only when that path i
 
 ### Requirement: Annotations preserve the personnel publication switch
 
-**Reason**: The owner ruled on 2026-11-22 that `NO_PERSONNEL` hides personnel pages only, so annotations about a person are no longer omitted (`cc0c973`).
+**Reason**: The owner ruled on 2026-11-22 that annotations about a person are no longer omitted (`cc0c973`), and the site no longer has a switch that hides personnel pages.
 
-**Migration**: Replaced by "The personnel publication switch hides only personnel pages".
+**Migration**: Replaced by "Annotations about a person link only to a published page".

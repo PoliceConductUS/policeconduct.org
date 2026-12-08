@@ -179,13 +179,38 @@ Each page rendered from an intake page view SHALL name its record, by the kind a
 
 ### Requirement: Every prior URL has an explicit disposition
 
-The coverage check (`npm run validate:redirects -- <commit> [--preview]`) SHALL check the redirect build's output for one target. It SHALL require every `www` sitemap path to be a target route, to have exactly one redirect to a terminal target route, or to have no target with a nonempty recorded reason. It SHALL require the redirect files under `redirect/<commit>/` in the target's site bucket to equal the redirect set. The redirect build SHALL run it as its last step.
+The coverage check (`npm run validate:redirects -- <commit> [--preview]`) SHALL check the redirect build's output for one target. It SHALL require every `www` sitemap path to be a target route, to have exactly one redirect to a terminal target route, to have a page row with status `aged_out` in `.release/page-path.json`, or to have no target with a nonempty recorded reason. `.release/page-path.json` is the array of `{ path, status }` rows (`published` or `aged_out`) that the build's refresh of intake's `page_path` writes. A path matches a row by its exact `path`, never by prefix. A path ending in `page/<n>/` or `watch/<segment>/` matches the row of its page URL, which is the path with that one suffix removed. It SHALL require the redirect files under `redirect/<commit>/` in the target's site bucket to equal the redirect set. The redirect build SHALL run it as its last step.
 
 #### Scenario: Personnel not populated by intake
 
 - **WHEN** a missing `www` personnel URL's record has no page in the target
 - **THEN** the coverage check passes for that URL and counts it as absent (404) with its recorded reason
 - **AND** no return date or permanent-removal status is inferred
+
+#### Scenario: Removed page whose row is aged out
+
+- **WHEN** a missing `www` sitemap path, or its page URL, has a row with status `aged_out` in `.release/page-path.json`
+- **THEN** the coverage check passes for that path without a redirect
+
+#### Scenario: Removed page whose row is published
+
+- **WHEN** a missing `www` sitemap path has a row with status `published` and no route, redirect or recorded reason
+- **THEN** the coverage check fails, naming the path
+
+#### Scenario: Later page of a built list
+
+- **WHEN** a missing `www` sitemap path is `<list>page/<n>/` and `<list>` is a route in the target or has a `published` row
+- **THEN** the coverage check passes for that path
+
+#### Scenario: Page list missing or malformed
+
+- **WHEN** `.release/page-path.json` is missing, is not an array, or holds an entry without a string `path` or a status of `published` or `aged_out`
+- **THEN** the coverage check fails
+
+#### Scenario: Many failures
+
+- **WHEN** more than 50 paths fail
+- **THEN** the coverage check prints every failing path
 
 #### Scenario: No target creates nothing
 

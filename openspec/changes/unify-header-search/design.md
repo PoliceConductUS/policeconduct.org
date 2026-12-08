@@ -69,17 +69,15 @@ data file (`src/pages/find-records/index.astro`), not a URL rule, and stays.
 A page's state filter value is the `display_name` of the `location_path` row
 with `level = 'state'` that is the page record's own `location_path` row or
 one of its ancestors (through `parent_location_path_id`). The value never
-comes from parsing the URL, the breadcrumbs, or `build_page_payload.path`
+comes from parsing the URL, the breadcrumbs, or `page_path.path`
 (AGENTS.md, Data + Routing Conventions).
 
 - **Loader:** a new `src/lib/data/search-states.ts` exports
   `loadSearchStateNames(locationPathIds: readonly string[]): Promise<string[]>`.
   It returns the distinct `display_name` values, in stored form, of the
   `location_path` rows with `level = 'state'` that are an ancestor of, or the
-  same row as, each given id. It reads `public.location_path_closure` (the
-  build projection written by `scripts/refresh-build-projections.mjs` from
-  `parent_location_path_id`, already read by `civic-topic-records.ts`) joined
-  to `public.location_path`. It loads the whole id-to-state map once per build
+  same row as, each given id. It reads intake's `public.site_location_ancestor` view (each location
+  with its ancestors and their levels) joined to `public.location_path`. It loads the whole id-to-state map once per build
   and memoizes it. An id that is not in `public.location_path` throws. An id
   with no `state` ancestor adds no value.
 - **PageShell:** a new optional prop `searchLocationPathIds` (a list of
@@ -90,9 +88,10 @@ comes from parsing the URL, the breadcrumbs, or `build_page_payload.path`
 - **Which pages pass it**, with the id source for each caller family:
   - Location pages (state, administrative-area, place; `CivicIndexPage`,
     `CivicScopedOverviewPage` through `CivicScopedIndexPage`, and
-    `CivicChildIndexPage` callers): the `build_page_payload.entity_id` of the
+    `CivicChildIndexPage` callers): the `location_path_id` of the
     location row. `loadLocationBuildPayloads`
-    (`src/lib/data/build-payloads.ts`) returns it with the payload.
+    (`src/lib/data/build-payloads.ts`) returns it with the payload, from
+    `public.site_location_page`.
     `CivicIndexModel` (`src/lib/data/civic-index.ts`) and the scoped-route
     models (`src/lib/data/civic-scoped-routes.ts`) carry it as
     `locationPathId`.
@@ -100,8 +99,8 @@ comes from parsing the URL, the breadcrumbs, or `build_page_payload.path`
     the agency detail select in `src/lib/data/agency-detail.ts` and to
     `AgencyTopicPage`'s `data` type.
   - Report pages and report watch pages: the report row's `location_path_id`,
-    added to the report summary payload in
-    `scripts/refresh-build-projections.mjs` and to `ReportSummaryPayload`
+    added to the report summary payload (from `public.site_report_page.place_path`
+    joined to `public.location_path`) and to `ReportSummaryPayload`
     (`build-payloads.ts`).
   - Report lists (`ReportArchivePage`): the `location_path_id` of the
     archive's own scope location, loaded by exact path in
@@ -115,7 +114,7 @@ comes from parsing the URL, the breadcrumbs, or `build_page_payload.path`
     and have no state.
 - **Civil-case pages** pass the `location_path_id` of every agency linked to
   the case through `civil_case_personnel -> agency_personnel -> agency`, read
-  with no `build_page_payload` join, so a linked agency with no agency page
+  with no `page_path` join, so a linked agency with no agency page
   still adds its state. This matches the state-page rule in
   `openspec/specs/civil-case-content/spec.md`, which counts cases by linked
   agencies, not by incident location. Pagefind accepts more than one value per
@@ -139,7 +138,7 @@ Alternatives considered:
   `STATE_NAMES` fallback. AGENTS.md ("The Site Is A View Of The Database")
   forbids those rules, and they are being removed.
 - A recursive query over `parent_location_path_id`: rejected in favor of the
-  existing `location_path_closure` projection, which records the same
+  intake's `site_location_ancestor` view, which records the same
   ancestry.
 
 ### D3. The state filter control

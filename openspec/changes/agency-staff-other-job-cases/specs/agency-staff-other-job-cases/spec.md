@@ -2,7 +2,7 @@
 
 ### Requirement: Agency pages show cases from staff members' other jobs separately
 
-An agency profile page SHALL show, in a section separate from the agency's own civil cases, the distinct civil cases that are tied through `public.civil_case_personnel` to an `agency_personnel` row at a different agency, for people who have at least one `agency_personnel` row at this agency. A case that is linked to any `agency_personnel` row at this agency MUST NOT appear in this section.
+An agency profile page SHALL show, in a section separate from the agency's own civil cases, the distinct civil cases that are tied through `public.civil_case_personnel` to an `agency_personnel` row at a different agency, for people who have at least one `agency_personnel` row at this agency. A case that is linked to any `agency_personnel` row at this agency MUST NOT appear in this section. The cases SHALL come from intake's view `site_agency_staff_other_civil_case`; the site SHALL NOT hold its own rule for them.
 
 #### Scenario: A staff member has a case from an earlier job
 
@@ -78,7 +78,7 @@ The section SHALL use the heading "Cases from staff members' other jobs" and a s
 
 ### Requirement: The agency civil-cases page includes the other-jobs list
 
-The agency civil-cases page SHALL list the agency's own cases first, under the heading "Cases tied to this agency's personnel records", and then the other-jobs cases in a separate table with its own heading and count, using the agency civil-case list's page size. The page SHALL exist when either list has rows, and pages after the first SHALL be built up to the last page of the longer list. The other-jobs section SHALL carry an in-page anchor that the profile's "View all" link targets.
+The agency civil-cases page SHALL list the agency's own cases first, under the heading "Cases tied to this agency's personnel records", and then the other-jobs cases in a separate table with its own heading and count, using the agency civil-case list's page size. The page SHALL exist when intake's `site_topic_page` view has a `civil-cases` row for the agency, which it has when either list has rows, and pages after the first SHALL be built up to the last page of the longer list. The other-jobs section SHALL carry an in-page anchor that the profile's "View all" link targets.
 
 #### Scenario: Agency with only other-jobs cases
 
