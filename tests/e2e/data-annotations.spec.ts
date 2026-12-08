@@ -30,48 +30,6 @@ const ownPageType = {
   Review: "report",
 };
 
-test("an annotation on an unreached related row shows without a link", async () => {
-  const { collectDataAnnotations } =
-    await import("../../src/lib/data/data-annotations");
-  await withDb(async (client) => {
-    const entries = await collectDataAnnotations(client);
-    const unreached = (
-      await client.query<{
-        entity_kind: string;
-        entity_id: string;
-        count: number;
-      }>(
-        `select s.entity_kind, s.entity_id, count(*)::int as count
-         from public.site_annotation s
-         where not exists (
-           select 1 from public.page_path p
-           where p.entity_kind = s.entity_kind and p.entity_id = s.entity_id
-             and p.page_type = case s.entity_kind
-               when 'Agency' then 'agency' when 'CivilCase' then 'civil_case'
-               when 'FederalAgency' then 'federal_agency'
-               when 'LicensingAuthority' then 'licensing_authority'
-               when 'LocationPath' then 'location' when 'Personnel' then 'personnel'
-               when 'Review' then 'report' end
-             and p.status = 'published')
-         group by 1, 2`,
-      )
-    ).rows;
-    expect(unreached.length).toBeGreaterThan(0);
-    for (const row of unreached) {
-      const findings = entries.filter(
-        (entry) =>
-          entry.entity_kind === row.entity_kind &&
-          entry.canonical_id === row.entity_id,
-      );
-      expect(findings).toHaveLength(row.count);
-      for (const finding of findings) {
-        expect(finding.record_label).toBeTruthy();
-        expect(finding.record_url).toBeNull();
-      }
-    }
-  });
-});
-
 test("record_url is set only for an attachment row with a published page", async () => {
   const { collectDataAnnotations } =
     await import("../../src/lib/data/data-annotations");

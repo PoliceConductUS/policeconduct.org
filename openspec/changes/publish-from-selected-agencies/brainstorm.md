@@ -613,8 +613,7 @@ An annotation is placed by its PR #99 attachment column (one of the seven
 `site_annotation` exposes the attachment's `(entity_kind, entity_id)` in
 place of its PR #99 `page_path` and `page_type` columns and its `site_page`
 join. An
-annotation shows wherever that row is shown, including on a related row
-that is not reached, and has a `data-annotations` route and a link only
+annotation shows on that row's own page and has a `data-annotations` route and a link only
 when that row's own page has a `published` `page_path` row. PR #99's resolvers and
 its assertion that every active annotation has an attachment stay. PR #99's stored `data_annotation.links` stay;
 `site_annotation` returns a link's url only when its url before any `#`
@@ -908,8 +907,7 @@ product owner as needed.
   `selected_agency` and pass.
 - `federal-parent-links.spec.ts`: every federal office has a page.
 - `data-annotations.spec.ts`: remove `currentAssignmentSql` and
-  `NO_PERSONNEL` tests; an annotation on an unreached related row shows
-  without a link.
+  `NO_PERSONNEL` tests.
 - `personnel-arrest-profiles.spec.ts`, `site-public-counts.spec.ts`,
   `civic-index.spec.ts`, `civil-cases.spec.ts`, `report-pages.spec.ts`,
   `employment-status.spec.ts`, and the queries in

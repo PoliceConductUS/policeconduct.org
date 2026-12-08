@@ -13,12 +13,7 @@ Annotations SHALL NOT change agency-page eligibility. When an agency has no `pub
 
 ### Requirement: Annotation links follow published pages
 
-An annotation SHALL show wherever its attachment row is shown, including on a related row that is not reached. It SHALL have a `data-annotations` route and a link only when its attachment row's own page has a `published` `page_path` row. A stored `data_annotation.links` url SHALL be shown only when its url before any `#` equals the `path` of a `published` `page_path` row.
-
-#### Scenario: Annotation on an unreached related row
-
-- **WHEN** an annotation is attached to an agency that is not reached and that agency shows as text on a reached person's page
-- **THEN** the annotation shows there without a link
+An annotation SHALL show on its attachment row's own page. It SHALL have a `data-annotations` route and a link only when its attachment row's own page has a `published` `page_path` row. A stored `data_annotation.links` url SHALL be shown only when its url before any `#` equals the `path` of a `published` `page_path` row.
 
 #### Scenario: Stored link to a page that is not built
 

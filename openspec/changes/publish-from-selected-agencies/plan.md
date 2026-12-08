@@ -289,7 +289,7 @@ Annotations come first: every record page renders `RecordDataNotes` → `loadDat
 - Consumes: `site_annotation` (`entity_kind`, `entity_id`, link url null unless it equals a `published` `page_path.path`), `page_path`.
 - Produces: unchanged exported loader names.
 
-- [ ] **Step 1: Write the failing tests**: remove the `currentAssignmentSql` and `NO_PERSONNEL` unit tests. In `tests/e2e/data-annotations.spec.ts` add "an annotation on an unreached related row shows without a link", "a data-annotations route exists only for a row with a published page", and "a stored annotation link to an unreached page or a page/N/ URL renders no link"; replace its `build_page_payload` queries (lines 83, 133, 575) with `page_path`.
+- [ ] **Step 1: Write the failing tests**: remove the `currentAssignmentSql` and `NO_PERSONNEL` unit tests. In `tests/e2e/data-annotations.spec.ts` add "a data-annotations route exists only for a row with a published page", and "a stored annotation link to an unreached page or a page/N/ URL renders no link"; replace its `build_page_payload` queries (lines 83, 133, 575) with `page_path`.
 - [ ] **Step 2: Run** `npm run test:annotations` → FAIL.
 - [ ] **Step 3: Implement**: `data-annotations.ts` reads `site_annotation` and `page_path`; delete `currentAssignmentSql` and `NO_PERSONNEL`.
 - [ ] **Step 4: Run** `npm run test:annotations` → PASS; `npm run validate:types` → 0 errors. The e2e spec runs in Task 11.
