@@ -1,5 +1,6 @@
 export type PersonnelSummary = {
   id: string;
+  path: string;
   slug: string;
   lastName: string;
   firstName: string;

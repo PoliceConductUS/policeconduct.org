@@ -22,9 +22,6 @@ if (!slug || !topic || !(topic in personnelTopics)) {
   throw new Error(`Invalid personnel topic route ${slug || ""}/${topic || ""}`);
 }
 const topicKey = topic as PersonnelTopic;
-if (topicKey !== "reports" && topicKey !== "civil-cases") {
-  throw new Error(`Personnel topic ${topicKey} has no page_path row.`);
-}
 const topicConfig = personnelTopics[topicKey];
 const data = await loadPersonnelTopicPage(slug, topicKey);
 
@@ -38,7 +35,7 @@ const metricCards = [
   {
     ...topicConfig.metric,
     detail: topicConfig.description,
-    value: countValue ? countValue.toLocaleString("en-US") : "--",
+    value: countValue.toLocaleString("en-US"),
   },
 ];
 ---

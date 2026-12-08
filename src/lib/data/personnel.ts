@@ -13,6 +13,7 @@ export const loadPersonnelSummaries = async (): Promise<PersonnelSummary[]> => {
   const officers: {
     id: string;
     slug: string;
+    path: string;
     first_name: string;
     last_name: string | null;
     suffix: string | null;
@@ -22,7 +23,7 @@ export const loadPersonnelSummaries = async (): Promise<PersonnelSummary[]> => {
       (
         await client.query(
           `
-            select listing.personnel_id as id, listing.slug,
+            select listing.personnel_id as id, listing.slug, listing.path,
                    listing.first_name, listing.last_name, listing.suffix,
                    listing.headline_agency_name as agency_name
             from public.site_personnel_listing listing
@@ -34,6 +35,7 @@ export const loadPersonnelSummaries = async (): Promise<PersonnelSummary[]> => {
   const summaries: PersonnelSummary[] = officers.map((officer) => ({
     id: officer.id,
     slug: officer.slug,
+    path: officer.path,
     lastName: officer.last_name || "",
     firstName: officer.first_name,
     nameSuffix: officer.suffix || null,

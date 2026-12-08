@@ -251,12 +251,12 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### personnel-topic-config.ts
 
-- Constant `personnelTopics` has the keys `arrests`, `civil-cases`, `liability-costs`, `reports`, `salary`, each with `description`, `label` and `metric`. Labels and metrics come from `metric-vocabulary`. [personnel-topic-config.ts:export const personnelTopics]
+- Constant `personnelTopics` has the keys `civil-cases` and `reports`, each with `description`, `label` and `metric`. Labels and metrics come from `metric-vocabulary`. [personnel-topic-config.ts:export const personnelTopics]
 - Type `PersonnelTopic`: the keys of `personnelTopics`. [personnel-topic-config.ts:export type PersonnelTopic]
 
 ### personnel.ts
 
-- `loadPersonnelSummaries(): Promise<PersonnelSummary[]>` returns one summary (`id`, `slug`, `lastName`, `firstName`, `nameSuffix`, `agencyName`) per row of the intake view `public.site_personnel_listing`: a person with a published `personnel` page and a Current row at an agency with a page. `agencyName` is the view's `headline_agency_name`. [personnel.ts:from public.site_personnel_listing listing]
+- `loadPersonnelSummaries(): Promise<PersonnelSummary[]>` returns one summary (`id`, `slug`, `path`, `lastName`, `firstName`, `nameSuffix`, `agencyName`) per row of the intake view `public.site_personnel_listing`: a person with a published `personnel` page and a Current row at an agency with a page. `agencyName` is the view's `headline_agency_name`. [personnel.ts:from public.site_personnel_listing listing]
 - `loadPersonnelCountsByStatePath()` returns a map from `state_path` to `listed_personnel_count`, read from the intake view `public.site_personnel_state_count`. The view counts each listed person once, under the state `location_path` row that is the parent of the agency place's `administrative_area` parent; it uses the same rule as `loadPersonnelSummaries`, so the per-state counts add up to that list. [personnel.ts:export const loadPersonnelCountsByStatePath] [personnel.ts:from public.site_personnel_state_count]
 - `loadPersonnelStaticPaths()` returns one `{ params: { slug } }` per `public.page_path` row with page type `personnel` and status `published`, taking the slug from the stored path. [personnel.ts:export const loadPersonnelStaticPaths]
 - `loadPersonnelTopicStaticPaths()` returns one `{ params: { slug, topic } }` per `public.site_topic_page` row of scope kind `personnel` whose person page is published. [personnel.ts:export const loadPersonnelTopicStaticPaths]

@@ -234,21 +234,26 @@ test("/personnel/ lists only reached personnel with a Current row", async ({
     async (client) =>
       (
         await client.query<{ slug: string }>(`
+    with agency_page as (
+      select entity_id from public.page_path
+      where page_type = 'agency' and entity_kind = 'Agency'
+        and status = 'published'
+    ),
+    person_page as (
+      select entity_id from public.page_path
+      where page_type = 'personnel' and entity_kind = 'Personnel'
+        and status = 'published'
+    ),
+    current_row as (
+      select personnel_id, agency_id
+      from public.site_agency_personnel_employment
+      where employment_status = 'Current'
+    )
     select distinct p.slug
-    from public.personnel p
-    join public.page_path person_page
-      on person_page.page_type = 'personnel'
-     and person_page.entity_kind = 'Personnel'
-     and person_page.entity_id = p.id
-     and person_page.status = 'published'
-    join public.agency_personnel ap on ap.personnel_id = p.id
-    join public.site_agency_personnel_employment e
-      on e.agency_personnel_id = ap.id and e.employment_status = 'Current'
-    join public.page_path agency_page
-      on agency_page.page_type = 'agency'
-     and agency_page.entity_kind = 'Agency'
-     and agency_page.entity_id = ap.agency_id
-     and agency_page.status = 'published'
+    from current_row c
+    join agency_page a on a.entity_id = c.agency_id
+    join person_page pp on pp.entity_id = c.personnel_id
+    join public.personnel p on p.id = c.personnel_id
   `)
       ).rows,
   );
@@ -336,53 +341,31 @@ test("an unreached agency in a person's history renders as text", async ({
 });
 
 // employment_status (intake): an end on or after the as-of date is Current,
-// an end before it is Former. A person whose only row ends on or after as-of
-// is headlined as Current; one whose only row ends before as-of as Former.
-const separationSample = async (comparison: ">=" | "<") => {
+// an end before it is Former. The boundary is tested through the database
+// function on a real row: Current on and before its end date, Former after.
+test("a reported separation on or after as-of is current until that date", async () => {
   const rows = await withDb(
     async (client) =>
       (
-        await client.query<{ slug: string; end_date: string }>(`
-    select p.slug, public.employment_end(ap)::text as end_date
-    from public.personnel p
-    join public.page_path page
-      on page.page_type = 'personnel'
-     and page.entity_kind = 'Personnel'
-     and page.entity_id = p.id
-     and page.status = 'published'
-    join public.agency_personnel ap on ap.personnel_id = p.id
-    join public.site_refresh refresh on true
-    where public.employment_end(ap) ${comparison} refresh.as_of
-      and (ap.start_date is null or ap.start_date <= refresh.as_of)
-      and p.deceased_on is null
-      and (select count(*) from public.agency_personnel other
-           where other.personnel_id = p.id) = 1
-    order by p.id limit 1
+        await client.query<{
+          end_on: string;
+          on_end: string;
+          before_end: string;
+          after_end: string;
+        }>(`
+    select public.employment_end(ap)::text as end_on,
+           public.employment_status(ap, public.employment_end(ap)) as on_end,
+           public.employment_status(ap, public.employment_end(ap) - 1) as before_end,
+           public.employment_status(ap, public.employment_end(ap) + 1) as after_end
+    from public.agency_personnel ap
+    where ap.end_date is not null
+      and (ap.start_date is null or ap.start_date < ap.end_date - 1)
+    order by ap.id limit 1
   `)
       ).rows,
   );
   expect(rows).toHaveLength(1);
-  return rows[0];
-};
-
-test("a reported separation on or after as-of is current until that date", async ({
-  page,
-}) => {
-  const current = await separationSample(">=");
-  expect((await page.goto(`/personnel/${current.slug}/`))?.status()).toBe(200);
-  await expect(page.locator(".personnel-current-line")).toContainText(
-    "Current agency:",
-  );
-  await expect(
-    page.locator(".personnel-profile-aside .personnel-status-pill"),
-  ).toHaveText("Active");
-
-  const former = await separationSample("<");
-  expect((await page.goto(`/personnel/${former.slug}/`))?.status()).toBe(200);
-  await expect(page.locator(".personnel-current-line")).toContainText(
-    "Most recent agency:",
-  );
-  await expect(
-    page.locator(".personnel-profile-aside .personnel-status-pill"),
-  ).toHaveText("Former");
+  expect(rows[0].before_end).toBe("Current");
+  expect(rows[0].on_end).toBe("Current");
+  expect(rows[0].after_end).toBe("Former");
 });

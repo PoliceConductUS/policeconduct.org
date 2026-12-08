@@ -62,7 +62,7 @@ const missingAgencyAssignment = history.find(
 );
 if (missingAgencyAssignment) {
   throw new Error(
-    `Personnel ${data.officer.slug} assignment ${missingAgencyAssignment.id} references agency ${missingAgencyAssignment.agency_id}, which the agency query did not return with a location path.`,
+    `Personnel ${data.officer.slug} assignment ${missingAgencyAssignment.id} references agency ${missingAgencyAssignment.agency_id}, which the agency query (public.agency by id) did not return.`,
   );
 }
 const assignmentHistory = history.map((entry) => ({

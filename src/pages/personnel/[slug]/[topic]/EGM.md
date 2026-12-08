@@ -17,7 +17,7 @@ Astro dynamic page for the routes `/personnel/{slug}/{topic}/`. `getStaticPaths`
 - The displayed name joins first name and last name only. `[index.astro:const officerName = [data.officer.first_name, data.officer.last_name]]`
 - The page heading is the officer name followed by the topic label. ``[index.astro:const pageTitle = `${officerName} ${topicConfig.label}`;]``
 - `PageShell` prop `title` is that heading followed by `| PoliceConduct.org`. ``[index.astro:title={`${pageTitle} | PoliceConduct.org`}]``
-- The metric card spreads `topicConfig.metric`, uses the topic description as its detail, and shows `record_count` of the topic row formatted for `en-US`, or `--` when it is zero. `[index.astro:const countValue = data.recordCount;]`
+- The metric card spreads `topicConfig.metric`, uses the topic description as its detail, and shows `record_count` of the topic row formatted for `en-US`, (zero shows as `0`). `[index.astro:const countValue = data.recordCount;]`
 - `PageShell` (`src/layouts/PageShell.astro`) receives `title`, `description`, `pagePath`, `canonicalUrl`, `searchable`, `breadcrumbs`, `heading` and `lede`. `[index.astro:canonicalUrl={pagePath}]`
 - `PageShell` prop `searchable` is `false`. `[index.astro:searchable={false}]`
 - `PageShell` prop `breadcrumbs` is Home (`/`), Personnel (`/personnel/`), the officer name (`/personnel/{slug}/`), then the current topic label. `[index.astro:{ label: "Home", href: "/" },]`
@@ -33,7 +33,6 @@ Astro dynamic page for the routes `/personnel/{slug}/{topic}/`. `getStaticPaths`
 ## Invariants
 
 - The render throws when `slug` or `topic` is missing or when `topic` is not a key of `personnelTopics`. ``[index.astro:throw new Error(`Invalid personnel topic route ${slug || ""}/${topic || ""}`);]``
-- The render throws when the topic is not `reports` or `civil-cases`. `[index.astro:has no page_path row.]`
 - The render throws when the person has no published topic row in `public.site_topic_page`. `[personnel.ts:has no published ${topic} row in site_topic_page.]`
 - Route identity is carried only by the `slug` and `topic` params; `getStaticPaths` passes no props. `[personnel.ts:return { params: { slug: parts[1], topic } };]`
 

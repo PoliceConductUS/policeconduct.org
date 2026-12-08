@@ -39,7 +39,7 @@ const personnelItems = personnelRows.slice(0, 25).map((person, index) => ({
     name: `${person.firstName} ${person.lastName}${
       person.nameSuffix ? ` ${person.nameSuffix}` : ""
     }`,
-    url: new URL(`/personnel/${person.slug}/`, siteUrl).toString(),
+    url: new URL(person.path, siteUrl).toString(),
     worksFor: {
       "@type": "GovernmentOrganization",
       name: person.agencyName,
