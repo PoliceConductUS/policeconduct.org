@@ -55,6 +55,12 @@ extra_dns_records = [
       "google-site-verification=r9I8IwRqE3RAQrNoUDHJIH15kX4KfturROPETbT0nJo",
       "v=spf1 include:_spf.google.com ~all"
     ]
+  },
+  {
+    name    = "77169755.policeconduct.org."
+    type    = "CNAME"
+    ttl     = 3600
+    records = ["google.com."]
   }
 ]
 
