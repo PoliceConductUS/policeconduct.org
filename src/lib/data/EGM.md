@@ -486,7 +486,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - The timeline is sorted newest first; entries with no date go last. [licensing.ts:const actionSortTime]
 - An unknown person returns empty `licenses` and `timeline`. [licensing.ts:licensesByPersonnel.get(personnelId) || []]
 - A person's licenses are ordered by first awarded date descending (missing dates last), then by license type. [licensing.ts:order by l.personnel_id, l.first_awarded desc nulls last, al.name]
-- An authority's `href`, on a license and on a discipline record, is its state path followed by `licensing-authority/`. [licensing.ts:${row.authority_path}licensing-authority/]
+- An authority's `href`, on a license and on a discipline record, is the `path` of its published `page_path` row (`entity_kind` `LicensingAuthority`, `page_type` `licensing_authority`), or `null`, and the card then shows the name as text. [licensing.ts:authority_page.path as authority_href]
 - `loadDisciplineForPersonnel` returns `[]` with no further query for a person who is not in the set of disciplined people. [licensing.ts:if (!disciplined.has(personnelId))]
 - Discipline rows are ordered by effective date descending, and each row's agencies are sorted by name then id. [licensing.ts:const agencyCollator]
 - The full licensing load and the set of disciplined people are each loaded once per process; a rejected load is dropped so the next call loads again. [licensing.ts:let allLicensingPromise] [licensing.ts:disciplinedPersonnelPromise = null;]
