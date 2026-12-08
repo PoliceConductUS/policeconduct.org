@@ -1,8 +1,6 @@
-import { groupBy, mapBy } from "#src/lib/data.js";
+import { groupBy } from "#src/lib/data.js";
 import { withDb } from "#src/lib/db.js";
-import { loadReportSummaryBuildPayloads } from "./build-payloads.js";
 import { loadCoverageLinksForAgency } from "./coverage.js";
-import { requireAgencyCanonicalPath } from "./location-paths.js";
 
 export type AgencyScopedTopicKind = "personnel" | "reports" | "civil-cases";
 
@@ -18,53 +16,25 @@ export const requireAgencyText = (
   return text;
 };
 
-// Route params come from the agency's location_path plus its slug. The
-// build_page_payload join only limits the list to agencies that have a page.
+// Route params come from the published agency page row: site_agency_page holds
+// one row per agency whose page_path row (page_type 'agency') is published.
 const agencyLocationStaticPathSelect = `
   select
-    a.id,
-    lp.path || a.slug || '/' as canonical_path
-  from public.agency a
-  join public.location_path lp
-    on lp.location_path_id = a.location_path_id
-  join public.build_page_payload bpp
-    on bpp.page_type = 'agency'
-   and bpp.entity_id = a.id
+    ap.agency_id as id,
+    ap.path as canonical_path
+  from public.site_agency_page ap
 `;
 
-const agencyTopicWhereSql = (kind: AgencyScopedTopicKind) => {
-  if (kind === "personnel") {
-    return `
-      where exists (
-        select 1
-        from public.agency_personnel ao
-        where ao.agency_id = a.id
-      )
-    `;
-  }
-
-  if (kind === "reports") {
-    return `
-      where exists (
-        select 1
-        from public.agency_personnel ao
-        join public.review_personnel ro
-          on ro.agency_personnel_id = ao.id
-        where ao.agency_id = a.id
-      )
-    `;
-  }
-
-  return `
-    where exists (
-      select 1
-      from public.agency_personnel ao
-      join public.civil_case_personnel cco
-        on cco.agency_personnel_id = ao.id
-      where ao.agency_id = a.id
-    )
-  `;
-};
+// A topic route (personnel/, reports/, civil-cases/) is built exactly when its
+// own page_path row (page_type 'topic') is published.
+const agencyTopicPageJoinSql = `
+  join public.page_path topic
+    on topic.page_type = 'topic'
+   and topic.entity_kind = 'Agency'
+   and topic.entity_id = ap.agency_id
+   and topic.status = 'published'
+   and topic.path = ap.path || $1 || '/'
+`;
 
 const toAgencyLocationStaticPath = (agency: {
   id: string | null;
@@ -112,9 +82,10 @@ export const loadAgencyLocationStaticPathsForTopic = async (
       await client.query(
         `
           ${agencyLocationStaticPathSelect}
-          ${agencyTopicWhereSql(kind)}
+          ${agencyTopicPageJoinSql}
           order by canonical_path
         `,
+        [kind],
       )
     ).rows;
   });
@@ -161,151 +132,113 @@ export const loadAgencyDetailByRouteParams = async (
   const agencyId = await withDb(async (client) => {
     return (
       await client.query(
-        `
-          select a.id
-          from public.agency a
-          join public.location_path lp
-            on lp.location_path_id = a.location_path_id
-          where lp.path = $1
-            and a.slug = $2
-        `,
-        [route.locationPath, route.agencySlug],
+        `select agency_id from public.site_agency_page where path = $1`,
+        [route.agencyPath],
       )
-    ).rows[0]?.id as string | undefined;
+    ).rows[0]?.agency_id as string | undefined;
   });
 
   if (!agencyId) {
     throw new Error(`Agency route ${route.agencyPath} did not resolve.`);
   }
 
-  const detail = await loadAgencyDetail(agencyId);
-  if (detail.agencyPath !== route.agencyPath) {
-    throw new Error(
-      `Agency route ${route.agencyPath} resolved to ${detail.agencyPath}.`,
-    );
-  }
-
-  return detail;
+  return loadAgencyDetail(agencyId);
 };
 
+// A related row is a link when its own page_path row is published, so each
+// related path comes from a join on entity_kind, entity_id and its page_type.
 const loadAgencyRows = async (agencyId: string) =>
   withDb(async (client) => {
     const agency = (
       await client.query(
         `
           select
-            a.*,
-            a.status,
-            a.status_date::text as status_date,
-            lp.path || a.slug || '/' as canonical_path,
-            lp.path as location_path,
-            area_lp.display_name as administrative_area,
-            area_lp.path as administrative_area_path,
-            state_lp.display_name as state_display_name,
-            state_lp.path as state_path,
-            lp.display_name as city
-          from public.agency a
-          join public.location_path lp
-            on lp.location_path_id = a.location_path_id
-          left join public.location_path area_lp
-            on area_lp.location_path_id = lp.parent_location_path_id
-           and area_lp.level = 'administrative_area'
-          left join public.location_path state_lp
-            on state_lp.location_path_id = area_lp.parent_location_path_id
-           and state_lp.level = 'state'
-          join public.build_page_payload bpp
-            on bpp.page_type = 'agency'
-           and bpp.entity_id = a.id
-          where a.id = $1
+            ap.agency_id as id,
+            ap.slug,
+            ap.name,
+            ap.status,
+            ap.status_date::text as status_date,
+            ap.address,
+            ap.place_name as city,
+            ap.state,
+            ap.zip_code,
+            ap.contact_name,
+            ap.contact_email,
+            ap.latitude,
+            ap.longitude,
+            ap.created_at,
+            ap.updated_at,
+            ap.path as canonical_path,
+            ap.place_path as location_path,
+            ap.area_name as administrative_area,
+            ap.area_path as administrative_area_path,
+            ap.state_name as state_display_name,
+            ap.state_path,
+            ap.personnel_count,
+            ap.current_personnel_count,
+            ap.former_personnel_count,
+            ap.unknown_personnel_count,
+            ap.discipline_count
+          from public.site_agency_page ap
+          where ap.agency_id = $1
         `,
         [agencyId],
       )
     ).rows[0];
     if (!agency) {
       throw new Error(
-        `Agency ${agencyId} was not found with a location_path and an agency build projection.`,
+        `Agency ${agencyId} has no published row in site_agency_page.`,
       );
-    }
-    // Staff counts of distinct people come from the intake view
-    // site_agency_count.
-    const staffCounts = (
-      await client.query(
-        `select personnel_count, current_personnel_count,
-                former_personnel_count, unknown_personnel_count
-         from public.site_agency_count
-         where agency_id = $1`,
-        [agencyId],
-      )
-    ).rows[0];
-    if (!staffCounts) {
-      throw new Error(`Agency ${agencyId} has no site_agency_count row.`);
     }
     const agencyPhones = (
       await client.query(
-        `select * from public.agency_phone_numbers
+        `select phone_number, description
+         from public.site_agency_phone
          where agency_id = $1
-         order by created_at asc, id asc`,
-        [agencyId],
-      )
-    ).rows;
-    const agencyOfficers = (
-      await client.query(
-        "select * from public.agency_personnel where agency_id = $1 order by id",
+         order by agency_phone_number_id`,
         [agencyId],
       )
     ).rows;
     const federalAgency = (
       await client.query(
-        `select fa.id, fa.name, fa.slug
-         from public.agency a
-         join public.federal_agency fa on fa.id = a.parent_federal_agency_id
-         where a.id = $1`,
+        `select ap.federal_agency_id as id, ap.federal_agency_name as name,
+                page.path
+         from public.site_agency_page ap
+         left join public.page_path page
+           on page.page_type = 'federal_agency'
+          and page.entity_kind = 'FederalAgency'
+          and page.entity_id = ap.federal_agency_id
+          and page.status = 'published'
+         where ap.agency_id = $1
+           and ap.federal_agency_id is not null`,
         [agencyId],
       )
     ).rows[0];
-    const officerIds = [
-      ...new Set(
-        agencyOfficers.map(
-          (entry: { personnel_id: string }) => entry.personnel_id,
-        ),
-      ),
-    ];
-    const officers = officerIds.length
-      ? (
-          await client.query(
-            "select * from public.personnel where id = any($1)",
-            [officerIds],
-          )
-        ).rows
-      : [];
-    // Live report counts, not the officers_stats.review_count projection
-    // (which can be stale/unpopulated). Same join shape as personnel.ts.
-    const reportCounts = officerIds.length
-      ? (
-          await client.query(
-            `select ao.personnel_id, count(distinct ro.review_id) as report_count
-             from public.review_personnel ro
-             join public.agency_personnel ao on ao.id = ro.agency_personnel_id
-             where ao.personnel_id = any($1)
-             group by ao.personnel_id`,
-            [officerIds],
-          )
-        ).rows
-      : [];
-    const personnelDisciplineCounts = officerIds.length
-      ? (
-          await client.query<{
-            personnel_id: string;
-            discipline_count: number;
-          }>(
-            `select personnel_id, count(*)::int as discipline_count
-             from public.discipline
-             where personnel_id = any($1)
-             group by personnel_id`,
-            [officerIds],
-          )
-        ).rows
-      : [];
+    const assignments = (
+      await client.query(
+        `select
+           sa.agency_personnel_id as id,
+           sa.personnel_id,
+           sa.first_name,
+           sa.last_name,
+           sa.title,
+           sa.badge_number,
+           sa.start_date::text as start_date,
+           sa.end_date::text as end_date,
+           sa.person_report_count,
+           sa.person_discipline_count,
+           page.path as personnel_path
+         from public.site_assignment sa
+         left join public.page_path page
+           on page.page_type = 'personnel'
+          and page.entity_kind = 'Personnel'
+          and page.entity_id = sa.personnel_id
+          and page.status = 'published'
+         where sa.agency_id = $1
+         order by sa.agency_personnel_id`,
+        [agencyId],
+      )
+    ).rows;
     const disciplineLinks = (
       await client.query<{ personnel_id: string; discipline_id: string }>(
         `select distinct ap.personnel_id, dap.discipline_id
@@ -315,82 +248,89 @@ const loadAgencyRows = async (agencyId: string) =>
         [agencyId],
       )
     ).rows;
-    const agencyOfficerIds = agencyOfficers.map(
-      (entry: { id: string }) => entry.id,
-    );
-    const reportOfficers = agencyOfficerIds.length
-      ? (
-          await client.query(
-            "select * from public.review_personnel where agency_personnel_id = any($1)",
-            [agencyOfficerIds],
-          )
-        ).rows
-      : [];
-    const reportIds = [
-      ...new Set(
-        reportOfficers.map((entry: { review_id: string }) => entry.review_id),
-      ),
-    ];
-    const civilCaseIds = (
+    const reports = (
       await client.query(
-        `select distinct cco.civil_case_id
-         from public.agency_personnel ao
-         join public.civil_case_personnel cco on cco.agency_personnel_id = ao.id
-         where ao.agency_id = $1`,
+        `select
+           r.review_id as id,
+           r.title,
+           r.incident_date::text as incident_date,
+           page.path
+         from public.site_report_page r
+         left join public.page_path page
+           on page.page_type = 'report'
+          and page.entity_kind = 'Review'
+          and page.entity_id = r.review_id
+          and page.status = 'published'
+         where r.review_id in (
+           select rp.review_id
+           from public.review_personnel rp
+           join public.agency_personnel ap on ap.id = rp.agency_personnel_id
+           where ap.agency_id = $1
+         )
+         order by r.incident_date desc, r.review_id`,
         [agencyId],
       )
-    ).rows.map((row: { civil_case_id: string }) => row.civil_case_id);
-    const civilCases = civilCaseIds.length
-      ? (
-          await client.query(
-            `select *
-             from public.civil_cases
-             where id = any($1)
-             order by filed_date desc, title asc, cause_number asc`,
-            [civilCaseIds],
-          )
-        ).rows
-      : [];
+    ).rows;
+    const civilCases = (
+      await client.query(
+        `select
+           scope.civil_case_id as id,
+           case_page.slug,
+           scope.title,
+           scope.cause_number,
+           scope.court,
+           scope.filed_date::text as filed_date,
+           scope.date_terminated::text as date_terminated,
+           case_page.outcome,
+           page.path as case_path
+         from public.site_civil_case_scope scope
+         join public.site_civil_case_page case_page
+           on case_page.civil_case_id = scope.civil_case_id
+         left join public.page_path page
+           on page.page_type = 'civil_case'
+          and page.entity_kind = 'CivilCase'
+          and page.entity_id = scope.civil_case_id
+          and page.status = 'published'
+         where scope.scope_path = $1
+           and scope.scope_level = 'agency'
+         order by scope.filed_date desc, scope.title asc,
+                  scope.cause_number asc`,
+        [agency.canonical_path],
+      )
+    ).rows;
+    const civilCaseIds = civilCases.map((row: { id: string }) => row.id);
     const civilCaseOfficers = civilCaseIds.length
       ? (
           await client.query(
-            `select cco.civil_case_id, ao.personnel_id, ao.title
-             from public.civil_case_personnel cco
-             join public.agency_personnel ao on ao.id = cco.agency_personnel_id
-             where cco.civil_case_id = any($1)`,
+            `select distinct
+               ccp.civil_case_id,
+               sa.personnel_id as id,
+               sa.first_name,
+               sa.last_name,
+               sa.title,
+               page.path as personnel_path
+             from public.civil_case_personnel ccp
+             join public.site_assignment sa
+               on sa.agency_personnel_id = ccp.agency_personnel_id
+             left join public.page_path page
+               on page.page_type = 'personnel'
+              and page.entity_kind = 'Personnel'
+              and page.entity_id = sa.personnel_id
+              and page.status = 'published'
+             where ccp.civil_case_id = any($1)`,
             [civilCaseIds],
-          )
-        ).rows
-      : [];
-    const civilOfficerIds = [
-      ...new Set(
-        civilCaseOfficers.map(
-          (entry: { personnel_id: string }) => entry.personnel_id,
-        ),
-      ),
-    ];
-    const civilOfficers = civilOfficerIds.length
-      ? (
-          await client.query(
-            "select * from public.personnel where id = any($1)",
-            [civilOfficerIds],
           )
         ).rows
       : [];
     return {
       agency,
-      staffCounts,
       agencyPhones,
-      agencyOfficers,
+      assignments,
       federalAgency,
-      officers,
-      reportCounts,
       disciplineLinks,
-      personnelDisciplineCounts,
-      reportIds,
+      reports,
       civilCases,
       civilCaseOfficers,
-      civilOfficers,
     };
   });
 
@@ -444,15 +384,13 @@ const buildAgencyDetail = async (agencyId: string) => {
     "location_path",
     agencyRequiredId,
   );
-  const canonicalAgencyPath = requireAgencyCanonicalPath(data.agency);
+  const canonicalAgencyPath = requireAgencyText(
+    data.agency.canonical_path,
+    "path",
+    agencyRequiredId,
+  );
   const agencyPath = canonicalAgencyPath;
 
-  const officersById = mapBy(data.officers, "id");
-  const reportCountsByOfficerId = mapBy(data.reportCounts, "personnel_id");
-  const personnelDisciplineCountsById = mapBy(
-    data.personnelDisciplineCounts,
-    "personnel_id",
-  );
   const disciplineLinksByPersonnelId = groupBy(
     data.disciplineLinks,
     "personnel_id",
@@ -461,7 +399,6 @@ const buildAgencyDetail = async (agencyId: string) => {
     data.civilCaseOfficers,
     "civil_case_id",
   );
-  const civilOfficersById = mapBy(data.civilOfficers, "id");
   const compareText = new Intl.Collator("en", {
     numeric: true,
     sensitivity: "base",
@@ -470,25 +407,18 @@ const buildAgencyDetail = async (agencyId: string) => {
     value?: string | null,
     fallback = Number.POSITIVE_INFINITY,
   ) => (value ? new Date(value).getTime() : fallback);
+  type PersonnelSortKey = {
+    entry: {
+      personnel_id?: string | null;
+      start_date?: string | null;
+      end_date?: string | null;
+      title?: string | null;
+    };
+    officer?: { first_name?: string | null; last_name?: string | null };
+  };
   const comparePersonnelEntry = (
-    left: {
-      entry: {
-        personnel_id?: string | null;
-        start_date?: string | null;
-        end_date?: string | null;
-        title?: string | null;
-      };
-      officer?: { first_name?: string | null; last_name?: string | null };
-    },
-    right: {
-      entry: {
-        personnel_id?: string | null;
-        start_date?: string | null;
-        end_date?: string | null;
-        title?: string | null;
-      };
-      officer?: { first_name?: string | null; last_name?: string | null };
-    },
+    left: PersonnelSortKey,
+    right: PersonnelSortKey,
   ) => {
     const lastNameCompare = compareText(
       left.officer?.last_name || "",
@@ -516,31 +446,43 @@ const buildAgencyDetail = async (agencyId: string) => {
     );
   };
 
-  const employees = data.agencyOfficers
+  const employees = data.assignments
     .map(
-      (entry: {
+      (assignment: {
+        id: string;
         personnel_id: string;
-        badge_number?: string | null;
-        start_date?: string | null;
-        end_date?: string | null;
-        title?: string | null;
-      }) => {
-        const officer = officersById[entry.personnel_id];
-        const reportCountRow = reportCountsByOfficerId[entry.personnel_id];
-        return {
-          entry,
-          officer,
-          reportCount: reportCountRow ? Number(reportCountRow.report_count) : 0,
-          personnelDisciplineCount:
-            personnelDisciplineCountsById[entry.personnel_id]
-              ?.discipline_count ?? 0,
-          disciplineCount:
-            disciplineLinksByPersonnelId[entry.personnel_id]?.length ?? 0,
-          // Per-personnel rating came from the dropped officers_stats table;
-          // no rating aggregate exists in the current schema.
-          rating: null as number | null,
-        };
-      },
+        first_name: string | null;
+        last_name: string | null;
+        title: string | null;
+        badge_number: string | null;
+        start_date: string | null;
+        end_date: string | null;
+        person_report_count: number;
+        person_discipline_count: number;
+        personnel_path: string | null;
+      }) => ({
+        entry: {
+          id: assignment.id,
+          personnel_id: assignment.personnel_id,
+          badge_number: assignment.badge_number,
+          start_date: assignment.start_date,
+          end_date: assignment.end_date,
+          title: assignment.title,
+        },
+        officer: {
+          id: assignment.personnel_id,
+          first_name: assignment.first_name,
+          last_name: assignment.last_name,
+          path: assignment.personnel_path,
+        },
+        reportCount: assignment.person_report_count,
+        personnelDisciplineCount: assignment.person_discipline_count,
+        disciplineCount:
+          disciplineLinksByPersonnelId[assignment.personnel_id]?.length ?? 0,
+        // Per-personnel rating came from the dropped officers_stats table;
+        // no rating aggregate exists in the current schema.
+        rating: null as number | null,
+      }),
     )
     .sort(comparePersonnelEntry);
 
@@ -548,65 +490,47 @@ const buildAgencyDetail = async (agencyId: string) => {
     (record: {
       id: string;
       slug: string;
-      category: string;
-      title?: string | null;
-      cause_number?: string | null;
+      title: string;
+      cause_number: string | null;
       filed_date: string;
-      date_terminated?: string | null;
-      court?: string | null;
-      outcome?: string | null;
-      primary_source_url?: string | null;
-    }) => {
-      const officerLinks = (civilCaseOfficersByCase[record.id] || []).map(
-        (entry: { personnel_id: string; title?: string | null }) => {
-          const officer = civilOfficersById[entry.personnel_id];
-          return officer
-            ? {
-                ...officer,
-                title: entry.title || null,
-              }
-            : null;
-        },
-      );
-      return {
-        ...record,
-        officers: officerLinks.filter(Boolean),
-        caseUrl: `/civil-cases/${record.slug}/`,
-      };
-    },
+      date_terminated: string | null;
+      court: string | null;
+      outcome: string | null;
+      case_path: string | null;
+    }) => ({
+      ...record,
+      officers: (civilCaseOfficersByCase[record.id] || []).map(
+        (officer: {
+          id: string;
+          first_name: string | null;
+          last_name: string | null;
+          title: string | null;
+          personnel_path: string | null;
+        }) => ({
+          id: officer.id,
+          first_name: officer.first_name,
+          last_name: officer.last_name,
+          title: officer.title || null,
+          path: officer.personnel_path,
+        }),
+      ),
+      caseUrl: record.case_path,
+    }),
   );
 
-  const reportSummariesById = mapBy(
-    await loadReportSummaryBuildPayloads(),
-    "id",
+  const reportedReports = data.reports.map(
+    (report: {
+      id: string;
+      title: string;
+      incident_date: string;
+      path: string | null;
+    }) => ({
+      id: report.id,
+      title: report.title,
+      incidentDate: report.incident_date,
+      url: report.path,
+    }),
   );
-  const reportedReports = data.reportIds
-    .map((reportId: string) => {
-      const report = reportSummariesById[reportId];
-      if (!report) {
-        // The build projection (build_page_payload) is the source of truth for
-        // which report pages exist. A referenced report absent from it has no
-        // page to link to, so linking would 404. This normally means the
-        // report was created after the projection snapshot ran (the DB is
-        // mutated concurrently by intake until atomic-sha-deploys lands), or an
-        // unpublished report. Skip it and warn rather than failing the build.
-        console.warn(
-          `Agency ${agencyRequiredId} references report ${reportId}, but that report has no build projection; skipping.`,
-        );
-        return null;
-      }
-      return {
-        ...report,
-        url: report.canonicalPath,
-        officers: report.personnel || [],
-      };
-    })
-    .filter((report): report is NonNullable<typeof report> => report !== null)
-    .sort((a, b) => {
-      const left = new Date(b.incidentDate).getTime();
-      const right = new Date(a.incidentDate).getTime();
-      return left - right;
-    });
 
   return {
     ...data,
@@ -628,13 +552,11 @@ const buildAgencyDetail = async (agencyId: string) => {
     counts: {
       civilCases: civilCases.length,
       reports: reportedReports.length,
-      discipline: new Set(
-        data.disciplineLinks.map((link) => link.discipline_id),
-      ).size,
-      personnel: data.staffCounts.personnel_count as number,
-      currentPersonnel: data.staffCounts.current_personnel_count as number,
-      formerPersonnel: data.staffCounts.former_personnel_count as number,
-      uncertainPersonnel: data.staffCounts.unknown_personnel_count as number,
+      discipline: data.agency.discipline_count as number,
+      personnel: data.agency.personnel_count as number,
+      currentPersonnel: data.agency.current_personnel_count as number,
+      formerPersonnel: data.agency.former_personnel_count as number,
+      uncertainPersonnel: data.agency.unknown_personnel_count as number,
       coverage: coverageLinks.length,
     },
   };

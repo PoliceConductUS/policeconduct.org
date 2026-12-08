@@ -69,8 +69,11 @@ const headlineSample = async (basis: string) => {
     join public.personnel p on p.id = h.personnel_id
     join public.agency a on a.id = h.agency_id
     join public.location_path lp on lp.location_path_id = a.location_path_id
-    join public.build_page_payload bpp
-      on bpp.page_type = 'agency' and bpp.entity_id = a.id
+    join public.page_path bpp
+      on bpp.page_type = 'agency'
+       and bpp.entity_kind = 'Agency'
+       and bpp.entity_id = a.id
+       and bpp.status = 'published'
     where h.headline_basis = $1 and p.deceased_on is null
     order by p.id limit 1
   `,

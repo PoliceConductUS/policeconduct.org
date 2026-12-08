@@ -16,7 +16,7 @@ type EmployeeLike = {
   officer?: {
     first_name?: string | null;
     last_name?: string | null;
-    slug?: string | null;
+    path?: string | null;
   } | null;
   reportCount?: number | null;
   disciplineCount: number;
@@ -74,9 +74,7 @@ const rows: RosterRow[] = employees.map((employee) => {
 
   return {
     label,
-    href: employee.officer?.slug
-      ? `/personnel/${employee.officer.slug}/`
-      : null,
+    href: employee.officer?.path || null,
     meta,
     disciplineCount: employee.disciplineCount,
     personnelDisciplineCount: employee.personnelDisciplineCount,

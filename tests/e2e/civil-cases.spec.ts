@@ -141,8 +141,11 @@ test("agency and place civil-case counts use only that agency's personnel links"
       from own
       join public.agency a on a.id = own.agency_id
       join public.location_path lp on lp.location_path_id = a.location_path_id
-      join public.build_page_payload bpp
-        on bpp.page_type = 'agency' and bpp.entity_id = a.id
+      join public.page_path bpp
+        on bpp.page_type = 'agency'
+         and bpp.entity_kind = 'Agency'
+         and bpp.entity_id = a.id
+         and bpp.status = 'published'
       where exists (
         select 1
         from public.civil_case_personnel cco

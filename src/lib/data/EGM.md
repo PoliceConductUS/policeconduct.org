@@ -15,7 +15,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### agencies.ts
 
-- `loadAgencyFinderResults(): Promise<AgencyFinderResult[]>` reads `entity_id, payload` from `public.build_page_payload` where `page_type = 'agency'`, inner-joined to `public.agency` and `public.location_path`. It takes `id` from `entity_id` (falling back to `payload.agency.id`) and maps `payload.agency` to `name`, `state`, `administrativeArea`, `city` and `zipCode` (from `postalCode`). `canonicalPath` is the joined `location_path.path` plus the agency slug. [agencies.ts:requireText(agency.entity_id || payload?.id, "id", "unknown")] [agencies.ts:lp.path || a.slug || '/' as canonical_path,]
+- `loadAgencyFinderResults(): Promise<AgencyFinderResult[]>` reads `agency_id`, `name`, `state`, `area_name`, `city`, `zip_code` and `path` from `public.site_agency_page` and maps them to `id`, `name`, `state`, `administrativeArea`, `city`, `zipCode` and `canonicalPath`. [agencies.ts:from public.site_agency_page] [agencies.ts:zip_code as postal_code,]
 
 ### agency-civil-case-rows.ts
 
@@ -27,30 +27,23 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Type `AgencyScopedTopicKind`: `"personnel" | "reports" | "civil-cases"`. [agency-detail.ts:export type AgencyScopedTopicKind = "personnel" | "reports" | "civil-cases";]
 - `requireAgencyText(value, fieldName, agencyId)` returns the trimmed string or throws. [agency-detail.ts:requireAgencyText]
-- `loadAgencyLocationStaticPaths()` reads each agency's `id` and `canonical_path` (the joined `location_path.path` plus the agency slug) from `public.agency` joined to `public.location_path`, ordered by `canonical_path`, and returns `{ params: { category, administrativeArea, place, agencySlug } }` from the four path segments. An inner join to `public.build_page_payload` with `page_type = 'agency'` only limits the list to agencies that have an agency page. [agency-detail.ts:lp.path || a.slug || '/' as canonical_path] [agency-detail.ts:order by canonical_path]
-- `loadAgencyLocationStaticPathsForTopic(kind)` returns the same shape, limited to agencies that have data for the topic. [agency-detail.ts:loadAgencyLocationStaticPathsForTopic]
-- For `"personnel"` the topic filter requires a `public.agency_personnel` row for the agency. [agency-detail.ts:where ao.agency_id = a.id]
-- For `"reports"` the topic filter requires a `public.review_personnel` row linked to one of the agency's assignments. [agency-detail.ts:public.review_personnel ro]
-- For `"civil-cases"` the topic filter requires a `public.civil_case_personnel` row linked to one of the agency's own assignments. [agency-detail.ts:on cco.agency_personnel_id = ao.id]
-- `loadAgencyDetailByRouteParams(params)` builds the location path and agency path from `category`, `administrativeArea`, `place`, `agencySlug`, finds the agency id in `public.agency` joined to `public.location_path` by exact path and slug, then returns `loadAgencyDetail(agencyId)`. [agency-detail.ts:loadAgencyDetailByRouteParams]
+- `loadAgencyLocationStaticPaths()` reads each agency's `id` and `canonical_path` (its `path`) from `public.site_agency_page`, ordered by `canonical_path`, and returns `{ params: { category, administrativeArea, place, agencySlug } }` from the four path segments. [agency-detail.ts:ap.path as canonical_path] [agency-detail.ts:order by canonical_path]
+- `loadAgencyLocationStaticPathsForTopic(kind)` returns the same shape, limited to agencies whose own topic row in `public.page_path` (`page_type = 'topic'`, `entity_kind = 'Agency'`, path equal to the agency path plus `kind` and `/`) is `published`. [agency-detail.ts:loadAgencyLocationStaticPathsForTopic] [agency-detail.ts:topic.path = ap.path || $1 || '/']
+- `loadAgencyDetailByRouteParams(params)` builds the agency path from `category`, `administrativeArea`, `place`, `agencySlug`, finds the agency id in `public.site_agency_page` by exact `path`, then returns `loadAgencyDetail(agencyId)`. [agency-detail.ts:loadAgencyDetailByRouteParams]
 - `loadAgencyDetail(agencyId)` returns the full agency detail object (raw rows plus derived fields listed below). [agency-detail.ts:loadAgencyDetail]
-- `loadAgencyDetail` reads the agency row from `public.agency` with `public.location_path` (own and parent) and `public.build_page_payload`, where `a.id = $1`. [agency-detail.ts:a.status_date::text as status_date]
-- `loadAgencyDetail` reads every phone row from `public.agency_phone_numbers`, ordered by `created_at`, then `id`. [agency-detail.ts:order by created_at asc, id asc]
-- `loadAgencyDetail` reads all assignment rows from `public.agency_personnel` for the agency, ordered by `id`. [agency-detail.ts:select * from public.agency_personnel where agency_id = $1 order by id]
-- `loadAgencyDetail` reads the parent federal agency (`id`, `name`, `slug`) from `public.federal_agency`. [agency-detail.ts:public.federal_agency]
-- `loadAgencyDetail` reads the linked people from `public.personnel`. [agency-detail.ts:select * from public.personnel where id = any($1)]
-- `loadAgencyDetail` counts distinct reports per person from `public.review_personnel` joined to `public.agency_personnel`, across all of that person's assignments. [agency-detail.ts:count(distinct ro.review_id) as report_count]
-- `loadAgencyDetail` counts discipline rows per person from `public.discipline`. [agency-detail.ts:discipline_count]
+- `loadAgencyDetail` reads the agency row, its location names and paths, and its staff counts from `public.site_agency_page`, where `agency_id = $1`. `city` is the place name. [agency-detail.ts:ap.place_name as city]
+- `loadAgencyDetail` reads every phone row from `public.site_agency_phone`, ordered by `agency_phone_number_id`. [agency-detail.ts:order by agency_phone_number_id]
+- `loadAgencyDetail` reads all assignment rows, with the person's name, title, dates and report and discipline counts, from `public.site_assignment` for the agency, ordered by `agency_personnel_id`. A person's link is the published `personnel` row in `public.page_path`. [agency-detail.ts:from public.site_assignment sa]
+- `loadAgencyDetail` reads the parent federal agency (`id`, `name`, `path`) from `public.site_agency_page` and the published `federal_agency` row in `public.page_path`. [agency-detail.ts:page.page_type = 'federal_agency']
 - `loadAgencyDetail` reads agency-scoped discipline links from `public.discipline_agency_personnel` joined to `public.agency_personnel`. [agency-detail.ts:public.discipline_agency_personnel]
-- `loadAgencyDetail` reads `public.review_personnel` for the agency's assignment ids and keeps the distinct report ids. [agency-detail.ts:select * from public.review_personnel where agency_personnel_id = any($1)]
-- `loadAgencyDetail` reads the agency's civil case ids from its own `public.agency_personnel` rows joined to `public.civil_case_personnel`. These are the only cases on the agency page. [agency-detail.ts:select distinct cco.civil_case_id]
-- `loadAgencyDetail` reads those cases from `public.civil_cases`. [agency-detail.ts:order by filed_date desc, title asc, cause_number asc]
-- `loadAgencyDetail` reads every person linked to those cases, from any agency. [agency-detail.ts:select cco.civil_case_id, ao.personnel_id, ao.title]
-- `loadAgencyDetail` also calls `loadCoverageLinksForAgency(agencyId)` and `loadReportSummaryBuildPayloads()`. [agency-detail.ts:loadCoverageLinksForAgency]
-- Derived fields returned by `loadAgencyDetail`: `employees`, `civilCases`, `reportedReports`, `coverageLinks`, `agencyName`, `agencyState` (the stored `agency.state`), `agencySlug`, `categoryLabel`, `categoryPath`, `agencyPath`, `canonicalAgencyPath`, `administrativeArea`, `administrativeAreaPath`, `placeLabel`, `placePath`, and `counts` (`civilCases`, `reports`, `discipline`, `personnel`, `currentPersonnel`, `formerPersonnel`, `coverage`). `personnel`, `currentPersonnel`, `formerPersonnel` and `uncertainPersonnel` are the agency's row of the intake view `public.site_agency_count`: `personnel_count`, `current_personnel_count`, `former_personnel_count` and `unknown_personnel_count`. Each counts distinct people, not `agency_personnel` rows; the view puts each person in exactly one of current, uncertain and former by their status at the agency. The site computes no staff count. A missing view row throws `Agency {id} has no site_agency_count row.` [agency-detail.ts:administrativeAreaPath] [agency-detail.ts:from public.site_agency_count]
-- Each `employees` item has `entry` (the stored `agency_personnel` row), `officer`, `reportCount`, `personnelDisciplineCount`, `disciplineCount` and `rating` (always `null`). [agency-detail.ts:rating: null as number | null]
-- Each `civilCases` item is the case row plus `caseUrl` and `officers` (the linked person rows, each with the assignment `title`). [agency-detail.ts:officers: officerLinks.filter(Boolean)]
-- Each `reportedReports` item is the report summary payload plus `url` and `officers`. [agency-detail.ts:url: report.canonicalPath]
+- `loadAgencyDetail` reads the agency's reports from `public.site_report_page` for the review ids linked through `public.review_personnel` to the agency's assignments, newest incident first. [agency-detail.ts:from public.site_report_page r]
+- `loadAgencyDetail` reads the agency's civil cases from `public.site_civil_case_scope` with `scope_level = 'agency'` and the agency's path, joined to `public.site_civil_case_page`. [agency-detail.ts:scope.scope_level = 'agency']
+- `loadAgencyDetail` reads every person linked to those cases, from any agency, through `public.civil_case_personnel` and `public.site_assignment`. [agency-detail.ts:public.civil_case_personnel ccp]
+- `loadAgencyDetail` also calls `loadCoverageLinksForAgency(agencyId)`. [agency-detail.ts:loadCoverageLinksForAgency]
+- Derived fields returned by `loadAgencyDetail`: `employees`, `civilCases`, `reportedReports`, `coverageLinks`, `agencyName`, `agencyState` (the stored `agency.state`), `agencySlug`, `categoryLabel`, `categoryPath`, `agencyPath`, `canonicalAgencyPath`, `administrativeArea`, `administrativeAreaPath`, `placeLabel`, `placePath`, and `counts` (`civilCases`, `reports`, `discipline`, `personnel`, `currentPersonnel`, `formerPersonnel`, `uncertainPersonnel`, `coverage`). `personnel`, `currentPersonnel`, `formerPersonnel`, `uncertainPersonnel` and `discipline` are the agency's `public.site_agency_page` columns `personnel_count`, `current_personnel_count`, `former_personnel_count`, `unknown_personnel_count` and `discipline_count`. Each staff count counts distinct people, not `agency_personnel` rows. The site computes no staff count. [agency-detail.ts:administrativeAreaPath] [agency-detail.ts:data.agency.personnel_count as number]
+- Each `employees` item has `entry` (`id`, `personnel_id`, `badge_number`, `start_date`, `end_date`, `title`), `officer` (`id`, `first_name`, `last_name`, `path`), `reportCount`, `personnelDisciplineCount`, `disciplineCount` and `rating` (always `null`). [agency-detail.ts:rating: null as number | null]
+- Each `civilCases` item is the case row plus `caseUrl` (its published page path or `null`) and `officers` (each with `id`, names, the assignment `title` and a `path` that is `null` when the person's page is not published). [agency-detail.ts:caseUrl: record.case_path]
+- Each `reportedReports` item has `id`, `title`, `incidentDate` and `url` (its published page path or `null`). [agency-detail.ts:url: report.path]
 
 ### ai-complaint-summary.ts
 
@@ -207,13 +200,13 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### federal-agencies.ts
 
 - Type `FederalAgencySummary`: `branchCount`, `civilCaseCount`, `civilCaseIds`, `id`, `name`, `path`, `personnelCount`, `reportCount`, `slug`. [federal-agencies.ts:export type FederalAgencySummary]
-- Type `FederalAgencyBranch`: optional `address`, `administrativeArea`, `city`, `state`, plus `civilCaseCount`, `civilCaseIds`, `id`, `name`, `path`, `personnelCount`, `reportCount`. [federal-agencies.ts:export type FederalAgencyBranch]
+- Type `FederalAgencyBranch`: optional `address`, `administrativeArea`, `city`, `state`, plus `civilCaseCount`, `id`, `name`, `path` (`string | null`), `personnelCount`, `reportCount`. [federal-agencies.ts:export type FederalAgencyBranch]
 - Type `FederalAgencyDetail`: `FederalAgencySummary` plus `branches`. [federal-agencies.ts:export type FederalAgencyDetail]
-- Types `FederalAgencyIndexColumn`, `FederalAgencyIndexMetric`, `FederalAgencyIndexRow`. [federal-agencies.ts:export type FederalAgencyIndexMetric]
+- Types `FederalAgencyIndexColumn`, `FederalAgencyIndexMetric`, `FederalAgencyIndexRow` (its `href` is `null` for a child agency without a published page). [federal-agencies.ts:export type FederalAgencyIndexMetric]
 - Type `FederalAgencyIndexModel`: `breadcrumbs`, `charts`, `columns`, `description`, `heading`, `metrics`, `pagePath`, `rows`, `rowsLabel`, `searchLabel`, `searchPlaceholder`, `title`, and optional `isFieldOfficesTable`. [federal-agencies.ts:isFieldOfficesTable?: boolean]
 - Type `FederalAgencyTopicKind`: `"personnel" | "reports" | "budget" | "civil-cases" | "liability-costs" | "outcomes-by-income"`. [federal-agencies.ts:export type FederalAgencyTopicKind]
-- `loadFederalAgencySummaries()` returns every row of `public.federal_agency` with counts of child agencies, current personnel, reports and civil cases. It reads `public.agency`, `public.agency_personnel`, `public.review_personnel` and `public.civil_case_personnel`. [federal-agencies.ts:export const loadFederalAgencySummaries]
-- `loadFederalAgencyDetailBySlug(slug)` returns one federal agency with its child agencies as `branches`, or `null`. It reads `public.federal_agency`, `public.agency`, `public.agency_personnel`, `public.location_path`, `public.build_page_payload`, `public.review_personnel` and `public.civil_case_personnel`. [federal-agencies.ts:export const loadFederalAgencyDetailBySlug]
+- `loadFederalAgencySummaries()` returns every federal agency with a published `federal_agency` row in `public.page_path`, with counts of child agencies, personnel, reports and civil cases. It reads `public.site_federal_agency_page`, `public.site_federal_branch`, `public.site_assignment` and `public.site_civil_case_scope`. [federal-agencies.ts:export const loadFederalAgencySummaries]
+- `loadFederalAgencyDetailBySlug(slug)` returns one federal agency with its child agencies as `branches`, or `null`. It reads the summary row and `public.site_federal_branch` joined to `public.site_agency_count`. [federal-agencies.ts:export const loadFederalAgencyDetailBySlug]
 - `buildFederalCivicIndex(federalAgencies): CivicIndexModel` builds the `/federal/` page model with no database access. [federal-agencies.ts:export const buildFederalCivicIndex]
 - `buildFederalAgencyIndexModel(federalAgencies)` builds the federal agency table model with metric keys `parents`, `leafAgencies`, `personnel`, `civilCases`, `reports`. [federal-agencies.ts:export const buildFederalAgencyIndexModel]
 - `buildFederalAgencyDetailIndexModel(federalAgency)` builds the field-office table for one federal agency and is the only builder that sets `isFieldOfficesTable`. [federal-agencies.ts:export const buildFederalAgencyDetailIndexModel]
@@ -310,23 +303,23 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### Across files
 
-- An agency's public URL is the `canonicalPath` or `canonical_path` when one is supplied; otherwise it is the location path followed by the slug. `loadAgencyFinderResults`, `loadAgencyDetail`, `loadAgencyLocationStaticPaths`, `loadAgencyLocationStaticPathsForTopic`, `loadCivicTopicRecords`, `loadCivilCaseDetail` select `canonical_path` as the joined `location_path.path` plus the agency slug. `requireAgencyCanonicalPath` throws `Agency {id} is missing required location_path_id-backed URL fields` when neither can be built. [location-paths.ts:is missing required location_path_id-backed URL fields]
-- No loader takes an agency path from `public.build_page_payload`. The branch links of `loadFederalAgencyDetailBySlug` are the joined `location_path.path` plus the agency slug when the branch has an agency page row, and `null` otherwise. [federal-agencies.ts:when bpp.entity_id is not null then lp.path || a.slug || '/']
-- Loaders that inner-join `public.build_page_payload` with `page_type = 'agency'` leave out agencies that have no such row, with no error. This applies to `loadAgencyFinderResults`, `loadAgencyLocationStaticPaths`, `loadAgencyLocationStaticPathsForTopic`, `loadCivilCaseDetail`, and the agencies `loadCivicTopicRecords` lists on each case; its case scope does not join `public.build_page_payload`, so such an agency's cases still count. [agencies.ts:bpp.entity_id = a.id] [civic-topic-records.ts:with scoped_agencies as (]
-- `loadCivicTopicRecords`, `loadAgencyDetail` and the federal loaders count distinct cases linked through `public.civil_case_personnel` to the `public.agency_personnel` rows of the agencies in scope only; a person's assignments at other agencies add nothing. [civic-topic-records.ts:on scoped_agency.id = ao.agency_id]
+- An agency's public URL is the `canonicalPath` or `canonical_path` when one is supplied; otherwise it is the location path followed by the slug. `loadAgencyFinderResults`, `loadAgencyDetail`, `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` take it from `public.site_agency_page.path`; `loadCivicTopicRecords` and `loadCivilCaseDetail` select `canonical_path` as the joined `location_path.path` plus the agency slug. `requireAgencyCanonicalPath` throws `Agency {id} is missing required location_path_id-backed URL fields` when neither can be built. [location-paths.ts:is missing required location_path_id-backed URL fields]
+- No loader in this directory reads `public.build_page_payload` for agency pages. Agency paths come from `public.site_agency_page.path` and `public.page_path`, and a related row's link is its own published `public.page_path` row. [agency-detail.ts:from public.site_agency_page ap]
+- `loadAgencyFinderResults`, `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` read `public.site_agency_page`, which holds only agencies with a published `agency` page row; `loadCivilCaseDetail` and `loadCivicTopicRecords` still inner-join `public.build_page_payload` and leave out agencies without a row, with no error. [agencies.ts:from public.site_agency_page] [civic-topic-records.ts:with scoped_agencies as (]
+- `loadCivicTopicRecords` counts distinct cases linked through `public.civil_case_personnel` to the `public.agency_personnel` rows of the agencies in scope only; a person's assignments at other agencies add nothing. `loadAgencyDetail` and the federal loaders take their case sets from `public.site_civil_case_scope`. [civic-topic-records.ts:on scoped_agency.id = ao.agency_id]
 - A state licensing authority must sit on a location with `level` equal to `state` and a path of exactly one segment. `licensing-authority.ts` and `licensing.ts` check both conditions. [licensing-authority.ts:Expected exactly one state licensing authority at]
 - These loads cache a promise for the life of the process and drop it when it rejects, so the next call loads again: `loadLocationBuildPayloads`, `loadReportSummaryBuildPayloads`, `loadArrestProfilesForPersonnel`, `loadArrestProfilesForAgency`, `loadReleaseCoverage`, `loadDataAnnotations`, the full licensing load, and the two "has rows" sets for discipline and education. [build-payloads.ts:locationPayloadCache = null;] [licensing.ts:allLicensingPromise = null;] [personnel-education.ts:educatedPersonnelPromise = null;]
 
 ### agencies.ts
 
 - Throws `Agency {id} is missing required {field}` when a required field is blank. In `loadAgencyFinderResults` the required fields are `id`, `name`, `state`, `location administrative_area` and `canonicalPath`. [agencies.ts:"location administrative_area",]
-- `city` and `zipCode` become `null` when empty. [agencies.ts:payload?.postalCode || null]
+- `city` and `zipCode` become `null` when empty. [agencies.ts:agency.postal_code || null]
 - Results sort by `name`, then `id`, with `Intl.Collator("en", { sensitivity: "base" })`. [agencies.ts:sensitivity: "base"]
 
 ### agency-civil-case-rows.ts
 
 - A case's personnel list has no duplicates by `id`. [agency-civil-case-rows.ts:uniquePersonnel]
-- A person is listed only when `id`, `slug` and name are all present; others are dropped with no error. The link is `/personnel/{slug}/`. [agency-civil-case-rows.ts:/personnel/${slug}/]
+- A person is listed only when `id` and name are both present; others are dropped with no error. The link is the person's published `path`, or `null` when that page is not published. [agency-civil-case-rows.ts:href: officer.path || null]
 - `outcome` is the stored `civil_cases.outcome`, unchanged; the site does not derive an ongoing or closed status. [agency-civil-case-rows.ts:outcome: caseItem.outcome]
 - Rows are sorted by `filed_date` descending (a missing date sorts last), then by `title` with a numeric, base-sensitivity collator. [agency-civil-case-rows.ts:numeric: true]
 - The file throws no errors. [agency-civil-case-rows.ts:casesById]
@@ -334,18 +327,16 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### agency-detail.ts
 
 - `requireAgencyText` throws `Agency {id} is missing required {field}` for a blank value. [agency-detail.ts:is missing required]
-- `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` require `id` and `path`. [agency-detail.ts:requireAgencyText(agency.canonical_path, "path", agencyId)]
+- `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` return `site_agency_page` rows only, so an agency without a published `agency` page row has no route. A topic route is listed only when its own `page_path` row (`page_type = 'topic'`) is published. [agency-detail.ts:topic.status = 'published']
 - `loadAgencyDetailByRouteParams` requires `route category`, `route administrativeArea`, `route place` and `route agencySlug`. [agency-detail.ts:"route administrativeArea"]
-- `loadAgencyDetail` requires `id`, `name`, `state`, `slug`, `state display_name`, `state path`, `administrative_area`, `administrative_area path`, `city` and `location_path`; the state and administrative-area values come from the parent `public.location_path` rows. [agency-detail.ts:"administrative_area path"]
-- Throws `Agency {id} has malformed canonical path {path}.` unless the path has exactly four segments. [agency-detail.ts:has malformed canonical path]
-- Throws `Agency route {path} did not resolve.` when no agency matches the route's location path and slug. [agency-detail.ts:did not resolve.]
-- Throws `Agency route {path} resolved to {other}.` when the loaded agency's path differs from the route path. [agency-detail.ts:resolved to]
-- Throws `Agency {id} was not found with a location_path and an agency build projection.` when no agency row matches the id. [agency-detail.ts:was not found with a location_path and an agency build projection.]
+- `loadAgencyDetail` requires `id`, `name`, `state`, `slug`, `state display_name`, `state path`, `administrative_area`, `administrative_area path`, `city`, `location_path` and `path`; they come from the agency's `public.site_agency_page` row. [agency-detail.ts:"administrative_area path"]
+- Throws `Agency route {path} did not resolve.` when no `public.site_agency_page` row has the route's path. [agency-detail.ts:did not resolve.]
+- Throws `Agency {id} has no published row in site_agency_page.` when no row matches the id. [agency-detail.ts:has no published row in site_agency_page.]
 - `agencyPath` and `canonicalAgencyPath` are the same value. [agency-detail.ts:const agencyPath = canonicalAgencyPath]
 - `categoryLabel` is the state `location_path.display_name` and `categoryPath` is its stored `path`. [agency-detail.ts:"state display_name"]
 - Employees are sorted by last name, first name, start date, end date, then `personnel_id`. [agency-detail.ts:comparePersonnelEntry]
-- `reportCount` and `personnelDisciplineCount` cover all of a person's agencies; `disciplineCount` and `counts.discipline` cover this agency only. [agency-detail.ts:personnelDisciplineCount]
-- A report id with no build projection is skipped with a warning; it does not throw. Remaining reports sort by `incidentDate` descending. [agency-detail.ts:has no build projection; skipping.]
+- `reportCount` and `personnelDisciplineCount` cover all of a person's agencies; `disciplineCount` covers this agency only and `counts.discipline` is the view's `discipline_count`. [agency-detail.ts:personnelDisciplineCount]
+- A related row is a link when its own `public.page_path` row, joined on `entity_kind`, `entity_id` and its `page_type`, is `published`, and text otherwise. An employee's `officer.path`, a case's `caseUrl`, a case officer's `path`, a report's `url` and the parent federal agency's `path` are `null` when that row is not published. [agency-detail.ts:page.status = 'published']
 - Results are cached per agency id only when `process.env.NODE_ENV` is `production`; a rejected promise is removed from the cache. [agency-detail.ts:agencyDetailCache.delete(agencyId);]
 
 ### ai-complaint-summary.ts
@@ -474,12 +465,12 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### federal-agencies.ts
 
-- `loadFederalAgencyDetailBySlug` returns `null` for an unknown slug. [federal-agencies.ts:if (!row) return null]
-- Throws `Federal agency {slug} has linked agency {id} without a required canonical path.` when a child agency has no agency page payload. [federal-agencies.ts:without a required canonical path.]
-- A child agency is included only when its `public.site_agency_count.current_personnel_count` is above zero (the selection rule kept as is). A branch's personnel count is its `site_agency_count.current_personnel_count`; a federal agency's is `public.site_federal_agency_count.current_personnel_count`. Both are distinct people with a `Current` assignment, from intake views. [federal-agencies.ts:branch_count.current_personnel_count > 0] [federal-agencies.ts:federal_count.current_personnel_count as personnel_count]
-- Every federal agency's `path` is `/federal/{slug}/`. [federal-agencies.ts:const federalAgencyPath]
-- A child agency's civil cases are the cases linked to its own assignment rows. The two loaders count people and reports differently: summaries count distinct people and reports across all child agencies, while the detail adds up per-child counts. Civil cases count once in a federal agency total and in the all-federal totals, through the union of `civilCaseIds`. [federal-agencies.ts:const distinctCivilCaseIds]
-- Summaries are sorted by name with `Intl.Collator("en", { sensitivity: "base" })`; branches are ordered by state, city, then name. [federal-agencies.ts:order by split_part(lp.path, '/', 2), lp.display_name, a.name]
+- `loadFederalAgencyDetailBySlug` returns `null` for an unknown slug. [federal-agencies.ts:if (!totals) return null]
+- Every federal agency and every child agency of it is included; no personnel count filters the list. A branch's `path` is the `public.site_federal_branch.agency_path` (the published `agency` page row) and is `null`, shown as text, when that page is not published. [federal-agencies.ts:branch.agency_path as path]
+- A federal agency's `personnelCount` is the number of distinct people with an assignment at any of its child agencies, so it equals the length of its personnel list; `public.site_federal_agency_count.current_personnel_count` is an unlinked subcount and is not read. A branch's is `public.site_agency_count.personnel_count`. [federal-agencies.ts:count(distinct assignment.personnel_id)] [federal-agencies.ts:counts.personnel_count]
+- Every federal agency's `path` is the `path` of its published `federal_agency` row in `public.page_path`. [federal-agencies.ts:page.page_type = 'federal_agency']
+- A federal agency's civil cases are the case ids of `public.site_civil_case_scope` rows with `scope_level = 'federal_agency'` and its path; each counts once in a federal agency total and in the all-federal totals, through the union of `civilCaseIds`. A branch's report and civil case counts are the `public.site_federal_branch` counts. [federal-agencies.ts:const distinctCivilCaseIds] [federal-agencies.ts:scope.scope_level = 'federal_agency']
+- Summaries are sorted by name with `Intl.Collator("en", { sensitivity: "base" })`; branches are ordered by state, place name, then name. [federal-agencies.ts:order by branch.state, branch.place_name, branch.name]
 - Values that are not computed show the placeholder `$--`. [federal-agencies.ts:value: "$--"]
 - Only `budget` and `liability-costs` are financial topics; they get a two-column table. `outcomes-by-income` has no charts and no metrics. [federal-agencies.ts:kind === "budget" || kind === "liability-costs"]
 - `buildFederalCivicIndex` sorts rows with `civicIndexCollator`; the other builders keep input order. [federal-agencies.ts:civicIndexCollator.compare(a.label, b.label)]
@@ -560,7 +551,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - No file in this directory writes to the database; every statement is a `select`. [civil-cases.ts:from public.civil_cases]
 - Environment variable `NODE_ENV`: `loadAgencyDetail` caches results only when it is `production`. [agency-detail.ts:process.env.NODE_ENV]
 - No other environment variable is read in this directory, and no file uses `import.meta.env`. Database connection settings are read inside `withDb`, outside this directory. [build-payloads.ts:#src/lib/db.js]
-- Console output: `loadAgencyDetail` writes one `console.warn` for each report id that has no build projection. No other file logs. [agency-detail.ts:console.warn]
+- Console output: no file in this directory writes to the console.
 - File access: no file reads or writes files at run time. `annotation-values.js` imports `annotation-contract.json` as a JSON module. [annotation-values.js:with { type: "json" }]
 - Network: no file makes a network call other than the database connection. `ai-complaint-summary.ts` and `release-news.ts` only parse URLs. [release-news.ts:new URL(]
 - Process-wide cache in `build-payloads.ts`: location payloads. [build-payloads.ts:locationPayloadCache]

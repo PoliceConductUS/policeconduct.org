@@ -85,8 +85,11 @@ test.beforeAll(async () => {
         join public.agency_personnel ao on ao.id = ro.agency_personnel_id
         join public.agency a on a.id = ao.agency_id
         join public.personnel o on o.id = ao.personnel_id
-        join public.build_page_payload bpp
-          on bpp.page_type = 'agency' and bpp.entity_id = a.id
+        join public.page_path bpp
+          on bpp.page_type = 'agency'
+           and bpp.entity_kind = 'Agency'
+           and bpp.entity_id = a.id
+           and bpp.status = 'published'
         join (
           select agency_id, count(*) as officer_count
           from public.agency_personnel

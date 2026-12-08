@@ -30,9 +30,6 @@ export async function getStaticPaths() {
   return loadAgencyLocationStaticPaths();
 }
 
-type AgencyDetail = Awaited<ReturnType<typeof loadAgencyDetailByRouteParams>>;
-type CivilCaseRecord = AgencyDetail["civilCases"][number];
-
 const data = await loadAgencyDetailByRouteParams(Astro.params);
 const arrestProfiles = await loadArrestProfilesForAgency(data.agency.id);
 
@@ -85,11 +82,7 @@ const contactPoints = data.agencyPhones.map(
   }),
 );
 const agencyPrefillName = agencyName.toLocaleUpperCase("en-US");
-const civilLitigationRecords = civilCases.map((record: CivilCaseRecord) => ({
-  ...record,
-  caseUrl: `/civil-cases/${record.slug}/`,
-}));
-const civilLitigationSummary = civilLitigationRecords
+const civilLitigationSummary = civilCases
   .map((record) => {
     const segments = [
       record.title!,
@@ -101,7 +94,8 @@ const civilLitigationSummary = civilLitigationRecords
   })
   .join("\n");
 const reportLinksSummary = data.reportedReports
-  .map((report: { url: string }) => report.url)
+  .map((report: { url: string | null }) => report.url)
+  .filter(Boolean)
   .join("\n");
 const reportNewPrefillPayload = JSON.stringify({
   officer: {
@@ -115,7 +109,7 @@ const addCivilCasePrefillPayload = JSON.stringify({
     agencyPath,
     ...data.reportedReports
       .slice(0, 3)
-      .map((report: { url: string }) => report.url),
+      .map((report: { url: string | null }) => report.url),
   ]
     .filter(Boolean)
     .join("\n"),
@@ -142,10 +136,7 @@ const claimProfilePrefillPayload = JSON.stringify({
   message: `I would like to claim ownership of this profile.\nProfile path: ${agencyPath}`,
 });
 const federalAgency = data.federalAgency
-  ? {
-      name: data.federalAgency.name,
-      path: `/federal/${data.federalAgency.slug}/`,
-    }
+  ? { name: data.federalAgency.name, path: data.federalAgency.path }
   : null;
 const formatCount = (value: number) => value.toLocaleString("en-US");
 const formatDate = (value: string | Date) =>
@@ -202,13 +193,13 @@ const personnelCell =
       : { helpCollectHref: volunteerHref };
 
 type RecentItem = {
-  href: string;
+  href: string | null;
   meta: string;
   title: string;
   sortDate: number;
 };
 
-const recentCaseItems: RecentItem[] = civilLitigationRecords.map((record) => ({
+const recentCaseItems: RecentItem[] = civilCases.map((record) => ({
   href: record.caseUrl,
   title: record.title!,
   meta: [
@@ -222,7 +213,7 @@ const recentCaseItems: RecentItem[] = civilLitigationRecords.map((record) => ({
   sortDate: record.filed_date ? new Date(record.filed_date).getTime() : 0,
 }));
 const recentReportItems: RecentItem[] = data.reportedReports.map(
-  (report: { incidentDate: string; title?: string; url: string }) => ({
+  (report: { incidentDate: string; title?: string; url: string | null }) => ({
     href: report.url,
     title: report.title!,
     meta: `Report · Incident ${formatDate(report.incidentDate)}`,
@@ -317,7 +308,11 @@ const structuredData = {
     {federalAgency ? (
       <p class="agency-overview-federal">
         <span>Federal agency</span>
-        <a href={federalAgency.path}>{federalAgency.name}</a>
+        {federalAgency.path ? (
+          <a href={federalAgency.path}>{federalAgency.name}</a>
+        ) : (
+          federalAgency.name
+        )}
       </p>
     ) : null}
     <div class="entity-contact">
@@ -500,12 +495,19 @@ const structuredData = {
         </div>
       </div>
       <div class="recent-list">
-        {recentReports.map((item) => (
-          <a href={item.href}>
-            <span class="recent-list-title">{item.title}</span>
-            <span class="recent-list-meta">{item.meta}</span>
-          </a>
-        ))}
+        {recentReports.map((item) =>
+          item.href ? (
+            <a href={item.href}>
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </a>
+          ) : (
+            <div class="recent-list-text">
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </div>
+          ),
+        )}
       </div>
     </section>
   ) : null}
@@ -519,12 +521,19 @@ const structuredData = {
         </div>
       </div>
       <div class="recent-list">
-        {recentCases.map((item) => (
-          <a href={item.href}>
-            <span class="recent-list-title">{item.title}</span>
-            <span class="recent-list-meta">{item.meta}</span>
-          </a>
-        ))}
+        {recentCases.map((item) =>
+          item.href ? (
+            <a href={item.href}>
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </a>
+          ) : (
+            <div class="recent-list-text">
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </div>
+          ),
+        )}
       </div>
     </section>
   ) : null}

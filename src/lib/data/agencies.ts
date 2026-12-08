@@ -1,18 +1,13 @@
 import { withDb } from "#src/lib/db.js";
 import type { AgencyFinderResult } from "./types.js";
 type AgencyFinderRow = {
-  entity_id: string;
-  payload: {
-    agency?: {
-      id: string;
-      name: string;
-      state: string;
-      administrativeArea: string;
-      city: string | null;
-      postalCode: string | null;
-      path: string;
-    };
-  };
+  id: string;
+  name: string;
+  state: string;
+  administrative_area: string;
+  city: string | null;
+  postal_code: string | null;
+  path: string;
 };
 const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
 
@@ -34,31 +29,34 @@ export const loadAgencyFinderResults = async (): Promise<
     return (
       await client.query(
         `select
-           entity_id,
-           payload
-         from public.build_page_payload
-         where page_type = 'agency'`,
+           agency_id as id,
+           name,
+           state,
+           area_name as administrative_area,
+           city,
+           zip_code as postal_code,
+           path
+         from public.site_agency_page`,
       )
     ).rows;
   });
 
   const results: AgencyFinderResult[] = agencies.map((agency) => {
-    const payload = agency.payload?.agency;
-    const id = requireText(agency.entity_id || payload?.id, "id", "unknown");
+    const id = requireText(agency.id, "id", "unknown");
 
     return {
       id,
-      name: requireText(payload?.name, "name", id),
-      state: requireText(payload?.state, "state", id),
+      name: requireText(agency.name, "name", id),
+      state: requireText(agency.state, "state", id),
       administrativeArea: requireText(
-        payload?.administrativeArea,
+        agency.administrative_area,
         "location administrative_area",
         id,
       ),
       administrativeAreaSlug: null,
-      city: payload?.city || null,
-      zipCode: payload?.postalCode || null,
-      canonicalPath: requireText(payload?.path, "canonicalPath", id),
+      city: agency.city || null,
+      zipCode: agency.postal_code || null,
+      canonicalPath: requireText(agency.path, "canonicalPath", id),
     };
   });
 

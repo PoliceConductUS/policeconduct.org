@@ -9,13 +9,13 @@ export type CivilCaseRow = {
   date_terminated?: string | null;
   court?: string | null;
   outcome?: string | null;
-  caseUrl: string;
+  caseUrl: string | null;
   personnel: CivilCasePersonnelRef[];
   personnelNames: string[];
 };
 
 export type CivilCasePersonnelRef = {
-  href: string;
+  href: string | null;
   id: string;
   name: string;
 };
@@ -24,7 +24,7 @@ type CivilCaseOfficer = {
   first_name?: string | null;
   id?: string | null;
   last_name?: string | null;
-  slug?: string | null;
+  path?: string | null;
 };
 
 const getOfficerName = (officer: CivilCaseOfficer) =>
@@ -32,13 +32,12 @@ const getOfficerName = (officer: CivilCaseOfficer) =>
 
 const getPersonnelRef = (officer: CivilCaseOfficer) => {
   const id = String(officer.id || "").trim();
-  const slug = String(officer.slug || "").trim();
   const name = getOfficerName(officer);
-  if (!id || !slug || !name) {
+  if (!id || !name) {
     return null;
   }
   return {
-    href: `/personnel/${slug}/`,
+    href: officer.path || null,
     id,
     name,
   };

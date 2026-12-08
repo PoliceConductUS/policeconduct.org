@@ -126,9 +126,13 @@ const sampleRows = [
                     return (
                       <td>
                         {column.key === "label" ? (
-                          <a class="row-link" href={row.href}>
-                            {row.label}
-                          </a>
+                          row.href ? (
+                            <a class="row-link" href={row.href}>
+                              {row.label}
+                            </a>
+                          ) : (
+                            row.label
+                          )
                         ) : (
                           value
                         )}
@@ -169,7 +173,11 @@ const sampleRows = [
                   return (
                     <td>
                       {column.key === "label" ? (
-                        <a href={row.href}>{row.label}</a>
+                        row.href ? (
+                          <a href={row.href}>{row.label}</a>
+                        ) : (
+                          row.label
+                        )
                       ) : (
                         value
                       )}
@@ -177,9 +185,11 @@ const sampleRows = [
                   );
                 })}
                 <td>
-                  <a href={row.href}>
-                    View<span class="visually-hidden"> {row.label}</span>
-                  </a>
+                  {row.href ? (
+                    <a href={row.href}>
+                      View<span class="visually-hidden"> {row.label}</span>
+                    </a>
+                  ) : null}
                 </td>
               </tr>
             ))}

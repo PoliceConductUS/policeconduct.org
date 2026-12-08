@@ -30,10 +30,10 @@ of this directory.
 
 - `AgencyCivilCasesPage`: props `currentPage`, `data` (the `AgencyTopicPage`
   data) and `rows: CivilCaseRow[]`; shows one page of `rows`, `PAGE_SIZE`
-  (50) rows per page. `[AgencyCivilCasesPage.astro:PAGE_SIZE]`
+  (50) rows per page; a case title links only when the row has a `caseUrl`. `[AgencyCivilCasesPage.astro:PAGE_SIZE]`
 - `AgencyReportsPage`: props `currentPage`, `data` (the `AgencyTopicPage` data
   plus `reportedReports`), `lastPage`, `pageReports`; each report needs `title`
-  and a `canonicalPath` or `url`. `[AgencyReportsPage.astro:pageReports]`
+  and may have a `canonicalPath` or `url`. `[AgencyReportsPage.astro:pageReports]`
 - `AgencyTopicPage`: props optional `currentPage` (default 1), `data`
   (`agencyName`, `agencyPath`, `administrativeArea`, `administrativeAreaPath`,
   `categoryLabel`, `categoryPath`, `placeLabel`, `placePath`), `description`,
@@ -353,14 +353,17 @@ of this directory.
 - `DataAnnotationIndex` does not link the record label when the entry field is
   `excluded_records`. `[DataAnnotationIndex.astro:excluded_records]`
 - `AgencyPersonnelList` renders a name without a link when the officer has no
-  `slug`; names and titles are shown as stored.
+  `path`; names and titles are shown as stored.
   `[AgencyPersonnelList.astro:roster-name--inert]`
 - `CivicAgencyHierarchyPage` renders no chart panel on an
   `/outcomes-by-income/` page and the `model.charts` panels elsewhere;
   `MetricGrid` renders only when `model.metrics` is not empty.
   `[CivicAgencyHierarchyPage.astro:isOutcomesByIncomePage]`
-- `AgencyReportsPage` throws when a report has neither `canonicalPath` nor
-  `url`. `[AgencyReportsPage.astro:is missing a canonical path.]`
+- `CivicAgencyHierarchyPage` shows a row's label as text, with no link and no
+  View link, when the row's `href` is `null`.
+  `[CivicAgencyHierarchyPage.astro:row.href ? (]`
+- `AgencyReportsPage` shows a report's title as text, with no link, when it has
+  neither `canonicalPath` nor `url`. `[AgencyReportsPage.astro:recent-list-text]`
 - `Pagination` throws when `basePath` does not end with `/`.
   `[Pagination.astro:Pagination basePath must end with '/']`
 - `Pagination` links page 1 to `basePath` itself and later pages to

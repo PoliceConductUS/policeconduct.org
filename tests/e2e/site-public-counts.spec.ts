@@ -27,8 +27,11 @@ test("agency page and roster show the site_agency_count distinct-people counts",
           from public.site_agency_count c
           join public.agency a on a.id = c.agency_id
           join public.location_path lp on lp.location_path_id = a.location_path_id
-          join public.build_page_payload bpp
-            on bpp.page_type = 'agency' and bpp.entity_id = a.id
+          join public.page_path bpp
+            on bpp.page_type = 'agency'
+             and bpp.entity_kind = 'Agency'
+             and bpp.entity_id = a.id
+             and bpp.status = 'published'
           where c.current_personnel_count > 0
             and c.former_personnel_count > 0
             and c.personnel_count < c.assignment_count

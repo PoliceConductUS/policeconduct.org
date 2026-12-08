@@ -35,10 +35,10 @@ export type FederalAgencyBranch = {
   administrativeArea?: string | null;
   city?: string | null;
   civilCaseCount: number;
-  civilCaseIds: string[];
   id: string;
   name: string;
-  path: string;
+  /** The office's agency page path, or null when that page is not published. */
+  path: string | null;
   personnelCount: number;
   reportCount: number;
   state?: string | null;
@@ -67,7 +67,7 @@ export type FederalAgencyIndexMetric = {
 };
 
 export type FederalAgencyIndexRow = {
-  href: string;
+  href: string | null;
   label: string;
   searchText: string;
   values: Record<string, number | string | null>;
@@ -97,7 +97,6 @@ export type FederalAgencyIndexModel = {
   title: string;
 };
 
-const federalAgencyPath = (slug: string) => `/federal/${slug}/`;
 export type FederalAgencyTopicKind =
   | "personnel"
   | "reports"
@@ -119,7 +118,7 @@ const isFederalFinancialTopic = (kind: FederalAgencyTopicKind) =>
 const federalTopicConfig = {
   personnel: {
     label: metricLabels.personnel,
-    describe: (scope) => `Current personnel at ${scope}.`,
+    describe: (scope) => `Personnel at ${scope}.`,
     charts: ["Personnel Over Time", "Personnel by Child Agency", "Record Mix"],
   },
   reports: {
@@ -179,14 +178,14 @@ const topicMetricsFor = (
     return [
       {
         ...metricVisuals.personnel,
-        detail: "Active linked personnel",
+        detail: "Linked personnel",
         key: "personnel",
         actionKind: "button",
         value: formatCount(totals.personnel),
       },
       {
         ...metricVisuals.personnelRecords,
-        detail: "Current personnel records in scope",
+        detail: "Personnel records in scope",
         key: "personnelRecords",
         value: formatCount(totals.personnel),
       },
@@ -228,7 +227,7 @@ const topicMetricsFor = (
       },
       {
         ...metricVisuals.personnel,
-        detail: "Active linked personnel",
+        detail: "Linked personnel",
         key: "personnel",
         value: formatCount(totals.personnel),
       },
@@ -352,48 +351,46 @@ const topicMetricsFor = (
   ];
 };
 
+// The personnel count is the distinct people with an assignment at any of the
+// agency's offices, the length of the personnel list the agency page shows.
+// site_federal_agency_count.current_personnel_count is an unlinked subcount and
+// is not read here.
 const loadFederalAgencySummaryRows = async (slug: string | null) => {
   const rows = await withDb(async (client) => {
     return (
       await client.query(
         `
           select
-            fa.id,
-            fa.name,
-            fa.slug,
-            count(distinct a.id) as branch_count,
-            federal_count.current_personnel_count as personnel_count,
-            count(distinct report_officer.review_id) as report_count,
+            fp.federal_agency_id as id,
+            fp.name,
+            fp.slug,
+            page.path,
+            fp.branch_count,
+            fp.report_count,
+            (
+              select count(distinct assignment.personnel_id)
+              from public.site_federal_branch branch
+              join public.site_assignment assignment
+                on assignment.agency_id = branch.agency_id
+              where branch.federal_agency_id = fp.federal_agency_id
+            )::int as personnel_count,
             coalesce(
-              array_agg(distinct civil_case_link.civil_case_id)
-                filter (where civil_case_link.civil_case_id is not null),
+              (
+                select array_agg(distinct scope.civil_case_id)
+                from public.site_civil_case_scope scope
+                where scope.scope_path = page.path
+                  and scope.scope_level = 'federal_agency'
+              ),
               '{}'
             ) as civil_case_ids
-          from public.federal_agency fa
-          join public.site_federal_agency_count federal_count
-            on federal_count.federal_agency_id = fa.id
-          left join public.agency a
-            on a.parent_federal_agency_id = fa.id
-           and exists (
-             select 1 from public.site_agency_count branch_count
-             where branch_count.agency_id = a.id
-               and branch_count.current_personnel_count > 0
-           )
-           and a.parent_federal_agency_id is not null
-          left join public.agency_personnel report_assignment
-            on report_assignment.agency_id = a.id
-          left join public.review_personnel report_officer
-            on report_officer.agency_personnel_id = report_assignment.id
-          left join lateral (
-            select cco.civil_case_id
-            from public.agency_personnel case_assignment
-            join public.civil_case_personnel cco
-              on cco.agency_personnel_id = case_assignment.id
-            where case_assignment.agency_id = a.id
-          ) civil_case_link on true
-          where $1::text is null or fa.slug = $1
-          group by fa.id, fa.name, fa.slug, federal_count.current_personnel_count
-          order by fa.name
+          from public.site_federal_agency_page fp
+          join public.page_path page
+            on page.page_type = 'federal_agency'
+           and page.entity_kind = 'FederalAgency'
+           and page.entity_id = fp.federal_agency_id
+           and page.status = 'published'
+          where $1::text is null or fp.slug = $1
+          order by fp.name
         `,
         [slug],
       )
@@ -406,19 +403,20 @@ const loadFederalAgencySummaryRows = async (slug: string | null) => {
         id: string;
         name: string;
         slug: string;
-        branch_count: string | number;
+        path: string;
+        branch_count: number;
         civil_case_ids: string[];
         personnel_count: number;
-        report_count: string | number;
+        report_count: number;
       }): FederalAgencySummary => ({
-        branchCount: Number(row.branch_count || 0),
+        branchCount: row.branch_count,
         civilCaseCount: row.civil_case_ids.length,
         civilCaseIds: row.civil_case_ids,
         id: String(row.id),
         name: String(row.name),
-        path: federalAgencyPath(String(row.slug)),
+        path: String(row.path),
         personnelCount: row.personnel_count,
-        reportCount: Number(row.report_count || 0),
+        reportCount: row.report_count,
         slug: String(row.slug),
       }),
     )
@@ -429,124 +427,65 @@ export const loadFederalAgencySummaries = () =>
   loadFederalAgencySummaryRows(null);
 
 export const loadFederalAgencyDetailBySlug = async (slug: string) => {
-  const row = await withDb(async (client) => {
+  const [totals] = await loadFederalAgencySummaryRows(slug);
+  if (!totals) return null;
+
+  const rows = await withDb(async (client) => {
     return (
       await client.query(
         `
           select
-            fa.id,
-            fa.name,
-            fa.slug,
-            coalesce(
-              jsonb_agg(
-                jsonb_build_object(
-                  'id', a.id,
-                  'name', a.name,
-                  'path', case
-                    when bpp.entity_id is not null then lp.path || a.slug || '/'
-                  end,
-                  'address', a.address,
-                  'city', lp.display_name,
-                  'state', a.state,
-                  'administrativeArea', area_lp.display_name,
-                  'personnelCount', branch_staff.current_personnel_count,
-                  'reportCount', coalesce(branch_counts.report_count, 0),
-                  'civilCaseIds', branch_counts.civil_case_ids
-                )
-                order by a.state, lp.display_name, a.name
-              ) filter (where a.id is not null),
-              '[]'::jsonb
-            ) as branches
-          from public.federal_agency fa
-          left join public.agency a
-            on a.parent_federal_agency_id = fa.id
-           and exists (
-             select 1 from public.site_agency_count branch_count
-             where branch_count.agency_id = a.id
-               and branch_count.current_personnel_count > 0
-           )
-          left join public.site_agency_count branch_staff
-            on branch_staff.agency_id = a.id
-          left join public.location_path lp
-            on lp.location_path_id = a.location_path_id
-          left join public.location_path area_lp
-            on area_lp.location_path_id = lp.parent_location_path_id
-           and area_lp.level = 'administrative_area'
-          left join public.build_page_payload bpp
-            on bpp.page_type = 'agency'
-           and bpp.entity_id = a.id
-          left join lateral (
-            select
-              count(distinct report_officer.review_id) as report_count,
-              coalesce(
-                array_agg(distinct civil_case_link.civil_case_id)
-                  filter (where civil_case_link.civil_case_id is not null),
-                '{}'
-              ) as civil_case_ids
-            from public.agency child_agency
-            left join public.agency_personnel report_assignment
-              on report_assignment.agency_id = child_agency.id
-            left join public.review_personnel report_officer
-              on report_officer.agency_personnel_id = report_assignment.id
-            left join lateral (
-              select cco.civil_case_id
-              from public.agency_personnel case_assignment
-              join public.civil_case_personnel cco
-                on cco.agency_personnel_id = case_assignment.id
-              where case_assignment.agency_id = child_agency.id
-            ) civil_case_link on true
-            where child_agency.id = a.id
-          ) branch_counts on true
-          where fa.slug = $1
-          group by fa.id, fa.name, fa.slug
+            branch.agency_id as id,
+            branch.name,
+            branch.agency_path as path,
+            branch.address,
+            branch.place_name as city,
+            branch.state,
+            branch.area_name as administrative_area,
+            counts.personnel_count,
+            branch.report_count,
+            branch.civil_case_count
+          from public.site_federal_branch branch
+          join public.site_agency_count counts
+            on counts.agency_id = branch.agency_id
+          where branch.federal_agency_id = $1
+          order by branch.state, branch.place_name, branch.name
         `,
-        [slug],
+        [totals.id],
       )
-    ).rows[0];
+    ).rows;
   });
 
-  if (!row) return null;
-
-  const branches: FederalAgencyBranch[] = (row.branches || []).map(
-    (branch: FederalAgencyBranch): FederalAgencyBranch => {
-      if (!branch.path) {
-        throw new Error(
-          `Federal agency ${row.slug} has linked agency ${branch.id || "unknown"} without a required canonical path.`,
-        );
-      }
-
-      return {
-        address: branch.address || null,
-        administrativeArea: branch.administrativeArea || null,
-        city: branch.city || null,
-        civilCaseCount: branch.civilCaseIds.length,
-        civilCaseIds: branch.civilCaseIds,
-        id: String(branch.id),
-        name: String(branch.name),
-        path: String(branch.path),
-        personnelCount: branch.personnelCount,
-        reportCount: Number(branch.reportCount || 0),
-        state: branch.state || null,
-      };
-    },
+  const branches: FederalAgencyBranch[] = rows.map(
+    (branch: {
+      id: string;
+      name: string;
+      path: string | null;
+      address: string | null;
+      city: string | null;
+      state: string | null;
+      administrative_area: string | null;
+      personnel_count: number;
+      report_count: number;
+      civil_case_count: number;
+    }): FederalAgencyBranch => ({
+      address: branch.address || null,
+      administrativeArea: branch.administrative_area || null,
+      city: branch.city || null,
+      civilCaseCount: branch.civil_case_count,
+      id: String(branch.id),
+      name: String(branch.name),
+      path: branch.path,
+      personnelCount: branch.personnel_count,
+      reportCount: branch.report_count,
+      state: branch.state || null,
+    }),
   );
 
-  const [totals] = await loadFederalAgencySummaryRows(String(row.slug));
-  if (!totals) {
-    throw new Error(`Federal agency ${row.slug} has no summary totals.`);
-  }
-
   return {
+    ...totals,
     branchCount: branches.length,
     branches,
-    civilCaseCount: totals.civilCaseCount,
-    civilCaseIds: totals.civilCaseIds,
-    id: String(row.id),
-    name: String(row.name),
-    path: federalAgencyPath(String(row.slug)),
-    personnelCount: totals.personnelCount,
-    reportCount: totals.reportCount,
-    slug: String(row.slug),
   } satisfies FederalAgencyDetail;
 };
 
@@ -632,7 +571,7 @@ export const buildFederalCivicIndex = (
         key: "personnel",
         label: metricLabels.personnelRecords,
         value: count(totals.personnel),
-        meta: "Currently serving",
+        meta: "On record",
       },
       {
         key: "reports",
@@ -718,7 +657,7 @@ export const buildFederalAgencyIndexModel = (
       },
       {
         ...metricVisuals.personnel,
-        detail: "Active linked personnel",
+        detail: "Linked personnel",
         key: "personnel",
         value: formatCount(totals.personnel),
       },
@@ -776,7 +715,7 @@ export const buildFederalAgencyDetailIndexModel = (
     },
     {
       ...metricVisuals.personnel,
-      detail: "Active linked personnel",
+      detail: "Linked personnel",
       href: `${federalAgency.path}personnel/`,
       actionLabel: "View details",
       key: "personnel",
