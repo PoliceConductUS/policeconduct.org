@@ -2,31 +2,66 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import dotenv from "dotenv";
 import { Client } from "pg";
-import type { LocationPagePayload } from "../../src/lib/data/build-payloads";
+import { buildSitemapLastmodMap } from "../../src/lib/sitemap-lastmod.js";
+import { PAGE_SIZE } from "../../src/lib/pagination";
 
-const locations = new Map<string, LocationPagePayload>();
+type LocationCounts = {
+  agencies: number;
+  civilCases: number;
+  personnel: number;
+  reports: number;
+};
 
-test.beforeAll(async () => {
+const locations = new Map<string, { coverage: LocationCounts }>();
+
+const withClient = async <T>(run: (client: Client) => Promise<T>) => {
   const databaseUrl = process.env.DATABASE_URL;
-  for (const path of [".env"]) {
-    dotenv.config({ path, override: true, quiet: true });
-  }
+  dotenv.config({ path: ".env", override: true, quiet: true });
   if (databaseUrl !== undefined) process.env.DATABASE_URL = databaseUrl;
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   try {
-    const paths = ["/tx/", "/tx/dallas-county/", "/tx/dallas-county/irving/"];
-    const { rows } = await client.query<{
-      path: string;
-      payload: LocationPagePayload;
-    }>(
-      "select path, payload from public.build_page_payload where page_type = 'location' and path = any($1)",
-      [paths],
-    );
-    expect(rows.map((row) => row.path).sort()).toEqual([...paths].sort());
-    for (const row of rows) locations.set(row.path, row.payload);
+    return await run(client);
   } finally {
     await client.end();
+  }
+};
+
+test.beforeAll(async () => {
+  const paths = ["/tx/", "/tx/dallas-county/", "/tx/dallas-county/irving/"];
+  const rows = await withClient(
+    async (client) =>
+      (
+        await client.query<{
+          path: string;
+          agency_count: number;
+          civil_case_count: number;
+          current_personnel_count: number;
+          report_count: number;
+        }>(
+          `select l.path, l.agency_count, l.civil_case_count,
+                  l.current_personnel_count, l.report_count
+           from public.site_location_page l
+           join public.page_path pp
+             on pp.entity_kind = 'LocationPath'
+            and pp.entity_id = l.location_path_id
+            and pp.page_type = 'location'
+            and pp.status = 'published'
+           where l.path = any($1)`,
+          [paths],
+        )
+      ).rows,
+  );
+  expect(rows.map((row) => row.path).sort()).toEqual([...paths].sort());
+  for (const row of rows) {
+    locations.set(row.path, {
+      coverage: {
+        agencies: row.agency_count,
+        civilCases: row.civil_case_count,
+        personnel: row.current_personnel_count,
+        reports: row.report_count,
+      },
+    });
   }
 });
 
@@ -231,5 +266,189 @@ test.describe("civic index pages", () => {
     ).toHaveAttribute("href", "/tx/dallas-county/irving/agencies/");
 
     await expectNoOldSurfaces(page);
+  });
+});
+
+test.describe("routes follow published page_path rows", () => {
+  test("an empty list route is not built", async ({ page }) => {
+    const [row] = await withClient(
+      async (client) =>
+        (
+          await client.query<{ path: string }>(
+            `select l.path
+             from public.site_location_page l
+             where l.level = 'administrative_area'
+               and not exists (
+                 select 1 from public.page_path topic
+                 where topic.path = l.path || 'civil-cases/'
+                   and topic.status = 'published'
+               )
+             order by l.path
+             limit 1`,
+          )
+        ).rows,
+    );
+    expect(row).toBeDefined();
+    const response = await page.goto(`${row.path}civil-cases/`);
+    expect(response?.status()).toBe(404);
+  });
+
+  test("a list route whose page_path row is aged out is not built", async ({
+    page,
+  }) => {
+    const rows = await withClient(
+      async (client) =>
+        (
+          await client.query<{ path: string }>(
+            `select path from public.page_path
+             where status = 'aged_out' and page_type in ('location', 'location_list', 'topic')
+             order by path limit 3`,
+          )
+        ).rows,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const response = await page.goto(row.path);
+      expect(response?.status(), row.path).toBe(404);
+    }
+  });
+
+  test("the page/N/ past the last page is not built", async ({ page }) => {
+    // Irving lists 4 agencies, well under one page.
+    expect(4).toBeLessThanOrEqual(PAGE_SIZE);
+    const response = await page.goto(
+      "/tx/dallas-county/irving/agencies/page/2/",
+    );
+    expect(response?.status()).toBe(404);
+  });
+
+  test("each linked civil case count equals its list", async ({ page }) => {
+    const [row] = await withClient(
+      async (client) =>
+        (
+          await client.query<{ path: string; civil_case_count: number }>(
+            `select l.path, l.civil_case_count
+             from public.site_location_page l
+             join public.page_path topic
+               on topic.path = l.path || 'civil-cases/'
+              and topic.status = 'published'
+             where l.civil_case_count > 0
+             order by l.civil_case_count desc, l.path
+             limit 1`,
+          )
+        ).rows,
+    );
+    expect(row).toBeDefined();
+    await page.goto(row.path);
+    const cell = page
+      .locator(".stat-cell")
+      .filter({ has: page.getByText("Civil Cases", { exact: true }) });
+    const href = await cell.getAttribute("href");
+    expect(href).toBe(`${row.path}civil-cases/`);
+    await expect(cell.locator(".ledger-value")).toHaveText(
+      row.civil_case_count.toLocaleString("en-US"),
+    );
+    await page.goto(href!);
+    await expect(page.locator(".list-count")).toContainText(
+      `${row.civil_case_count.toLocaleString("en-US")} cases`,
+    );
+  });
+});
+
+test.describe("home and record finder show reached rows only", () => {
+  test("home placements with unreached coverage_links are hidden", async ({
+    page,
+  }) => {
+    const { reached, unreached } = await withClient(async (client) => {
+      const rows = (
+        await client.query<{ id: string; published: boolean | null }>(
+          `select placement.coverage_link_id as id, reached.published
+           from public.coverage_homepage_placements placement
+           left join public.reached_record reached
+             on reached.table_name = 'public.coverage_links'
+            and reached.row_id = placement.coverage_link_id
+           where placement.window_id = (
+             select id from public.coverage_homepage_windows
+             order by window_end desc limit 1
+           )
+             and placement.position <= (
+               select placement_count from public.coverage_homepage_windows
+               order by window_end desc limit 1
+             )`,
+        )
+      ).rows;
+      return {
+        reached: rows.filter((row) => row.published),
+        unreached: rows.filter((row) => !row.published),
+      };
+    });
+    await page.goto("/");
+    const shown = page.locator("[data-news-list] > li");
+    await expect(shown).toHaveCount(reached.length);
+    for (const row of unreached) {
+      await expect(
+        page.locator(`[data-news-list] > li[data-source-id="${row.id}"]`),
+      ).toHaveCount(0);
+    }
+  });
+
+  test("/find-records/data.json holds reached rows only", async ({
+    request,
+  }) => {
+    const response = await request.get("/find-records/data.json");
+    expect(response.status()).toBe(200);
+    const groups = (await response.json()) as {
+      type: string;
+      results: { href: string }[];
+    }[];
+    const published = await withClient(
+      async (client) =>
+        new Set(
+          (
+            await client.query<{ path: string }>(
+              `select path from public.page_path
+               where status = 'published'
+                 and page_type in ('location', 'agency', 'federal_agency')`,
+            )
+          ).rows.map((row) => row.path),
+        ),
+    );
+    const hrefs = groups.flatMap((group) =>
+      group.results.map((result) => result.href),
+    );
+    expect(hrefs.length).toBeGreaterThan(0);
+    expect(hrefs.filter((href) => !published.has(href))).toEqual([]);
+  });
+
+  test("sitemap lastmod comes from published page_path rows", async () => {
+    const rows = await withClient(
+      async (client) =>
+        (
+          await client.query<{
+            path: string;
+            status: string;
+            lastmod: Date | null;
+          }>(
+            `select distinct on (path) path, status, lastmod
+             from public.page_path
+             where page_type in ('location', 'agency', 'civil_case')
+             order by path, status
+             limit 5000`,
+          )
+        ).rows,
+    );
+    const map = await buildSitemapLastmodMap();
+    const published = rows.filter((row) => row.status === "published");
+    expect(published.length).toBeGreaterThan(0);
+    // A state path takes the latest lastmod of its rows, so only non-state
+    // paths must equal their own row.
+    for (const row of published.filter((r) => r.path.split("/").length > 3)) {
+      expect(map.get(row.path)?.getTime(), row.path).toBe(
+        row.lastmod?.getTime(),
+      );
+    }
+    for (const row of rows.filter((r) => r.status === "aged_out")) {
+      expect(map.has(row.path), row.path).toBe(false);
+    }
   });
 });

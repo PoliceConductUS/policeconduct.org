@@ -21,17 +21,16 @@ test("agency page and roster show the site_agency_count distinct-people counts",
           former_personnel_count: number;
           unknown_personnel_count: number;
         }>(`
-          select lp.path || a.slug || '/' as canonical_path,
+          select agency_path.path as canonical_path,
                  c.personnel_count, c.current_personnel_count,
                  c.former_personnel_count, c.unknown_personnel_count
           from public.site_agency_count c
           join public.agency a on a.id = c.agency_id
-          join public.location_path lp on lp.location_path_id = a.location_path_id
-          join public.page_path bpp
-            on bpp.page_type = 'agency'
-             and bpp.entity_kind = 'Agency'
-             and bpp.entity_id = a.id
-             and bpp.status = 'published'
+          join public.page_path agency_path
+            on agency_path.page_type = 'agency'
+             and agency_path.entity_kind = 'Agency'
+             and agency_path.entity_id = a.id
+             and agency_path.status = 'published'
           where c.current_personnel_count > 0
             and c.former_personnel_count > 0
             and c.personnel_count < c.assignment_count

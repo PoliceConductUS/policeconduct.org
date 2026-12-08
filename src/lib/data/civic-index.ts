@@ -2,6 +2,7 @@ import type {
   LocationAgencyPayload,
   LocationChildPayload,
   LocationPagePayload,
+  LocationTopic,
 } from "./build-payloads.js";
 import { metricLabels } from "../metric-vocabulary.js";
 
@@ -306,21 +307,6 @@ const getCoverageCount = (
   return coverageByKey.get(key) || 0;
 };
 
-export const hasCivicScopedTopicData = (
-  coverage: LocationPagePayload["coverage"],
-  kind: CivicScopedTopicKind,
-) => {
-  if (kind === "reports") {
-    return coverage.reports > 0;
-  }
-
-  if (kind === "civil-cases") {
-    return coverage.civilCases > 0;
-  }
-
-  return false;
-};
-
 const scopedDetailHref = (pagePath: string, slug: string) =>
   `${pagePath}${slug}/`;
 
@@ -355,6 +341,7 @@ type StatCellsInput = {
   coverage: CivicCoverageMetric[];
   pagePath: string;
   scope: Exclude<CivicIndexScope, "agency">;
+  topics: LocationTopic[];
 };
 
 /**
@@ -365,6 +352,7 @@ export const buildStatCells = ({
   coverage,
   pagePath,
   scope,
+  topics,
 }: StatCellsInput): CivicStatCell[] => {
   const agencies = getCoverageCount(coverage, "agencies");
   const personnel = getCoverageCount(coverage, "personnel");
@@ -394,8 +382,8 @@ export const buildStatCells = ({
     label: metricLabels.reports,
     value: formatMetricValue(reports),
     meta: "Shared by the public",
-    // Drill-down pages exist only where the count is above zero.
-    ...(reports > 0
+    // A drill-down page exists only where intake publishes its topic page.
+    ...(topics.includes("reports")
       ? {
           href: scopedDetailHref(pagePath, "reports"),
           actionLabel: "View reports →",
@@ -409,7 +397,7 @@ export const buildStatCells = ({
     value: formatMetricValue(civilCases),
     meta: "Court records",
     role: "civil",
-    ...(civilCases > 0
+    ...(topics.includes("civil-cases")
       ? {
           href: scopedDetailHref(pagePath, "civil-cases"),
           actionLabel: "View civil cases →",
@@ -535,6 +523,7 @@ export const buildStateCivicIndex = async (
     statCells: buildStatCells({
       coverage,
       pagePath: state.path,
+      topics: state.topics,
       scope: "state",
     }),
     title: `${state.stateLabel} Police Records | PoliceConduct.org`,
@@ -593,6 +582,7 @@ export const buildAdministrativeAreaCivicIndex = async (
     statCells: buildStatCells({
       coverage,
       pagePath: area.path,
+      topics: area.topics,
       scope: "administrative_area",
     }),
     title: `${area.administrativeArea}, ${area.stateLabel} Police Records | PoliceConduct.org`,
@@ -649,6 +639,7 @@ export const buildPlaceCivicIndex = async (
     statCells: buildStatCells({
       coverage,
       pagePath: place.path,
+      topics: place.topics,
       scope: "place",
     }),
     title: `${place.displayName}, ${place.administrativeArea}, ${stateCode} Police Records | PoliceConduct.org`,

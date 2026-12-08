@@ -46,9 +46,13 @@ const formatDate = (value: string) =>
           {civilCaseRows.map((row) => (
             <tr>
               <td>
-                <a class="row-link" href={row.href}>
-                  {row.title}
-                </a>
+                {row.href ? (
+                  <a class="row-link" href={row.href}>
+                    {row.title}
+                  </a>
+                ) : (
+                  row.title
+                )}
               </td>
               <td>{row.court || ""}</td>
               <td>{formatDate(row.filedDate)}</td>
@@ -56,9 +60,13 @@ const formatDate = (value: string) =>
                 {row.agencies.map((agency, index) => (
                   <>
                     {index > 0 ? ", " : ""}
-                    <a class="row-link" href={agency.href}>
-                      {agency.name}
-                    </a>
+                    {agency.href ? (
+                      <a class="row-link" href={agency.href}>
+                        {agency.name}
+                      </a>
+                    ) : (
+                      agency.name
+                    )}
                   </>
                 ))}
               </td>

@@ -36,14 +36,9 @@ export type ReportSummary = {
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
-  agencySlug: string;
-  agencyName: string;
-  agencyCanonicalPath: string;
-  ratingOverall?: number | null;
   personnel?: {
     title?: string | null;
     name: string;
     slug?: string | null;
   }[];
-  personnelSlugs?: string[];
 };

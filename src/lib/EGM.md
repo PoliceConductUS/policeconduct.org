@@ -114,12 +114,9 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 ### `sitemap-lastmod.js`
 
-- `buildSitemapLastmodMap()` is the only export. It is async and resolves to a `Map` from site URL path to a `Date` holding the latest known change date for that path. `[sitemap-lastmod.js:buildSitemapLastmodMap]`
-- Keys for reports: the report detail path and the report archive paths (base, year, month, day) at state, area and place level. `[sitemap-lastmod.js:setReportArchiveLastmods]`
-- Keys for agencies: the stored state, area and place location paths and the agency canonical path, which is the agency's joined `location_path.path` plus its stored slug. `[sitemap-lastmod.js:lp.path || a.slug || '/' as canonical_path]`
-- Keys for personnel: `/personnel/<slug>/` and the collection key `/personnel/`. `[sitemap-lastmod.js:/personnel/]`
-- Keys for civil cases: `/civil-cases/<slug>/`. `[sitemap-lastmod.js:/civil-cases/]`
-- Keys for state pages (`/<state code>/`), the federal page `/federal/` and the site root `/`. `[sitemap-lastmod.js:CATEGORY_SLUGS]`
+- `buildSitemapLastmodMap()` reads the `published` `public.page_path` rows that have a `lastmod` and resolves to a `Map` from site URL path to a `Date`. `[sitemap-lastmod.js:buildSitemapLastmodMap]`
+- `buildSitemapLastmodMapFromRows(rows)` builds the same map from rows of `path`, `page_type`, `state_path` and `lastmod`. `[sitemap-lastmod.js:buildSitemapLastmodMapFromRows]`
+- Each path takes its own row's date. A `state_path` takes the latest date of the rows that share it, `/personnel/` the latest `personnel` row, `/federal/` the latest `federal_agency` row, and `/` the latest of those. `[sitemap-lastmod.js:FEDERAL_CATEGORY]`
 
 ### `structured-data.js`
 
@@ -237,23 +234,9 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 ### `sitemap-lastmod.js`
 
-- The file has no `throw`; every missing or unusable value is skipped. Only database errors reject the promise. `[sitemap-lastmod.js:continue]`
-- State page keys come from `US_STATE_TILES` codes, lower-cased, plus `federal`, fixed at module load. `[sitemap-lastmod.js:US_STATE_TILES]` `[sitemap-lastmod.js:FEDERAL_CATEGORY = "federal"]`
-- A falsy or invalid date is ignored. `[sitemap-lastmod.js:parseDate]`
-- Each key keeps the latest date seen; an entry is replaced only by a strictly later date. `[sitemap-lastmod.js:setCategoryLastmod]`
-- A report detail key is set only when the location path, the slug and a usable incident date all exist. The incident date is used as given when it is a `YYYY-MM-DD` string; any other value that parses as a date is written as its UTC date. `[sitemap-lastmod.js:normalizeReportDate]`
-- Report archive keys are set only when the location path has exactly three segments. `[sitemap-lastmod.js:parts.length !== 3]`
-- Reports need a slug and a location path row. `[sitemap-lastmod.js:r.slug is not null]`
-- Report, civil case, agency and personnel collection states are the second segment of the stored location path, lower-cased. The personnel collection state uses the location path of the assigned agency. `[sitemap-lastmod.js:lower(split_part]` `[sitemap-lastmod.js:lower(split_part(lp.path, '/', 2)) as agency_state]`
-- An agency date is the latest of its own dates and those of its agency-personnel rows, personnel, linked reports and linked civil cases. `[sitemap-lastmod.js:max_civil_case_updated_at]`
-- Agencies need a place, area and state location row and an `agency` page payload row. `[sitemap-lastmod.js:bpp.page_type = 'agency']`
-- A personnel detail key needs a slug and at least one agency-personnel row. `[sitemap-lastmod.js:personnelDetailRows]`
-- The personnel collection uses every assignment row of each person; the site does not choose one. `[sitemap-lastmod.js:with assignments as (]`
-- A civil case date is the later of its updated and created dates. `[sitemap-lastmod.js:civilCaseRows]`
-- Civil cases need a slug and a location path row; a case without either gets no key. `[sitemap-lastmod.js:c.slug is not null]`
-- A state page gets the latest of that state's agency, personnel, civil case and report dates; a state with no dates gets no key. `[sitemap-lastmod.js:agencyLastmodsByCategory]`
-- The `/federal/` page gets the latest date of any `public.federal_agency` row and of any agency with a parent federal agency. `[sitemap-lastmod.js:from public.federal_agency]` `[sitemap-lastmod.js:a.parent_federal_agency_id is not null as is_federal]`
-- The root key gets the latest of the personnel collection date, every state page date and the `/federal/` date. `[sitemap-lastmod.js:pathLastmods.get("/personnel/")]` `[sitemap-lastmod.js:...CATEGORY_SLUGS.map((category) => pathLastmods.get(]`
+- The file has no `throw`; a falsy or invalid date is ignored. Only database errors reject the promise. `[sitemap-lastmod.js:parseDate]`
+- Each key keeps the latest date seen; an entry is replaced only by a strictly later date. `[sitemap-lastmod.js:setLastmod]`
+- A path with no `published` row has no key. `[sitemap-lastmod.js:status = 'published']`
 
 ### `structured-data.js`
 
@@ -287,17 +270,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 - `report-detail.ts` reads the `public.agency` rows linked to the report, joined to `public.build_page_payload`. `[report-detail.ts:public.build_page_payload]`
 - `report-detail.ts` reads the `public.agency_personnel` rows linked to the report. `[report-detail.ts:public.agency_personnel]`
 - Each of those three queries filters by the report id through `public.review_personnel`. `[report-detail.ts:where rp.review_id = $1]`
-- `sitemap-lastmod.js` runs six read-only queries inside one `withDb` call. `[sitemap-lastmod.js:withDb]`
-- `sitemap-lastmod.js` reads `public.reviews`. `[sitemap-lastmod.js:public.reviews]`
-- `sitemap-lastmod.js` reads `public.location_path`. `[sitemap-lastmod.js:public.location_path]`
-- `sitemap-lastmod.js` reads `public.agency`. `[sitemap-lastmod.js:public.agency a]`
-- `sitemap-lastmod.js` reads `public.build_page_payload`. `[sitemap-lastmod.js:public.build_page_payload]`
-- `sitemap-lastmod.js` reads `public.agency_personnel`. `[sitemap-lastmod.js:public.agency_personnel]`
-- `sitemap-lastmod.js` reads `public.personnel`. `[sitemap-lastmod.js:public.personnel]`
-- `sitemap-lastmod.js` reads `public.review_personnel`. `[sitemap-lastmod.js:public.review_personnel]`
-- `sitemap-lastmod.js` reads `public.civil_case_personnel`. `[sitemap-lastmod.js:public.civil_case_personnel]`
-- `sitemap-lastmod.js` reads `public.civil_cases`. `[sitemap-lastmod.js:public.civil_cases]`
-- `sitemap-lastmod.js` reads `public.federal_agency`. `[sitemap-lastmod.js:public.federal_agency]`
+- `sitemap-lastmod.js` reads the `published` rows of `public.page_path` and sets each path's last-modified date from its own row; a state path takes the latest of its `state_path` group, `/personnel/` and `/federal/` the latest of their rows, and `/` the latest of those. `[sitemap-lastmod.js:public.page_path]`
 - `personnel-photos.js` reads `public.personnel_photo` through `withDb`. `[personnel-photos.js:public.personnel_photo]`
 
 ### Environment, files and processes

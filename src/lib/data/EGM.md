@@ -106,16 +106,16 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### build-payloads.ts
 
-- Type `LocationChildPayload`: `childCount`, `coverage`, `label`, `path`, and optional `directAgency`, `kind`, `mapPoint`, `nextDetail`, `nextLabel`, `nextPath`. [build-payloads.ts:LocationChildPayload]
+- Type `LocationChildPayload`: `childCount`, `coverage`, `label`, `path`, and optional `kind`, `mapPoint`. [build-payloads.ts:LocationChildPayload]
 - Type `LocationMapBounds`: `maxLat`, `maxLng`, `minLat`, `minLng`. [build-payloads.ts:LocationMapBounds]
 - Type `LocationMapPoint`: `lat`, `lng`. [build-payloads.ts:LocationMapPoint]
 - Type `LocationAgencyPayload`: `civilCases`, `id`, `name`, `path`, `personnel`, `reports`, `slug`, and optional `address`, `administrativeArea`, `city`, `mapPoint`. [build-payloads.ts:LocationAgencyPayload]
 - Type `LocationCoveragePayload`: `agencies`, `civilCases`, `personnel`, `reports`. [build-payloads.ts:LocationCoveragePayload]
-- Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `pageType`, `path`, `state`, `stateLabel`, and optional `administrativeArea`, `administrativeAreaKind`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `mapBounds`, `mapPositionSource`, `parentPath`. [build-payloads.ts:LocationPagePayload]
-- Type `ReportSummaryPayload`: the report fields copied by `loadReportSummaries` (see `reports.ts`) plus `pageType`. [build-payloads.ts:ReportSummaryPayload]
-- Type `BuildPayloadRow<TPayload>`: `path`, `pageType`, `entityId`, `payload`. [build-payloads.ts:BuildPayloadRow]
-- `loadLocationBuildPayloads(): Promise<LocationPagePayload[]>` reads `public.build_page_payload` where `page_type = 'location'`, ordered by `path`, and returns the `payload` column. [build-payloads.ts:where page_type = 'location']
-- `loadReportSummaryBuildPayloads(): Promise<ReportSummaryPayload[]>` reads `public.build_page_payload` where `page_type = 'report_summary'`, ordered by incident date descending then `entity_id`, and returns the `payload` column. [build-payloads.ts:where page_type = 'report_summary']
+- Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `listPublished`, `path`, `state`, `stateLabel`, `topics`, and optional `administrativeArea`, `administrativeAreaKind`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `mapBounds`, `parentPath`. [build-payloads.ts:LocationPagePayload]
+- Type `ReportSummaryPayload`: the report fields copied by `loadReportSummaries` (see `reports.ts`). [build-payloads.ts:ReportSummaryPayload]
+- Type `LocationTopic`: `"civil-cases"` or `"reports"`. [build-payloads.ts:LocationTopic]
+- `loadLocationBuildPayloads(): Promise<LocationPagePayload[]>` reads `public.site_location_page` for rows whose `location` row in `public.page_path` is `published`, the `public.site_agency_page` agencies of each place, and the published `topic` rows of `public.site_topic_page` for states, areas and places. `administrativeAreaKind` and `administrativeAreaPlural` come from `administrative-area-kind.ts`, applied to each area's `display_name`. `listPublished` is true when the location's `location_list` row is `published`. [build-payloads.ts:from public.site_location_page l]
+- `loadReportSummaryBuildPayloads(): Promise<ReportSummaryPayload[]>` reads `public.site_report_page` and `public.site_report_personnel`, ordered by incident date descending then `review_id`, and throws when a report is not at a place. [build-payloads.ts:from public.site_report_page]
 
 ### civic-index.ts
 
@@ -124,7 +124,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Types `CivicStatCell`, `CivicJumpCell`, `CivicPendingTopic`, `CivicIndexColumn`, `CivicIndexRow`, `CivicIndexMapPoint`. [civic-index.ts:export type CivicIndexMapPoint]
 - Type `CivicIndexModel`: `breadcrumbs`, `columns`, `coverage`, `description`, `drilldownLabel`, `indexLabel`, `jumpCell`, `jurisdictionLabel`, `level`, `map`, `pagePath`, `pendingTopics`, `rows`, `statCells`, `title`. [civic-index.ts:export type CivicIndexModel]
 - `buildHelpCollectHref(pagePath, scope, entitySlug)` returns a `/volunteer/` link with `source`, `scope` and the scope-named query values. [civic-index.ts:export const buildHelpCollectHref]
-- `hasCivicScopedTopicData(coverage, kind)` is true for `"reports"` when `coverage.reports > 0`, true for `"civil-cases"` when `coverage.civilCases > 0`, and false for every other kind. [civic-index.ts:export const hasCivicScopedTopicData]
+- `buildStatCells` links the reports and civil cases cells only when the location's `topics` holds that topic, that is, when intake publishes the topic page. [civic-index.ts:topics.includes]
 - `buildStatCells({ coverage, pagePath, scope })` returns stat cells in the order agencies (left out for `place`), personnel, reports, civil cases. Each cell shows the recorded count, including 0; reports and civil cases link to their topic page only when the count is above zero. [civic-index.ts:export const buildStatCells]
 - `buildPendingTopics(pagePath, scope, entitySlug)` always returns four topics: `budget`, `liability-costs`, `fatal-force-incidents`, `outcomes-by-income`. [civic-index.ts:export const buildPendingTopics]
 - `buildStateCivicIndex(state)` is async and resolves to the state-level `CivicIndexModel` built from a location payload's `children`. [civic-index.ts:export const buildStateCivicIndex = async]
@@ -133,13 +133,13 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### civic-scoped-routes.ts
 
-- `loadStateScopedPaths()` returns `{ params: { category } }` for each state payload that has at least one child. [civic-scoped-routes.ts:export const loadStateScopedPaths = async]
-- `loadStateScopedPathsForTopic(kind)` returns the same shape for states where `hasCivicScopedTopicData` is true. [civic-scoped-routes.ts:loadStateScopedPathsForTopic]
+- `loadStateScopedPaths()` returns `{ params: { category } }` for each state payload. `loadStateListPaths()`, `loadAdministrativeAreaListPaths()` and `loadPlaceListPaths()` return the same params for locations whose `location_list` row is `published`. [civic-scoped-routes.ts:export const loadStateScopedPaths = async]
+- `loadStateScopedPathsForTopic(kind)` returns the same shape for states whose `topics` holds `kind`. [civic-scoped-routes.ts:loadStateScopedPathsForTopic]
 - `loadRequiredLocationByPath(path, expectedLevel)` returns the location payload with that exact path and level, or throws. [civic-scoped-routes.ts:loadRequiredLocationByPath]
 - `loadAdministrativeAreaScopedPaths()` returns `{ params: { category, administrativeArea } }` for every `administrative_area` payload. [civic-scoped-routes.ts:export const loadAdministrativeAreaScopedPaths = async]
-- `loadAdministrativeAreaScopedPathsForTopic(kind)` is the same, filtered by `hasCivicScopedTopicData`. [civic-scoped-routes.ts:loadAdministrativeAreaScopedPathsForTopic]
+- `loadAdministrativeAreaScopedPathsForTopic(kind)` is the same, filtered by `topics`. [civic-scoped-routes.ts:loadAdministrativeAreaScopedPathsForTopic]
 - `loadPlaceScopedPaths()` returns `{ params: { category, administrativeArea, place } }` for every `place` payload. [civic-scoped-routes.ts:export const loadPlaceScopedPaths = async]
-- `loadPlaceScopedPathsForTopic(kind)` is the same, filtered by `hasCivicScopedTopicData`. [civic-scoped-routes.ts:loadPlaceScopedPathsForTopic]
+- `loadPlaceScopedPathsForTopic(kind)` is the same, filtered by `topics`. [civic-scoped-routes.ts:loadPlaceScopedPathsForTopic]
 
 ### civic-topic-records.ts
 
@@ -148,11 +148,11 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `CivicCivilCaseRecord`: `agencies`, `court`, `dateTerminated`, `filedDate`, `href`, `id`, `personnel`, `searchText`, `title`. [civic-topic-records.ts:export type CivicCivilCaseRecord]
 - Type `CivicTopicRecords`: for `civil-cases`, `rows` of `CivicCivilCaseRecord` and a numeric `totalCount`; for the other kinds, empty `rows` and `totalCount: null`. Both have `emptyLabel`, `kind`, `title`. [civic-topic-records.ts:export type CivicTopicRecords]
 - `loadCivicTopicRecords(model, kind)` returns the records for a civic page. Only `civil-cases` reads the database. [civic-topic-records.ts:export const loadCivicTopicRecords]
-- For `civil-cases` it selects agencies whose `location_path_id` is a descendant, in the `public.location_path_closure` projection, of the location whose path is `model.pagePath`. [civic-topic-records.ts:where scope_location.path = $1]
-- For `civil-cases` it selects distinct cases from `public.civil_case_personnel` joined to `public.agency_personnel` rows of the scoped agencies. [civic-topic-records.ts:select distinct cco.civil_case_id as id]
-- For `civil-cases` it reads up to 200 cases from `public.civil_cases`, ordered by `filed_date desc, title asc, cause_number asc`. [civic-topic-records.ts:limit 200]
-- For `civil-cases` it reads each case's agencies through `public.agency`, `public.location_path` and `public.build_page_payload`. [civic-topic-records.ts:bpp.page_type = 'agency']
-- For `civil-cases` it reads each case's people from `public.personnel`. [civic-topic-records.ts:join public.personnel o]
+- For `civil-cases` it reads `public.site_civil_case_scope` where `scope_path` is `model.pagePath`, ordered by `filed_date desc, title asc, cause_number asc`; a case links to its page only when its `civil_case` row in `public.page_path` is `published`. [civic-topic-records.ts:where scope.scope_path = $1]
+- For `civil-cases` it takes `totalCount` from the number of rows read. [civic-topic-records.ts:totalCount: civilCases.length]
+- For `civil-cases` it reads each case's agencies and people from `public.site_civil_case_personnel`; each links only when its own `page_path` row is `published`, and is text otherwise. [civic-topic-records.ts:from public.site_civil_case_personnel link]
+- Agency and person references have a nullable `href`. [civic-topic-records.ts:CivicTopicAgencyRef]
+- `administrative-area-kind.ts` holds `administrativeAreaKindFor`, `administrativeAreaPluralFor` and `administrativeAreaPluralForState`; an unsupported label throws. [administrative-area-kind.ts:administrativeAreaKindFor]
 
 ### civil-cases.ts
 
@@ -184,7 +184,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadCoverageLinksForOfficer(id)` returns the sorted coverage links for a personnel id. [coverage.ts:export const loadCoverageLinksForOfficer]
 - `loadHomepageNews()` returns the homepage articles in placement order, each selected with an empty assignment list. [coverage.ts:export async function loadHomepageNews]
 - `loadReleaseRoster()` returns `{ agencies, personnel, assignments }`. [coverage.ts:export async function loadReleaseRoster]
-- `loadReleaseRoster` reads every agency from `public.agency` joined to `public.location_path`, with `path` built from the location path and slug. [coverage.ts:lp.path || a.slug || '/' as path]
+- `loadReleaseRoster` reads every agency from `public.agency` and every personnel row with an assignment; each `path` is the row's `published` `public.page_path` path, or null. [coverage.ts:pp.status='published']
 - `loadReleaseRoster` reads every person from `public.personnel` who has at least one `public.agency_personnel` row. [coverage.ts:where exists (select 1 from public.agency_personnel a where a.personnel_id=p.id)]
 - Each roster person has `id`, `name`, `firstName`, `middleName`, `suffix`, `lastName`, `displayName` and a `path` of `/personnel/{slug}/`. [coverage.ts:'/personnel/'||p.slug||'/' as path]
 - `loadReleaseRoster` reads every assignment from `public.agency_personnel`. [coverage.ts:from public.agency_personnel order by id]
@@ -297,7 +297,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Type `PersonnelSummary`: `id`, `slug`, `lastName`, `firstName`, optional `nameSuffix`, and `agencyName`. [types.ts:export type PersonnelSummary]
 - Type `AgencyFinderResult`: `id`, `name`, `state`, `canonicalPath`, and optional `city`, `administrativeArea`, `zipCode`. [types.ts:export type AgencyFinderResult]
-- Type `ReportSummary`: `id`, `slug`, `state`, `locationPath`, `canonicalPath`, `year`, `month`, `day`, `administrativeAreaName`, `administrativeAreaSlug`, `placeName`, `placeSlug`, `stateName`, `title`, `incidentDate`, `agencySlug`, `agencyName`, `agencyCanonicalPath`, and optional `address`, `latitude`, `longitude`, `ratingOverall`, `personnelSlugs`, `personnel`. [types.ts:export type ReportSummary]
+- Type `ReportSummary`: `id`, `slug`, `state`, `locationPath`, `canonicalPath`, `year`, `month`, `day`, `administrativeAreaName`, `administrativeAreaSlug`, `placeName`, `placeSlug`, `stateName`, `title`, `incidentDate`, and optional `address`, `latitude`, `longitude`, `personnel`. [types.ts:export type ReportSummary]
 
 ## Invariants
 
@@ -417,7 +417,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Throws `Missing required location payload for path: {path}`. [civic-scoped-routes.ts:Missing required location payload for path:]
 - Throws `Expected {level} location payload for {path}, received {level}.` [civic-scoped-routes.ts:received]
 - Throws `Malformed {level} path for scoped route params: {path}` unless a county path has two segments and a place path has three. [civic-scoped-routes.ts:path for scoped route params:]
-- The topic loaders return an empty list for every kind except `reports` and `civil-cases`. [civic-scoped-routes.ts:hasCivicScopedTopicData]
+- The topic loaders return an empty list for every kind except `reports` and `civil-cases`. [civic-scoped-routes.ts:hasTopic]
 - State params come from the payload's `state` field; county and place params come from path segments. [civic-scoped-routes.ts:params: { category: state.state }]
 
 ### civic-topic-records.ts

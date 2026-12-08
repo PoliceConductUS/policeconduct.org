@@ -2,7 +2,7 @@
 import CivicChildIndexPage from "#src/components/CivicChildIndexPage.astro";
 import { buildPlaceCivicIndex } from "#src/lib/data/civic-index.js";
 import {
-  loadPlaceScopedPaths,
+  loadPlaceListPaths,
   loadRequiredLocationByPath,
 } from "#src/lib/data/civic-scoped-routes.js";
 import { PAGE_SIZE } from "#src/lib/pagination.js";
@@ -10,7 +10,7 @@ import { PAGE_SIZE } from "#src/lib/pagination.js";
 // Enumerates params only. The render reloads the location by its exact path
 // and pages its rows, so route identity never travels through props.
 export async function getStaticPaths() {
-  const paths = await loadPlaceScopedPaths();
+  const paths = await loadPlaceListPaths();
   const pages: {
     params: (typeof paths)[number]["params"] & { page: string };
   }[] = [];

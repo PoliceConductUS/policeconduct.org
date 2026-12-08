@@ -2,12 +2,12 @@
 import CivicChildIndexPage from "#src/components/CivicChildIndexPage.astro";
 import { buildPlaceCivicIndex } from "#src/lib/data/civic-index.js";
 import {
-  loadPlaceScopedPaths,
+  loadPlaceListPaths,
   loadRequiredLocationByPath,
 } from "#src/lib/data/civic-scoped-routes.js";
 
 export async function getStaticPaths() {
-  return loadPlaceScopedPaths();
+  return loadPlaceListPaths();
 }
 
 const location = await loadRequiredLocationByPath(

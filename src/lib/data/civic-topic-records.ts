@@ -1,7 +1,6 @@
 import { groupBy } from "#src/lib/data.js";
 import { withDb } from "#src/lib/db.js";
 import type { CivicIndexModel } from "./civic-index.js";
-import { requireAgencyCanonicalPath } from "./location-paths.js";
 
 export type CivicTopicKind =
   | "budget"
@@ -11,13 +10,13 @@ export type CivicTopicKind =
   | "outcomes-by-income";
 
 export type CivicTopicAgencyRef = {
-  href: string;
+  href: string | null;
   id: string;
   name: string;
 };
 
 export type CivicTopicPersonnelRef = {
-  href: string;
+  href: string | null;
   id: string;
   name: string;
 };
@@ -27,7 +26,7 @@ export type CivicCivilCaseRecord = {
   court?: string | null;
   dateTerminated?: string | null;
   filedDate: string;
-  href: string;
+  href: string | null;
   id: string;
   personnel: CivicTopicPersonnelRef[];
   searchText: string;
@@ -62,63 +61,28 @@ const requireText = (value: unknown, fieldName: string, rowId: string) => {
   return text;
 };
 
-const fullName = (row: {
-  first_name?: string | null;
-  last_name?: string | null;
-  suffix?: string | null;
-}) => [row.first_name, row.last_name, row.suffix].filter(Boolean).join(" ");
-
 const loadCivilCaseRecords = async (
   model: CivicIndexModel,
 ): Promise<CivicTopicRecords> => {
   const rows = await withDb(async (client) => {
-    const scopedCasesSql = `
-      with scoped_agencies as (
-        select a.id
-        from public.agency a
-        join public.location_path_closure closure
-          on closure.descendant_location_path_id = a.location_path_id
-        join public.location_path scope_location
-          on scope_location.location_path_id = closure.ancestor_location_path_id
-        where scope_location.path = $1
-      ),
-      scoped_cases as (
-        select distinct cco.civil_case_id as id
-        from public.civil_case_personnel cco
-        join public.agency_personnel ao
-          on ao.id = cco.agency_personnel_id
-        join scoped_agencies scoped_agency
-          on scoped_agency.id = ao.agency_id
-      )
-    `;
-    const totalCount = Number(
-      (
-        await client.query(
-          `
-            ${scopedCasesSql}
-            select count(*) as count
-            from scoped_cases
-          `,
-          [model.pagePath],
-        )
-      ).rows[0]?.count || 0,
-    );
     const cases = (
       await client.query(
         `
-          ${scopedCasesSql}
           select
-            c.id,
-            c.slug,
-            c.title,
-            c.court,
-            c.filed_date,
-            c.date_terminated
-          from scoped_cases scoped_case
-          join public.civil_cases c
-            on c.id = scoped_case.id
-          order by c.filed_date desc, c.title asc, c.cause_number asc
-          limit 200
+            scope.civil_case_id as id,
+            scope.title,
+            scope.court,
+            scope.filed_date::text as filed_date,
+            scope.date_terminated::text as date_terminated,
+            case_path.path as case_path
+          from public.site_civil_case_scope scope
+          left join public.page_path case_path
+            on case_path.entity_kind = 'CivilCase'
+           and case_path.entity_id = scope.civil_case_id
+           and case_path.page_type = 'civil_case'
+           and case_path.status = 'published'
+          where scope.scope_path = $1
+          order by scope.filed_date desc, scope.title asc, scope.cause_number asc
         `,
         [model.pagePath],
       )
@@ -126,31 +90,25 @@ const loadCivilCaseRecords = async (
     const caseIds = cases.map((row: { id: string }) => row.id);
 
     if (!caseIds.length) {
-      return { agencies: [], cases, officers: [], totalCount };
+      return { agencies: [], cases, officers: [] };
     }
 
     const agencies = (
       await client.query(
         `
           select distinct
-            cco.civil_case_id,
-            a.id,
-            a.name,
-            a.slug,
-            lp.path as location_path,
-            lp.path || a.slug || '/' as canonical_path
-          from public.civil_case_personnel cco
-          join public.agency_personnel ao
-            on ao.id = cco.agency_personnel_id
-          join public.agency a
-            on a.id = ao.agency_id
-          join public.location_path lp
-            on lp.location_path_id = a.location_path_id
-          join public.build_page_payload bpp
-            on bpp.page_type = 'agency'
-           and bpp.entity_id = a.id
-          where cco.civil_case_id = any($1)
-          order by a.name, a.id
+            link.civil_case_id,
+            link.agency_id as id,
+            link.agency_name as name,
+            agency_path.path as agency_path
+          from public.site_civil_case_personnel link
+          left join public.page_path agency_path
+            on agency_path.entity_kind = 'Agency'
+           and agency_path.entity_id = link.agency_id
+           and agency_path.page_type = 'agency'
+           and agency_path.status = 'published'
+          where link.civil_case_id = any($1)
+          order by link.agency_name, link.agency_id
         `,
         [caseIds],
       )
@@ -160,25 +118,26 @@ const loadCivilCaseRecords = async (
       await client.query(
         `
           select distinct
-            cco.civil_case_id,
-            o.id,
-            o.slug,
-            o.first_name,
-            o.last_name,
-            o.suffix
-          from public.civil_case_personnel cco
-          join public.agency_personnel ao
-            on ao.id = cco.agency_personnel_id
-          join public.personnel o
-            on o.id = ao.personnel_id
-          where cco.civil_case_id = any($1)
-          order by o.last_name, o.first_name, o.id
+            link.civil_case_id,
+            link.personnel_id as id,
+            link.full_name as name,
+            link.last_name,
+            link.first_name,
+            person_path.path as personnel_path
+          from public.site_civil_case_personnel link
+          left join public.page_path person_path
+            on person_path.entity_kind = 'Personnel'
+           and person_path.entity_id = link.personnel_id
+           and person_path.page_type = 'personnel'
+           and person_path.status = 'published'
+          where link.civil_case_id = any($1)
+          order by link.last_name, link.first_name, link.personnel_id
         `,
         [caseIds],
       )
     ).rows;
 
-    return { agencies, cases, officers, totalCount };
+    return { agencies, cases, officers };
   });
 
   const agenciesByCase = groupBy(rows.agencies, "civil_case_id");
@@ -186,66 +145,42 @@ const loadCivilCaseRecords = async (
   const civilCases = rows.cases.map(
     (civilCase: {
       id: string;
-      slug: string;
       title: string;
       court: string | null;
       filed_date: string;
       date_terminated: string | null;
+      case_path: string | null;
     }): CivicCivilCaseRecord => {
       const id = requireText(civilCase.id, "id", "unknown");
       const title = requireText(civilCase.title, "title", id);
-      const href = `/civil-cases/${requireText(civilCase.slug, "slug", id)}/`;
       const agencies = (agenciesByCase[id] || []).map(
         (agency: {
           id: string;
           name: string;
-          location_path: string;
-          slug: string;
-        }) => {
-          const agencyId = requireText(agency.id, "agency id", id);
-          return {
-            href: requireAgencyCanonicalPath({
-              id: agencyId,
-              location_path: requireText(
-                agency.location_path,
-                "agency path",
-                id,
-              ),
-              slug: requireText(agency.slug, "agency slug", id),
-            }),
-            id: agencyId,
-            name: requireText(agency.name, "agency name", id),
-          };
-        },
+          agency_path: string | null;
+        }): CivicTopicAgencyRef => ({
+          href: agency.agency_path,
+          id: requireText(agency.id, "agency id", id),
+          name: requireText(agency.name, "agency name", id),
+        }),
       );
-      const personnel: CivicTopicPersonnelRef[] = (
-        officersByCase[id] || []
-      ).map(
-        (
-          officer: Parameters<typeof fullName>[0] & {
-            id: string;
-            slug: string;
-          },
-        ) => {
-          const officerId = requireText(officer.id, "officer id", id);
-          const name = requireText(
-            fullName(officer),
-            "officer name",
-            officerId,
-          );
-          return {
-            href: `/personnel/${requireText(officer.slug, "officer slug", officerId)}/`,
-            id: officerId,
-            name,
-          };
-        },
+      const personnel = (officersByCase[id] || []).map(
+        (officer: {
+          id: string;
+          name: string;
+          personnel_path: string | null;
+        }): CivicTopicPersonnelRef => ({
+          href: officer.personnel_path,
+          id: requireText(officer.id, "officer id", id),
+          name: requireText(officer.name, "officer name", id),
+        }),
       );
       return {
         agencies,
         court: civilCase.court || null,
         dateTerminated: civilCase.date_terminated || null,
         filedDate: requireText(civilCase.filed_date, "filed_date", id),
-        href,
+        href: civilCase.case_path,
         id,
         personnel,
         searchText: [
@@ -266,7 +201,7 @@ const loadCivilCaseRecords = async (
     kind: "civil-cases",
     rows: civilCases,
     title: "Civil Cases",
-    totalCount: rows.totalCount,
+    totalCount: civilCases.length,
   };
 };
 

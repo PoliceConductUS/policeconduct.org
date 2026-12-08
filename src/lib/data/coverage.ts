@@ -97,7 +97,14 @@ async function loadCoverage() {
     const home: ReleaseArticle[] = [];
     if (windows.length) {
       const { rows: placements } = await client.query(
-        "select coverage_link_id, position, clicks from public.coverage_homepage_placements where window_id=$1 and position <= $2 order by position",
+        `select placement.coverage_link_id, placement.position, placement.clicks
+         from public.coverage_homepage_placements placement
+         join public.reached_record reached
+           on reached.table_name = 'public.coverage_links'
+          and reached.row_id = placement.coverage_link_id
+          and reached.published
+         where placement.window_id = $1 and placement.position <= $2
+         order by placement.position`,
         [windows[0].id, windows[0].placement_count],
       );
       ranking = {
@@ -157,10 +164,10 @@ export async function loadHomepageNews() {
 export async function loadReleaseRoster() {
   return withDb(async (client) => {
     const { rows: agencies } = await client.query(
-      `select a.id,a.name,a.state,lp.path || a.slug || '/' as path from public.agency a join public.location_path lp on lp.location_path_id=a.location_path_id order by a.id`,
+      `select a.id,a.name,a.state,pp.path from public.agency a left join public.page_path pp on pp.entity_kind='Agency' and pp.entity_id=a.id and pp.page_type='agency' and pp.status='published' order by a.id`,
     );
     const { rows: personnel } = await client.query(
-      `select p.id,concat_ws(' ',p.first_name,p.middle_name,p.last_name,p.suffix) as name,p.first_name as "firstName",p.middle_name as "middleName",p.suffix,p.last_name as "lastName",concat_ws(' ',p.first_name,p.last_name) as "displayName",'/personnel/'||p.slug||'/' as path from public.personnel p where exists (select 1 from public.agency_personnel a where a.personnel_id=p.id) order by p.id`,
+      `select p.id,concat_ws(' ',p.first_name,p.middle_name,p.last_name,p.suffix) as name,p.first_name as "firstName",p.middle_name as "middleName",p.suffix,p.last_name as "lastName",concat_ws(' ',p.first_name,p.last_name) as "displayName",pp.path from public.personnel p left join public.page_path pp on pp.entity_kind='Personnel' and pp.entity_id=p.id and pp.page_type='personnel' and pp.status='published' where exists (select 1 from public.agency_personnel a where a.personnel_id=p.id) order by p.id`,
     );
     const { rows: assignments } = await client.query<Assignment>(
       `select id,agency_id as "agencyId",personnel_id as "personnelId" from public.agency_personnel order by id`,
