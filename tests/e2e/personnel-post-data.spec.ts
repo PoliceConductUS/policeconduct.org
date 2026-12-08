@@ -107,17 +107,21 @@ test("direct discipline returns one full record with its exact authority and dis
         sanction: string | null;
         authority_name: string;
         authority_abbreviation: string | null;
-        authority_path: string;
+        authority_href: string | null;
       }>(`
     select d.id, d.personnel_id, d.action,
       d.effective_date::text, d.expiration_date::text, d.case_number,
       d.document_url, d.allegation, d.violation, d.finding,
       d.chief_action, d.sanction,
       la.name as authority_name, la.abbreviation as authority_abbreviation,
-      lp.path as authority_path
+      authority_page.path as authority_href
     from public.discipline d
     join public.licensing_authority la on la.id = d.licensing_authority_id
-    join public.location_path lp on lp.location_path_id = la.location_path_id
+    left join public.page_path authority_page
+      on authority_page.entity_kind = 'LicensingAuthority'
+     and authority_page.entity_id = la.id
+     and authority_page.page_type = 'licensing_authority'
+     and authority_page.status = 'published'
     where d.id = 'test-personnel-discipline-multi-agency'
       and d.allegation is not null
       and (select count(distinct ap.agency_id)
@@ -186,7 +190,7 @@ test("direct discipline returns one full record with its exact authority and dis
       authority: {
         name: fixture.authority_name,
         abbreviation: fixture.authority_abbreviation,
-        href: `${fixture.authority_path}licensing-authority/`,
+        href: fixture.authority_href,
       },
       agencies: agencyRows,
     });

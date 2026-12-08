@@ -70,7 +70,7 @@ test("state authority resolves its identity, summaries and direct discipline", a
     .evaluateAll((rows) =>
       rows.map((row) => ({
         id: row.getAttribute("data-discipline-id"),
-        href: row.querySelector("a[href]")?.getAttribute("href"),
+        href: row.querySelector("h3 a")?.getAttribute("href"),
         text: row.textContent ?? "",
       })),
     );

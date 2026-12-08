@@ -5,7 +5,7 @@ export type LicensingAuthority = {
   name: string;
   abbreviation: string | null;
   website: string | null;
-  href: string;
+  href: string | null;
 };
 
 export type License = {
@@ -67,6 +67,7 @@ type RawLicense = {
   authority_website: string | null;
   authority_path: string;
   authority_level: string;
+  authority_href: string | null;
 };
 
 type RawAction = {
@@ -97,12 +98,18 @@ const loadAllLicensing = () => {
               la.id as authority_id, la.name as authority_name,
               la.abbreviation as authority_abbreviation,
               la.website as authority_website,
-              lp.path as authority_path, lp.level as authority_level
+              lp.path as authority_path, lp.level as authority_level,
+              authority_page.path as authority_href
             from public.license l
             join public.authority_license al on al.id = l.authority_license_id
             left join public.licensing_authority la
               on la.id = al.licensing_authority_id
             left join public.location_path lp on lp.location_path_id = la.location_path_id
+            left join public.page_path authority_page
+              on authority_page.entity_kind = 'LicensingAuthority'
+             and authority_page.entity_id = la.id
+             and authority_page.page_type = 'licensing_authority'
+             and authority_page.status = 'published'
             order by l.personnel_id, l.first_awarded desc nulls last, al.name
           `,
         )
@@ -168,7 +175,7 @@ export const loadLicensingForPersonnel = async (
           name: row.authority_name ?? "",
           abbreviation: trimOrNull(row.authority_abbreviation),
           website: trimOrNull(row.authority_website),
-          href: `${row.authority_path}licensing-authority/`,
+          href: row.authority_href,
         }
       : null,
   }));
@@ -249,6 +256,7 @@ export const loadDisciplineForPersonnel = async (
             la.abbreviation as authority_abbreviation,
             lp.path as authority_path,
             lp.level as authority_level,
+            authority_page.path as authority_href,
             coalesce((
               select jsonb_agg(distinct jsonb_build_object('id', a.id, 'name', a.name))
               from public.discipline_agency_personnel dap
@@ -261,6 +269,11 @@ export const loadDisciplineForPersonnel = async (
             on la.id = d.licensing_authority_id
           left join public.location_path lp
             on lp.location_path_id = la.location_path_id
+          left join public.page_path authority_page
+            on authority_page.entity_kind = 'LicensingAuthority'
+           and authority_page.entity_id = la.id
+           and authority_page.page_type = 'licensing_authority'
+           and authority_page.status = 'published'
           where d.personnel_id = $1
           order by d.effective_date desc nulls last, d.id
         `,
@@ -300,7 +313,7 @@ export const loadDisciplineForPersonnel = async (
         authority: {
           name: row.authority_name,
           abbreviation: row.authority_abbreviation,
-          href: `${row.authority_path}licensing-authority/`,
+          href: row.authority_href,
         },
         agencies,
       };

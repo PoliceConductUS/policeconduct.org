@@ -514,10 +514,14 @@ const structuredData = {
                   <div>
                     <dt>Issued by</dt>
                     <dd>
-                      <a href={license.authority.href}>
-                        {license.authority.abbreviation ||
-                          license.authority.name}
-                      </a>
+                      {license.authority.href ? (
+                        <a href={license.authority.href}>
+                          {license.authority.abbreviation ||
+                            license.authority.name}
+                        </a>
+                      ) : (
+                        license.authority.abbreviation || license.authority.name
+                      )}
                     </dd>
                   </div>
                 ) : null}
