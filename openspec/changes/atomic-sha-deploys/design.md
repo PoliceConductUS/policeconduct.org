@@ -115,7 +115,7 @@ A rebuild of the same commit keeps that release's overrides. Each override keeps
 
 ## Route coverage
 
-The shipped rule says every prior URL exists in the new build, redirects to a current route, or is listed in `route-absences.json`. With redirects derived every time (see "Redirect build"), the redirect build gives every missing `www` sitemap path a disposition itself: a redirect file, or no file (404) with a reason it records.
+The shipped rule says every prior URL exists in the new build, redirects to a current route, or is listed in `route-absences.json`. With redirects derived every time (see "Redirect build"), the redirect build gives every missing `www` sitemap path a disposition itself: a redirect file, or no file (404) with a reason it records. A path whose page row in `.release/page-path.json` has status `aged_out` is also accounted for (see "Coverage check").
 
 `route-absences.json` stays, with its existing entries `{ "path", "reason" }` of exact paths, and becomes the list of redirect exclusions (owner decision, 2026-11-22): old URLs that may return 404. The redirect build creates no redirect for a listed path and does not carry forward a redirect from it. The path gets no file and is recorded with the entry's reason. Its current entries (the empty state pages and the personnel URLs of the 2026-09-20 reconciliation) stay. To retire a redirect production serves, add its old path with a reason in a commit; it returns 404 from the next redirect build on. To end an exclusion, delete its entry; the next redirect build treats the path like any other. The file stays small: a path needs an entry only when the redirect build would otherwise create or carry a redirect for it.
 
@@ -272,11 +272,13 @@ CloudFront runs viewer-response functions on cache hits too, so a cached redirec
 
 `npm run validate:redirects -- <commit> [--preview]` (`scripts/verify-redirect-coverage.mjs`) checks the redirect build's output for one target. The redirect build runs it as its last step. It reads `.release/redirect-build/<commit>.json` and the keys under `redirect/<commit>/` in the production site bucket, or with `--preview` `.release/redirect-build/preview/<commit>.json` and the keys under `redirect/<commit>/` in the preview site bucket, and `route-absences.json`. It fails unless:
 
-- every `www` sitemap path is a target route, has exactly one redirect, or has exactly one no-target entry with a nonempty reason;
+- every `www` sitemap path is a target route, has exactly one redirect, has a page row with status `aged_out` in `.release/page-path.json`, or has exactly one no-target entry with a nonempty reason;
 - every redirect's target is a target route and is not itself a redirect source (no chains);
 - no path is unresolved;
 - no redirect's `from` is listed in `route-absences.json`, and every listed path that is a `www` sitemap old path or a carried old path has a no-target entry with that entry's reason;
 - the keys under `redirect/<commit>/` equal `redirect/<commit>/build/<redirectObjectKey(from)>` for exactly the redirects in the result.
+
+`.release/page-path.json` is the array of `{ path, status }` rows (`published` or `aged_out`) that the build's refresh of intake's `page_path` writes. A path matches a row by exact `path`, never by prefix. For a path ending in `page/<n>/` or `watch/<segment>/` the page URL is the path with that one suffix removed. A `page/<n>/` path also passes when its page URL is a route in the target. A missing or malformed page file, or an entry that lacks a string `path` or whose status is neither `published` nor `aged_out`, fails the check. The check prints every failing path.
 
 A failure names the unaccounted paths and the command to rerun: `npm run redirects:build -- <commit>`, or for a preview `npm run redirects:build:preview -- <pr-number>` with the PR number from the result file. A missing or malformed result file fails the check.
 
