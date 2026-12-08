@@ -314,12 +314,31 @@ test.describe("routes follow published page_path rows", () => {
   });
 
   test("the page/N/ past the last page is not built", async ({ page }) => {
-    // Irving lists 4 agencies, well under one page.
-    expect(4).toBeLessThanOrEqual(PAGE_SIZE);
-    const response = await page.goto(
-      "/tx/dallas-county/irving/agencies/page/2/",
+    const [row] = await withClient(
+      async (client) =>
+        (
+          await client.query<{ path: string; child_count: number }>(
+            `select l.path, l.child_count
+             from public.site_location_page l
+             join public.page_path list_path
+               on list_path.entity_kind = 'LocationPath'
+              and list_path.entity_id = l.location_path_id
+              and list_path.page_type = 'location_list'
+              and list_path.status = 'published'
+             where l.level = 'state' and l.child_count > $1
+             order by l.child_count desc, l.path
+             limit 1`,
+            [PAGE_SIZE],
+          )
+        ).rows,
     );
-    expect(response?.status()).toBe(404);
+    expect(row).toBeDefined();
+    const lastPage = Math.ceil(row.child_count / PAGE_SIZE);
+    expect(lastPage).toBeGreaterThan(1);
+    const last = await page.goto(`${row.path}counties/page/${lastPage}/`);
+    expect(last?.status()).toBe(200);
+    const past = await page.goto(`${row.path}counties/page/${lastPage + 1}/`);
+    expect(past?.status()).toBe(404);
   });
 
   test("each linked civil case count equals its list", async ({ page }) => {
@@ -353,6 +372,133 @@ test.describe("routes follow published page_path rows", () => {
       `${row.civil_case_count.toLocaleString("en-US")} cases`,
     );
   });
+
+  test("each linked report count equals its list", async ({ page }) => {
+    const [row] = await withClient(
+      async (client) =>
+        (
+          await client.query<{ path: string; report_count: number }>(
+            `select l.path, l.report_count
+             from public.site_location_page l
+             join public.page_path topic
+               on topic.path = l.path || 'reports/'
+              and topic.page_type = 'topic'
+              and topic.status = 'published'
+             where l.report_count > 0
+             order by l.report_count desc, l.path
+             limit 1`,
+          )
+        ).rows,
+    );
+    expect(row).toBeDefined();
+    await page.goto(row.path);
+    const cell = page
+      .locator(".stat-cell")
+      .filter({ has: page.getByText("Reports", { exact: true }) });
+    const href = await cell.getAttribute("href");
+    expect(href).toBe(`${row.path}reports/`);
+    await expect(cell.locator(".ledger-value")).toHaveText(
+      row.report_count.toLocaleString("en-US"),
+    );
+    await page.goto(href!);
+    await expect(page.locator(".report-archive-list a")).toHaveCount(
+      row.report_count,
+    );
+  });
+
+  test("each linked child location and agency count equals its list", async ({
+    page,
+  }) => {
+    const rows = await withClient(
+      async (client) =>
+        (
+          await client.query<{
+            path: string;
+            level: string;
+            child_count: number;
+          }>(
+            `select distinct on (l.level) l.path, l.level, l.child_count
+             from public.site_location_page l
+             join public.page_path list_path
+               on list_path.entity_kind = 'LocationPath'
+              and list_path.entity_id = l.location_path_id
+              and list_path.page_type = 'location_list'
+              and list_path.status = 'published'
+             where l.child_count > 0
+             order by l.level, l.child_count desc, l.path`,
+          )
+        ).rows,
+    );
+    const listFor = {
+      state: "counties",
+      administrative_area: "places",
+      place: "agencies",
+    } as const;
+    expect(rows.map((row) => row.level).sort()).toEqual([
+      "administrative_area",
+      "place",
+      "state",
+    ]);
+    for (const row of rows) {
+      const slug = listFor[row.level as keyof typeof listFor];
+      await page.goto(row.path);
+      const browse = page.locator(".jump-browse a");
+      await expect(browse).toHaveAttribute("href", `${row.path}${slug}/`);
+      await expect(browse).toContainText(
+        `Browse all ${row.child_count.toLocaleString("en-US")} `,
+      );
+      await page.goto(`${row.path}${slug}/`);
+      await expect(page.locator("main")).toContainText(
+        `All ${row.child_count.toLocaleString("en-US")} `,
+      );
+    }
+  });
+
+  test("a report archive route exists exactly when its page_path row is published", async ({
+    page,
+  }) => {
+    const rows = await withClient(
+      async (client) =>
+        (
+          await client.query<{ path: string; status: string }>(
+            `select path, status from public.page_path
+             where page_type in ('topic', 'report_archive')
+               and path ~ '/reports/'
+               and (path ~ '/reports/$' or path ~ '/reports/[0-9]{4}/')
+             order by path`,
+          )
+        ).rows,
+    );
+    expect(rows.some((row) => row.status === "published")).toBe(true);
+    for (const row of rows.filter((r) => r.status === "published")) {
+      const response = await page.goto(row.path);
+      expect(response?.status(), row.path).toBe(200);
+    }
+    // A report in a place with no page_path rows builds no archive routes.
+    const [unpublished] = await withClient(
+      async (client) =>
+        (
+          await client.query<{ place_path: string }>(
+            `select r.place_path
+             from public.site_report_page r
+             where not exists (
+               select 1 from public.page_path pp
+               where pp.path = r.place_path || 'reports/'
+                 and pp.status = 'published'
+             )
+             limit 1`,
+          )
+        ).rows,
+    );
+    if (unpublished) {
+      const response = await page.goto(`${unpublished.place_path}reports/`);
+      expect(response?.status()).toBe(404);
+    }
+    for (const row of rows.filter((r) => r.status !== "published")) {
+      const response = await page.goto(row.path);
+      expect(response?.status(), row.path).toBe(404);
+    }
+  });
 });
 
 test.describe("home and record finder show reached rows only", () => {
@@ -361,9 +507,10 @@ test.describe("home and record finder show reached rows only", () => {
   }) => {
     const { reached, unreached } = await withClient(async (client) => {
       const rows = (
-        await client.query<{ id: string; published: boolean | null }>(
-          `select placement.coverage_link_id as id, reached.published
+        await client.query<{ url: string; published: boolean | null }>(
+          `select link.url, reached.published
            from public.coverage_homepage_placements placement
+           join public.coverage_links link on link.id = placement.coverage_link_id
            left join public.reached_record reached
              on reached.table_name = 'public.coverage_links'
             and reached.row_id = placement.coverage_link_id
@@ -383,12 +530,20 @@ test.describe("home and record finder show reached rows only", () => {
       };
     });
     await page.goto("/");
-    const shown = page.locator("[data-news-list] > li");
-    await expect(shown).toHaveCount(reached.length);
+    // Each home news item is an li with an a[data-news-title] whose href is
+    // the coverage link's url.
+    await expect(page.locator("[data-news-list] > li")).toHaveCount(
+      reached.length,
+    );
     for (const row of unreached) {
       await expect(
-        page.locator(`[data-news-list] > li[data-source-id="${row.id}"]`),
+        page.locator(`[data-news-title][href="${row.url}"]`),
       ).toHaveCount(0);
+    }
+    for (const row of reached) {
+      await expect(
+        page.locator(`[data-news-title][href="${row.url}"]`),
+      ).toHaveCount(1);
     }
   });
 

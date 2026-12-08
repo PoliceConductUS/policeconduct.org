@@ -113,6 +113,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `LocationCoveragePayload`: `agencies`, `civilCases`, `personnel`, `reports`. [build-payloads.ts:LocationCoveragePayload]
 - Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `listPublished`, `path`, `state`, `stateLabel`, `topics`, and optional `administrativeArea`, `administrativeAreaKind`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `mapBounds`, `parentPath`. [build-payloads.ts:LocationPagePayload]
 - Type `ReportSummaryPayload`: the report fields copied by `loadReportSummaries` (see `reports.ts`). [build-payloads.ts:ReportSummaryPayload]
+- `loadReportArchiveRows()` reads the published `topic` rows (`reports/`) of `public.site_topic_page` and the published `report_archive` rows of `public.site_report_archive_page`, with their reports from `public.site_report_archive_report`. `loadStateMapRows()` reads `public.site_state_map`. [build-payloads.ts:loadReportArchiveRows]
 - Type `LocationTopic`: `"civil-cases"` or `"reports"`. [build-payloads.ts:LocationTopic]
 - `loadLocationBuildPayloads(): Promise<LocationPagePayload[]>` reads `public.site_location_page` for rows whose `location` row in `public.page_path` is `published`, the `public.site_agency_page` agencies of each place, and the published `topic` rows of `public.site_topic_page` for states, areas and places. `administrativeAreaKind` and `administrativeAreaPlural` come from `administrative-area-kind.ts`, applied to each area's `display_name`. `listPublished` is true when the location's `location_list` row is `published`. [build-payloads.ts:from public.site_location_page l]
 - `loadReportSummaryBuildPayloads(): Promise<ReportSummaryPayload[]>` reads `public.site_report_page` and `public.site_report_personnel`, ordered by incident date descending then `review_id`, and throws when a report is not at a place. [build-payloads.ts:from public.site_report_page]
@@ -274,7 +275,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### report-archives.ts
 
 - Type `ReportArchiveScope`: `"state" | "county" | "place"`. [report-archives.ts:export type ReportArchiveScope]
-- `buildReportArchiveStaticPaths(reports, scope)` returns `{ params: { category, administrativeArea, place, parts }, props: { pagePath, breadcrumbs, reports, title } }` for each archive page. It reads no database. [report-archives.ts:export const buildReportArchiveStaticPaths]
+- `buildReportArchiveStaticPaths(archives, reports, scope)` builds one entry per published archive row of `loadReportArchiveRows()` at that scope, and returns `{ params: { category, administrativeArea, place, parts }, props: { pagePath, breadcrumbs, reports, title } }` for each archive page. It reads no database. [report-archives.ts:export const buildReportArchiveStaticPaths]
 
 ### report-paths.ts
 

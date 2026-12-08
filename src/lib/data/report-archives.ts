@@ -1,23 +1,7 @@
-import { getReportDateParts } from "./report-paths.js";
+import type { ReportArchiveRow } from "./build-payloads.js";
 import type { ReportSummary } from "./types.js";
 
 export type ReportArchiveScope = "state" | "county" | "place";
-
-type ArchiveEntry = {
-  reports: ReportSummary[];
-  pagePath: string;
-  params: Record<string, string | undefined>;
-  title: string;
-  breadcrumbs: { label: string; href: string }[];
-};
-
-const keyFor = (params: Record<string, string | undefined>) =>
-  [
-    params.category,
-    params.administrativeArea,
-    params.place,
-    params.parts || "",
-  ].join("|");
 
 const titleFor = (
   report: ReportSummary,
@@ -75,107 +59,64 @@ const breadcrumbsFor = (
   return items;
 };
 
-const pathFor = (
-  report: ReportSummary,
-  scope: ReportArchiveScope,
-  parts: string[],
-) => {
-  const prefix =
-    scope === "state"
-      ? `/${report.state}/reports/`
-      : scope === "county"
-        ? `/${report.state}/${report.administrativeAreaSlug}/reports/`
-        : `${report.locationPath}reports/`;
-  return parts.length ? `${prefix}${parts.join("/")}/` : prefix;
+const scopeOf: Record<ReportArchiveRow["scopeLevel"], ReportArchiveScope> = {
+  administrative_area: "county",
+  place: "place",
+  state: "state",
 };
 
 const paramsFor = (
   report: ReportSummary,
   scope: ReportArchiveScope,
   parts: string[],
-) => {
-  return {
-    category: report.state,
-    administrativeArea:
-      scope === "county" || scope === "place"
-        ? report.administrativeAreaSlug
-        : undefined,
-    place: scope === "place" ? report.placeSlug : undefined,
-    parts: parts.length ? parts.join("/") : undefined,
-  };
-};
+) => ({
+  category: report.state,
+  administrativeArea:
+    scope === "county" || scope === "place"
+      ? report.administrativeAreaSlug
+      : undefined,
+  place: scope === "place" ? report.placeSlug : undefined,
+  parts: parts.length ? parts.join("/") : undefined,
+});
 
-const matchesScope = (
-  report: ReportSummary,
-  scope: ReportArchiveScope,
-  params: Record<string, string | undefined>,
-) => {
-  // Scope membership uses the location fields the build projection recorded
-  // for the report, not the site's own parsing of its path.
-  if (report.state !== params.category) return false;
-  if (
-    (scope === "county" || scope === "place") &&
-    report.administrativeAreaSlug !== params.administrativeArea
-  ) {
-    return false;
-  }
-  if (scope === "place" && report.placeSlug !== params.place) return false;
-  const dateParts = params.parts?.split("/").filter(Boolean) || [];
-  const reportDateParts = getReportDateParts(report.incidentDate, report.id);
-  return dateParts.every((part, index) => {
-    const value = [
-      reportDateParts.year,
-      reportDateParts.month,
-      reportDateParts.day,
-    ][index];
-    return part === value;
-  });
-};
-
+// The archive routes are the rows intake publishes. The date parts are the
+// path segments after "reports/".
 export const buildReportArchiveStaticPaths = (
+  archives: ReportArchiveRow[],
   reports: ReportSummary[],
   scope: ReportArchiveScope,
 ) => {
-  const archives = new Map<string, ArchiveEntry>();
-
-  for (const report of reports) {
-    const date = getReportDateParts(report.incidentDate, report.id);
-    const levels = [
-      [],
-      [date.year],
-      [date.year, date.month],
-      [date.year, date.month, date.day],
-    ];
-    for (const parts of levels) {
-      const params = paramsFor(report, scope, parts);
-      const key = keyFor(params);
-      if (!archives.has(key)) {
-        archives.set(key, {
-          reports: [],
-          pagePath: pathFor(report, scope, parts),
-          params,
-          title: titleFor(report, scope, parts),
-          breadcrumbs: breadcrumbsFor(report, scope, parts),
-        });
+  const reportsByPath = new Map(
+    reports.map((report) => [report.canonicalPath, report]),
+  );
+  return archives
+    .filter((archive) => scopeOf[archive.scopeLevel] === scope)
+    .map((archive) => {
+      const archiveReports = archive.reportPaths.map((path) => {
+        const report = reportsByPath.get(path);
+        if (!report) {
+          throw new Error(
+            `Report archive ${archive.path} lists ${path}, which has no report page.`,
+          );
+        }
+        return report;
+      });
+      const first = archiveReports[0];
+      if (!first) {
+        throw new Error(`Report archive ${archive.path} lists no reports.`);
       }
-    }
-  }
-
-  for (const archive of archives.values()) {
-    archive.reports = reports.filter((report) =>
-      matchesScope(report, scope, archive.params),
-    );
-  }
-
-  return Array.from(archives.values())
-    .filter((archive) => archive.reports.length)
-    .map((archive) => ({
-      params: archive.params,
-      props: {
-        pagePath: archive.pagePath,
-        breadcrumbs: archive.breadcrumbs,
-        reports: archive.reports,
-        title: archive.title,
-      },
-    }));
+      const parts = archive.path
+        .slice(archive.path.indexOf("/reports/") + "/reports/".length)
+        .split("/")
+        .filter(Boolean);
+      return {
+        params: paramsFor(first, scope, parts),
+        props: {
+          pagePath: archive.path,
+          breadcrumbs: breadcrumbsFor(first, scope, parts),
+          reports: archiveReports,
+          title: titleFor(first, scope, parts),
+        },
+      };
+    });
 };

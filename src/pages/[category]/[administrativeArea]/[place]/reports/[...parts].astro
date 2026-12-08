@@ -1,16 +1,19 @@
 ---
 import ReportArchivePage from "#src/components/ReportArchivePage.astro";
+import { loadReportArchiveRows } from "#src/lib/data/build-payloads.js";
 import { buildReportArchiveStaticPaths } from "#src/lib/data/report-archives.js";
 import { loadReportSummaries } from "#src/lib/data/summaries.js";
 
 export async function getStaticPaths() {
   return buildReportArchiveStaticPaths(
+    await loadReportArchiveRows(),
     await loadReportSummaries(),
     "place",
   ).map(({ params }) => ({ params }));
 }
 
 const archive = buildReportArchiveStaticPaths(
+  await loadReportArchiveRows(),
   await loadReportSummaries(),
   "place",
 ).find((candidate) => candidate.props.pagePath === Astro.url.pathname);

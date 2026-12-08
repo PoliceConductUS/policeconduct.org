@@ -92,7 +92,7 @@ export type CivicStatCell = {
 };
 
 export type CivicJumpCell = {
-  browse: { href: string; label: string };
+  browse: { href: string | null; label: string };
   count: string;
   label: string;
   options: { href: string; label: string }[];
@@ -451,6 +451,7 @@ export const buildPendingTopics = (
 };
 
 type JumpCellInput = {
+  listPublished: boolean;
   browseSlug: "counties" | "places" | "agencies";
   pagePath: string;
   rows: CivicIndexRow[];
@@ -459,6 +460,7 @@ type JumpCellInput = {
 };
 
 const buildJumpCell = ({
+  listPublished,
   browseSlug,
   pagePath,
   rows,
@@ -466,7 +468,8 @@ const buildJumpCell = ({
   plural,
 }: JumpCellInput): CivicJumpCell => ({
   browse: {
-    href: scopedDetailHref(pagePath, browseSlug),
+    // The list route exists only where intake publishes its location_list row.
+    href: listPublished ? scopedDetailHref(pagePath, browseSlug) : null,
     label: `Browse all ${formatMetricValue(rows.length)} ${plural.toLowerCase()} →`,
   },
   count: formatMetricValue(rows.length),
@@ -502,6 +505,7 @@ export const buildStateCivicIndex = async (
     drilldownLabel,
     indexLabel: `Counties within ${state.stateLabel}`,
     jumpCell: buildJumpCell({
+      listPublished: state.listPublished,
       browseSlug: "counties",
       pagePath: state.path,
       rows,
@@ -557,6 +561,7 @@ export const buildAdministrativeAreaCivicIndex = async (
     drilldownLabel,
     indexLabel: `Places within ${area.administrativeArea}`,
     jumpCell: buildJumpCell({
+      listPublished: area.listPublished,
       browseSlug: "places",
       pagePath: area.path,
       rows,
@@ -618,6 +623,7 @@ export const buildPlaceCivicIndex = async (
     drilldownLabel,
     indexLabel: `Agencies within ${place.displayName}`,
     jumpCell: buildJumpCell({
+      listPublished: place.listPublished,
       browseSlug: "agencies",
       pagePath: place.path,
       rows,

@@ -56,7 +56,7 @@ interface DrillProps {
   jumpOptions: JumpOption[];
   placeholder: string;
   selectLabel: string;
-  browseHref: string;
+  browseHref: string | null;
   browseLabel: string;
 }
 
@@ -73,7 +73,7 @@ const props = Astro.props as Props;
     <form
       class="jump-form"
       data-jump-form
-      action={props.browseHref}
+      action={props.browseHref ?? undefined}
       method="get"
     >
       <label for={props.id || "civic-jump"} class="visually-hidden">
@@ -97,7 +97,11 @@ const props = Astro.props as Props;
     </form>
     <p class="jump-status" data-jump-status aria-live="polite" />
     <p class="jump-browse">
-      <a href={props.browseHref}>{props.browseLabel}</a>
+      {props.browseHref ? (
+        <a href={props.browseHref}>{props.browseLabel}</a>
+      ) : (
+        props.browseLabel
+      )}
     </p>
   </div>
 ) : (

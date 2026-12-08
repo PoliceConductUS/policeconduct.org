@@ -69,6 +69,19 @@ export type LocationPagePayload = {
   topics: LocationTopic[];
 };
 
+export type StateMapRow = {
+  agencyCount: number;
+  displayName: string;
+  path: string;
+  stateCode: string;
+};
+
+export type ReportArchiveRow = {
+  path: string;
+  reportPaths: string[];
+  scopeLevel: "administrative_area" | "place" | "state";
+};
+
 export type ReportSummaryPayload = {
   address?: string | null;
   canonicalPath: string;
@@ -96,6 +109,7 @@ export type ReportSummaryPayload = {
 };
 
 let locationPayloadCache: Promise<LocationPagePayload[]> | null = null;
+let reportArchiveCache: Promise<ReportArchiveRow[]> | null = null;
 let reportSummaryPayloadCache: Promise<ReportSummaryPayload[]> | null = null;
 
 type LocationRow = {
@@ -442,3 +456,120 @@ export const loadReportSummaryBuildPayloads = async () => {
 
   return reportSummaryPayloadCache;
 };
+
+// One row per report archive route with a published page_path row: the
+// `reports/` topic page of a scope (page_type topic) and its dated pages
+// (page_type report_archive). Each row's reports come from
+// site_report_archive_report.
+export const loadReportArchiveRows = async () => {
+  reportArchiveCache ??= withDb(async (client) => {
+    const dated = (
+      await client.query<{
+        path: string;
+        scope_level: ReportArchiveRow["scopeLevel"];
+      }>(
+        `
+          select a.path, a.scope_level
+          from public.site_report_archive_page a
+          where exists (
+            select 1 from public.page_path archive_path
+            where archive_path.path = a.path
+              and archive_path.page_type = 'report_archive'
+              and archive_path.status = 'published'
+          )
+          order by a.path
+        `,
+      )
+    ).rows;
+    const base = (
+      await client.query<{
+        path: string;
+        scope_kind: ReportArchiveRow["scopeLevel"];
+        scope_path: string;
+      }>(
+        `
+          select t.path, t.scope_kind, t.scope_path
+          from public.site_topic_page t
+          where t.topic = 'reports'
+            and t.scope_kind in ('state', 'administrative_area', 'place')
+            and exists (
+              select 1 from public.page_path topic_path
+              where topic_path.path = t.path
+                and topic_path.page_type = 'topic'
+                and topic_path.status = 'published'
+            )
+          order by t.path
+        `,
+      )
+    ).rows;
+    const links = (
+      await client.query<{
+        archive_level: string;
+        archive_path: string;
+        report_path: string;
+        scope_path: string;
+      }>(
+        `
+          select archive_path, archive_level, scope_path, report_path
+          from public.site_report_archive_report
+          order by archive_path, report_path
+        `,
+      )
+    ).rows;
+    const byArchive = new Map<string, string[]>();
+    const byScope = new Map<string, string[]>();
+    for (const link of links) {
+      byArchive.set(link.archive_path, [
+        ...(byArchive.get(link.archive_path) ?? []),
+        link.report_path,
+      ]);
+      if (link.archive_level === "year") {
+        byScope.set(link.scope_path, [
+          ...(byScope.get(link.scope_path) ?? []),
+          link.report_path,
+        ]);
+      }
+    }
+    return [
+      ...base.map((row): ReportArchiveRow => ({
+        path: row.path,
+        reportPaths: byScope.get(row.scope_path) ?? [],
+        scopeLevel: row.scope_kind,
+      })),
+      ...dated.map((row): ReportArchiveRow => ({
+        path: row.path,
+        reportPaths: byArchive.get(row.path) ?? [],
+        scopeLevel: row.scope_level,
+      })),
+    ];
+  }).catch((error: unknown) => {
+    reportArchiveCache = null;
+    throw error;
+  });
+
+  return reportArchiveCache;
+};
+
+// One row per state that has an agency page: the states the home map links.
+export const loadStateMapRows = () =>
+  withDb(async (client): Promise<StateMapRow[]> =>
+    (
+      await client.query<{
+        agency_count: number;
+        display_name: string;
+        path: string;
+        state_code: string;
+      }>(
+        `
+          select state_code, path, display_name, agency_count
+          from public.site_state_map
+          order by state_code
+        `,
+      )
+    ).rows.map((row) => ({
+      agencyCount: row.agency_count,
+      displayName: row.display_name,
+      path: row.path,
+      stateCode: row.state_code,
+    })),
+  );
