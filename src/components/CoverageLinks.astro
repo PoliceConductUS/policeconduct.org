@@ -2,7 +2,6 @@
 import type { CoverageLink } from "#src/lib/data/coverage.js";
 type Props = { links: CoverageLink[] };
 const { links } = Astro.props;
-const OfficerTag = process.env.NO_PERSONNEL?.trim() ? "span" : "a";
 const publicationDate = (value: string) =>
   new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -40,19 +39,26 @@ const publicationDate = (value: string) =>
             {link.officers.map((person, index) => (
               <>
                 {index ? ", " : ""}
-                <OfficerTag
-                  data-source-namespace={person.namespace}
-                  data-source-id={person.sourceId}
-                  href={
-                    OfficerTag === "a"
-                      ? `/personnel/${person.slug}/`
-                      : undefined
-                  }
-                >
-                  {[person.first_name, person.last_name]
-                    .filter(Boolean)
-                    .join(" ")}
-                </OfficerTag>
+                {person.path ? (
+                  <a
+                    data-source-namespace={person.namespace}
+                    data-source-id={person.sourceId}
+                    href={person.path}
+                  >
+                    {[person.first_name, person.last_name]
+                      .filter(Boolean)
+                      .join(" ")}
+                  </a>
+                ) : (
+                  <span
+                    data-source-namespace={person.namespace}
+                    data-source-id={person.sourceId}
+                  >
+                    {[person.first_name, person.last_name]
+                      .filter(Boolean)
+                      .join(" ")}
+                  </span>
+                )}
               </>
             ))}
           </p>

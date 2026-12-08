@@ -178,7 +178,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `CoverageLink` is re-exported from `release-news.ts`. [coverage.ts:export type { CoverageLink }]
 - `loadReleaseCoverage()` returns `{ articles, agencies, personnel, officers, home, ranking }` for all news coverage. [coverage.ts:export const loadReleaseCoverage]
 - `loadReleaseCoverage` reads every row of `public.coverage_links`. [coverage.ts:from public.coverage_links]
-- `loadReleaseCoverage` reads `public.coverage_link_agency_personnel` joined to `public.agency_personnel` and `public.personnel`. [coverage.ts:from public.coverage_link_agency_personnel r join public.agency_personnel a]
+- `loadReleaseCoverage` reads `public.coverage_link_agency_personnel` joined to `public.agency_personnel` and `public.personnel`, and left-joins the person's published `personnel` `public.page_path` row for the officer `path`. [coverage.ts:from public.coverage_link_agency_personnel r join public.agency_personnel a]
 - `loadReleaseCoverage` reads the newest row of `public.coverage_homepage_windows`. [coverage.ts:from public.coverage_homepage_windows order by window_end desc limit 1]
 - `loadReleaseCoverage` reads that window's placements from `public.coverage_homepage_placements`, up to the window's `placement_count`. [coverage.ts:from public.coverage_homepage_placements where window_id=$1 and position <= $2 order by position]
 - `loadCoverageLinksForAgency(id)` returns the sorted coverage links for an agency id. [coverage.ts:export const loadCoverageLinksForAgency]
@@ -256,8 +256,11 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### personnel.ts
 
-- `loadPersonnelSummaries(): Promise<PersonnelSummary[]>` returns one summary (`id`, `slug`, `lastName`, `firstName`, `nameSuffix`, `agencyName`) per listed person. The selection rule is unchanged: a person is listed when their latest-started assignment with `employment_status = 'Current'` in the intake view `public.site_agency_personnel_employment` is at an agency with an `agency` build page. `agencyName` is the name of the agency on the person's row in the intake view `public.site_personnel_headline_assignment`. [personnel.ts:join public.site_personnel_headline_assignment headline] [personnel.ts:with latest_open_assignment as (] [personnel.ts:employment.employment_status = 'Current']
+- `loadPersonnelSummaries(): Promise<PersonnelSummary[]>` returns one summary (`id`, `slug`, `lastName`, `firstName`, `nameSuffix`, `agencyName`) per row of the intake view `public.site_personnel_listing`: a person with a published `personnel` page and a Current row at an agency with a page. `agencyName` is the view's `headline_agency_name`. [personnel.ts:from public.site_personnel_listing listing]
 - `loadPersonnelCountsByStatePath()` returns a map from `state_path` to `listed_personnel_count`, read from the intake view `public.site_personnel_state_count`. The view counts each listed person once, under the state `location_path` row that is the parent of the agency place's `administrative_area` parent; it uses the same rule as `loadPersonnelSummaries`, so the per-state counts add up to that list. [personnel.ts:export const loadPersonnelCountsByStatePath] [personnel.ts:from public.site_personnel_state_count]
+- `loadPersonnelStaticPaths()` returns one `{ params: { slug } }` per `public.page_path` row with page type `personnel` and status `published`, taking the slug from the stored path. [personnel.ts:export const loadPersonnelStaticPaths]
+- `loadPersonnelTopicStaticPaths()` returns one `{ params: { slug, topic } }` per `public.site_topic_page` row of scope kind `personnel` whose person page is published. [personnel.ts:export const loadPersonnelTopicStaticPaths]
+- `loadPersonnelPage(slug)` and `loadPersonnelTopicPage(slug, topic)` reload the person by the path `/personnel/{slug}/` from `public.site_personnel_page`, `public.site_assignment`, `public.site_report_personnel`, `public.site_civil_case_scope` and `public.site_topic_page`; a report, civil case or agency is a link when its own `public.page_path` row, joined on `entity_kind`, `entity_id` and its `page_type`, is `published`. [personnel.ts:export const loadPersonnelPage]
 
 ### release-news.ts
 

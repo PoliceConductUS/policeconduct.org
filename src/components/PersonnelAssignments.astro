@@ -1,9 +1,7 @@
 ---
 import DataAnnotations from "#src/components/DataAnnotations.astro";
 import { annotationFromRecord } from "#src/lib/data/annotation-values.js";
-import { withDb } from "#src/lib/db.js";
 import { formatAssignmentDate } from "#src/lib/data/assignment-status.js";
-import { requireAgencyCanonicalPath } from "#src/lib/data/location-paths.js";
 import { metricLabels } from "#src/lib/metric-vocabulary.js";
 import type { PersonnelLicensing } from "#src/lib/data/licensing.js";
 
@@ -17,23 +15,21 @@ interface Props {
     agency: {
       id: string;
       name: string;
-      slug: string;
-      location_path: string;
-      page_type?: string | null;
+      page_path: string | null;
     };
+  }[];
+  annotations: {
+    id: string;
+    subject_id: string;
+    [key: string]: unknown;
   }[];
   licensing: PersonnelLicensing;
 }
-const { assignmentHistory, licensing } = Astro.props;
-const assignmentAnnotations = await withDb(
-  async (client) =>
-    (
-      await client.query(
-        "select * from public.data_annotation where status = 'active' and subject_kind = 'AgencyPersonnel' and subject_id = any($1) order by id",
-        [assignmentHistory.map((entry) => entry.id)],
-      )
-    ).rows,
-);
+const {
+  annotations: assignmentAnnotations,
+  assignmentHistory,
+  licensing,
+} = Astro.props;
 ---
 
 <section id="agency-assignments" class="personnel-panel">
@@ -57,10 +53,8 @@ const assignmentAnnotations = await withDb(
           {assignmentHistory.map((entry) => (
             <tr data-agency-assignment-id={entry.id}>
               <th scope="row">
-                {entry.agency.page_type === "agency" ? (
-                  <a href={requireAgencyCanonicalPath(entry.agency)}>
-                    {entry.agency.name}
-                  </a>
+                {entry.agency.page_path ? (
+                  <a href={entry.agency.page_path}>{entry.agency.name}</a>
                 ) : (
                   entry.agency.name
                 )}

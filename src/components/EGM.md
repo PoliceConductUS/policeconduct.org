@@ -136,8 +136,8 @@ of this directory.
   `[PersonnelArrestProfiles.astro:slot name="introduction"]`
 - `PersonnelAssignments`: props `assignmentHistory` (each with `id`, optional
   `title`, `license_id`, `start_date`, `end_date`, and an `agency` with `id`,
-  `name`, `slug`, `location_path`, optional `page_type`) and
-  `licensing: PersonnelLicensing`.
+  `name` and `page_path`), `annotations` (the active `AgencyPersonnel`
+  annotation rows, loaded by the page) and `licensing: PersonnelLicensing`.
   `[PersonnelAssignments.astro:assignmentHistory]`
 - `PersonnelAssignments` leaves the Role cell empty when an assignment has no
   `title`; it shows no derived employment status.
@@ -374,8 +374,8 @@ of this directory.
 - `PersonnelAssignments` throws when an assignment's `license_id` is not in
   `licensing.licenses`. `[PersonnelAssignments.astro:references missing license]`
 - `PersonnelAssignments` links an agency name only when
-  `entry.agency.page_type` is `agency`, using `requireAgencyCanonicalPath`.
-  `[PersonnelAssignments.astro:requireAgencyCanonicalPath]`
+  `entry.agency.page_path` is not null, and uses that path as the link.
+  `[PersonnelAssignments.astro:entry.agency.page_path ? (]`
 - `AgencyPersonnelList` shows each row's stored title and its stored start and
   end years, with no per-row status label. Its summary line shows the
   `counts` prop as given: the total and the current, former and (when above
@@ -419,9 +419,9 @@ of this directory.
   `[PrefillNavButton.astro:storageKey]`
 - `CivicIndexPage` loads a state authority link only when `model.level` is
   `state`. `[CivicIndexPage.astro:loadStateAuthorityLink]`
-- `CoverageLinks` renders officer names as `span` instead of `a` when the
-  `NO_PERSONNEL` environment variable is set to a non-blank value at build
-  time. `[CoverageLinks.astro:process.env.NO_PERSONNEL?.trim()]`
+- `CoverageLinks` renders an officer name as `a` when the officer has a
+  published personnel `path`, and as `span` otherwise.
+  `[CoverageLinks.astro:person.path ? (]`
 - `MastheadSearch`, `AnalyticsConsent`, `Breadcrumb` and `EntityActionBar`
   mark their markup `data-pagefind-ignore` so it stays out of the search index.
   `[MastheadSearch.astro:data-pagefind-ignore]`
@@ -434,17 +434,12 @@ of this directory.
 
 ## Side Effects
 
-- `PersonnelAssignments` queries `public.data_annotation` at build time through
-  `withDb`, for active rows with `subject_kind = 'AgencyPersonnel'`.
-  `[PersonnelAssignments.astro:from public.data_annotation]`
 - `RecordDataNotes` calls `loadDataAnnotations()` at build time.
   `[RecordDataNotes.astro:loadDataAnnotations]`
 - `CivicScopedIndexPage` calls `loadCivicTopicRecords(model, kind)` at build
   time. `[CivicScopedIndexPage.astro:loadCivicTopicRecords]`
 - `CivicIndexPage` calls `loadStateAuthorityLink(model.pagePath)` at build
   time. `[CivicIndexPage.astro:loadStateAuthorityLink]`
-- `CoverageLinks` reads `process.env.NO_PERSONNEL` at build time.
-  `[CoverageLinks.astro:process.env.NO_PERSONNEL]`
 - `PrefillNavButton` binds one delegated document click handler per page
   (guarded by `__ipcPrefillBound`), sends `prefill_link_click` (and
   `map_header_action_clicked` for header actions) to

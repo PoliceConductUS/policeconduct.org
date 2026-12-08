@@ -10,15 +10,16 @@ import MetricGrid from "#src/components/MetricGrid.astro";
 import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
 import PrefillNavButton from "#src/components/PrefillNavButton.astro";
 import PageShell from "#src/layouts/PageShell.astro";
-import { withDb } from "#src/lib/db.js";
 import { mapBy, normalizeAgencyHistory } from "#src/lib/data.js";
 import { formatAssignmentDate } from "#src/lib/data/assignment-status.js";
 import { formatShortDate } from "#src/lib/format.js";
 import type { ReportNewPrefill } from "#src/lib/forms/prefill";
 import { metricLabels, metricVisuals } from "#src/lib/metric-vocabulary.js";
 import { getPersonnelPhotoById } from "#src/lib/personnel-photos.js";
-import { requireAgencyCanonicalPath } from "#src/lib/data/location-paths.js";
-import { buildReportCanonicalPath } from "#src/lib/data/report-paths.js";
+import {
+  loadPersonnelPage,
+  loadPersonnelStaticPaths,
+} from "#src/lib/data/personnel.js";
 import LicenseTimeline from "#src/components/LicenseTimeline.astro";
 import PersonnelDiscipline from "#src/components/PersonnelDiscipline.astro";
 import PersonnelDeceasedNotice from "#src/components/PersonnelDeceasedNotice.astro";
@@ -41,155 +42,14 @@ import {
 import type { MetricCardItem } from "#src/components/metric-card-types.js";
 
 export async function getStaticPaths() {
-  if ((process.env.NO_PERSONNEL || "").trim() !== "") {
-    return [];
-  }
-
-  const officers = await withDb(async (client) => {
-    return (
-      await client.query(
-        `select distinct o.slug
-         from public.personnel o
-         join public.agency_personnel ao on ao.personnel_id = o.id`,
-      )
-    ).rows;
-  });
-
-  return officers.map((officer: { slug: string }) => ({
-    params: { slug: officer.slug },
-  }));
+  return loadPersonnelStaticPaths();
 }
 
 const { slug } = Astro.params;
 if (!slug) {
   throw new Error("Personnel route requires a slug.");
 }
-const data = await withDb(async (client) => {
-  const officer = (
-    await client.query("select * from public.personnel where slug = $1", [slug])
-  ).rows[0];
-  if (!officer || officer.slug !== slug) {
-    throw new Error(`Personnel ${slug} not found.`);
-  }
-  const officerId = officer.id;
-  // Each assignment's employment status comes from the intake view
-  // site_agency_personnel_employment.
-  const agencyOfficers = (
-    await client.query(
-      `select ap.*, employment.employment_status
-       from public.agency_personnel ap
-       join public.site_agency_personnel_employment employment
-         on employment.agency_personnel_id = ap.id
-       where ap.personnel_id = $1`,
-      [officerId],
-    )
-  ).rows;
-  // The assignment the page names as the person's agency comes from the
-  // intake view site_personnel_headline_assignment; the page selects none.
-  const headline = (
-    await client.query(
-      `select agency_personnel_id, agency_id, badge_number, employment_status,
-              to_char(end_date, 'YYYY-MM-DD') as end_date, headline_basis
-       from public.site_personnel_headline_assignment
-       where personnel_id = $1`,
-      [officerId],
-    )
-  ).rows[0];
-  if (!headline) {
-    throw new Error(
-      `Personnel ${slug} has no site_personnel_headline_assignment row.`,
-    );
-  }
-  const agencyIds = agencyOfficers.map(
-    (entry: { agency_id: string }) => entry.agency_id,
-  );
-  const agencies = agencyIds.length
-    ? (
-        await client.query(
-          `
-            select a.*, lp.path as location_path, bpp.page_type
-            from public.agency a
-            join public.location_path lp
-              on lp.location_path_id = a.location_path_id
-            left join public.build_page_payload bpp
-              on bpp.page_type = 'agency'
-             and bpp.entity_id = a.id
-            where a.id = any($1)
-          `,
-          [agencyIds],
-        )
-      ).rows
-    : [];
-  const agencyOfficerIds = agencyOfficers.map(
-    (entry: { id: string }) => entry.id,
-  );
-  const reportOfficers = agencyOfficerIds.length
-    ? (
-        await client.query(
-          "select * from public.review_personnel where agency_personnel_id = any($1)",
-          [agencyOfficerIds],
-        )
-      ).rows
-    : [];
-  const reportIds = reportOfficers.map(
-    (entry: { review_id: string }) => entry.review_id,
-  );
-  const reports = reportIds.length
-    ? (
-        await client.query(
-          `
-            select r.*, lp.path as location_path
-            from public.reviews r
-            join public.location_path lp on lp.location_path_id = r.location_path_id
-            where r.id = any($1)
-          `,
-          [reportIds],
-        )
-      ).rows
-    : [];
-
-  const civilCaseIds = (
-    await client.query(
-      `select distinct cco.civil_case_id
-       from public.civil_case_personnel cco
-       join public.agency_personnel ao on ao.id = cco.agency_personnel_id
-       where ao.personnel_id = $1`,
-      [officerId],
-    )
-  ).rows.map((row: { civil_case_id: string }) => row.civil_case_id);
-  const civilCases = civilCaseIds.length
-    ? (
-        await client.query(
-          `select *
-           from public.civil_cases
-           where id = any($1)
-           order by filed_date desc, title asc, cause_number asc`,
-          [civilCaseIds],
-        )
-      ).rows
-    : [];
-  // Civil case counts come from the intake view site_personnel_count.
-  const civilCaseCounts = (
-    await client.query(
-      `select civil_case_count, open_civil_case_count
-       from public.site_personnel_count
-       where personnel_id = $1`,
-      [officerId],
-    )
-  ).rows[0];
-  if (!civilCaseCounts) {
-    throw new Error(`Personnel ${slug} has no site_personnel_count row.`);
-  }
-  return {
-    officer,
-    agencyOfficers,
-    agencies,
-    reports,
-    civilCases,
-    civilCaseCounts,
-    headline,
-  };
-});
+const data = await loadPersonnelPage(slug);
 const coverageLinks = await loadCoverageLinksForOfficer(data.officer.id);
 const arrestProfiles = await loadArrestProfilesForPersonnel(data.officer.id);
 const licensing = await loadLicensingForPersonnel(data.officer.id);
@@ -210,15 +70,13 @@ const assignmentHistory = history.map((entry) => ({
   agency: agenciesById[entry.agency_id],
 }));
 const headlineWording = {
-  Current: { label: "Current agency", titlePrefix: null, status: "Active" },
+  Current: { label: "Current agency", status: "Active" },
   "Most recent": {
     label: "Most recent agency",
-    titlePrefix: "Most recent",
     status: "Former",
   },
   Recorded: {
     label: "Recorded agency",
-    titlePrefix: "Recorded",
     status: "Status uncertain",
   },
 } as const;
@@ -229,7 +87,14 @@ const headline: {
   employment_status: string;
   end_date: string | null;
   headline_basis: keyof typeof headlineWording;
-} = data.headline;
+} = {
+  agency_personnel_id: data.page.headline_agency_personnel_id,
+  agency_id: data.page.headline_agency_id,
+  badge_number: data.page.badge_number,
+  employment_status: data.page.employment_status,
+  end_date: data.page.end_date,
+  headline_basis: data.page.headline_basis,
+};
 const wording = headlineWording[headline.headline_basis];
 if (!wording) {
   throw new Error(
@@ -249,45 +114,14 @@ if (!currentAgency) {
   );
 }
 const currentAgencyPrefillName = currentAgency.name.toLocaleUpperCase("en-US");
-const civilCasesWithPaths = data.civilCases.map(
-  (caseItem: {
-    id: string;
-    slug: string;
-    category: string;
-    title?: string | null;
-    cause_number?: string | null;
-    filed_date: string;
-    date_terminated?: string | null;
-    court?: string | null;
-    primary_source_url?: string | null;
-  }) => {
-    return {
-      ...caseItem,
-      caseUrl: `/civil-cases/${caseItem.slug}/`,
-    };
-  },
-);
-
-const reportItems = data.reports.map(
-  (report: {
-    id: string;
-    incident_date: string;
-    location_path: string;
-    slug: string;
-    title?: string | null;
-  }) => {
-    return {
-      ...report,
-      incidentDate: formatShortDate(report.incident_date),
-      url: buildReportCanonicalPath({
-        id: report.id,
-        incidentDate: report.incident_date,
-        locationPath: report.location_path,
-        slug: report.slug,
-      }),
-    };
-  },
-);
+const civilCasesWithPaths = data.civilCases.map((caseItem) => ({
+  ...caseItem,
+  caseUrl: caseItem.path,
+}));
+const reportItems = data.reports;
+// A topic link is shown only when the topic page has a published page_path row.
+const reportsTopicPublished = data.topics.includes("reports");
+const civilCasesTopicPublished = data.topics.includes("civil-cases");
 
 const officerPath = `/personnel/${data.officer.slug}/`;
 const officerName = [
@@ -301,24 +135,14 @@ const officerName = [
   .join(" ");
 const deceasedOnValue = data.officer.deceased_on;
 const isDeceased = Boolean(deceasedOnValue);
-const deceasedOnDisplay = deceasedOnValue
-  ? formatShortDate(String(deceasedOnValue))
-  : null;
 const deceasedPublicMessage =
   typeof data.officer.deceased_message === "string"
     ? data.officer.deceased_message
     : null;
 const assignmentStatusLabel = wording.label;
-const pageTitle = `${isDeceased ? "Deceased: " : ""}Personnel ${officerName} | ${wording.titlePrefix ? `${wording.titlePrefix}: ${currentAgency.name}` : currentAgency.name} | PoliceConduct.org`;
-const pageDescription = isDeceased
-  ? `${officerName} personnel profile with agency assignments, public reports, and civil litigation records${deceasedOnDisplay ? `; reported deceased on ${deceasedOnDisplay}` : ""}.`
-  : // The snippet is the claim most readers see, so the qualifier and the end
-    // date have to survive into it rather than only appearing on the page.
-    `${officerName} personnel profile with ${assignmentStatusLabel.toLowerCase()} ${currentAgency.name}${
-      !hasCurrentAssignment && headlineEndDateDisplay
-        ? ` (assignment ended ${headlineEndDateDisplay})`
-        : ""
-    }, agency assignments, public reports, coverage, and civil litigation records.`;
+// Title and description come from site_personnel_page.
+const pageTitle: string = data.page.page_title;
+const pageDescription: string = data.page.page_description;
 const pastEmployerSummary = assignmentHistory
   .filter((entry) => entry.employment_status === "Former")
   .map((entry) => {
@@ -349,7 +173,10 @@ const civilLitigationSummary = civilCasesWithPaths
     return segments.filter(Boolean).join(" — ");
   })
   .join("\n");
-const reportLinksSummary = reportItems.map((report) => report.url).join("\n");
+const reportLinksSummary = reportItems
+  .map((report) => report.path)
+  .filter(Boolean)
+  .join("\n");
 const reportNewPrefillPayload = JSON.stringify({
   officer: {
     department: currentAgencyPrefillName,
@@ -363,7 +190,7 @@ const addCivilCasePrefillPayload = JSON.stringify({
     .filter(Boolean)
     .join("\n"),
   summary: `${officerName} profile: ${officerPath}\n${assignmentStatusLabel}: ${currentAgencyPrefillName}`,
-  links: [officerPath, ...reportItems.slice(0, 3).map((report) => report.url)]
+  links: [officerPath, ...reportItems.slice(0, 3).map((report) => report.path)]
     .filter(Boolean)
     .join("\n"),
 });
@@ -398,15 +225,13 @@ const claimProfilePrefillPayload = JSON.stringify({
 const personnelPhoto = await getPersonnelPhotoById(data.officer.id);
 const personnelImageSrc = personnelPhoto || "/img/personnel/default.webp";
 const hasPersonnelPhoto = Boolean(personnelPhoto);
-const civilCaseCount: number = data.civilCaseCounts.civil_case_count;
-const activeCivilCaseCount: number = data.civilCaseCounts.open_civil_case_count;
+const civilCaseCount = Number(data.page.civil_case_count);
+const activeCivilCaseCount = Number(data.page.open_civil_case_count);
+const reportCount = Number(data.page.report_count);
 const associatedAgencyCount = new Set(
   assignmentHistory.map((entry) => entry.agency_id),
 ).size;
-const currentAgencyPath =
-  currentAgency.page_type === "agency"
-    ? requireAgencyCanonicalPath(currentAgency)
-    : null;
+const currentAgencyPath: string | null = currentAgency.page_path;
 const currentAgencyLocation = [currentAgency.city, currentAgency.state]
   .filter(Boolean)
   .join(", ");
@@ -434,7 +259,7 @@ const personnelMetricCards: MetricCardItem[] = [
     value: unavailableValue,
   },
   {
-    ...(civilCaseCount > 0
+    ...(civilCasesTopicPublished
       ? {
           action: {
             href: `${officerPath}civil-cases/`,
@@ -472,7 +297,7 @@ const personnelMetricCards: MetricCardItem[] = [
     value: arrestProfiles.length ? "Available" : unavailableValue,
   },
   {
-    ...(reportItems.length > 0
+    ...(reportsTopicPublished
       ? {
           action: {
             href: `${officerPath}reports/`,
@@ -484,7 +309,7 @@ const personnelMetricCards: MetricCardItem[] = [
     accent: metricVisuals.reports.accent,
     icon: metricVisuals.reports.icon,
     label: metricVisuals.reports.label,
-    value: formatCount(reportItems.length),
+    value: formatCount(reportCount),
   },
 ];
 const siteUrl = getSiteUrl(Astro.site);
@@ -753,7 +578,11 @@ const structuredData = {
               {civilCasesWithPaths.slice(0, 4).map((caseItem) => (
                 <tr>
                   <th scope="row">
-                    <a href={caseItem.caseUrl}>{caseItem.title!}</a>
+                    {caseItem.caseUrl ? (
+                      <a href={caseItem.caseUrl}>{caseItem.title}</a>
+                    ) : (
+                      caseItem.title
+                    )}
                   </th>
                   <td>
                     {caseItem.filed_date
@@ -771,6 +600,7 @@ const structuredData = {
     ) : null}
 
     <PersonnelAssignments
+      annotations={data.assignmentAnnotations}
       assignmentHistory={assignmentHistory}
       licensing={licensing}
     />

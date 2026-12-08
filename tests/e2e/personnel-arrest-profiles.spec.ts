@@ -164,6 +164,7 @@ test("personnel page displays every recorded arrest row and share", async ({
     rows: [absent],
   } =
     await client.query(`select p.slug from public.personnel p join public.agency_personnel assignment on assignment.personnel_id=p.id
+    join public.page_path page on page.page_type = 'personnel' and page.entity_kind = 'Personnel' and page.entity_id = p.id and page.status = 'published'
     where not exists (select 1 from public.arrest_profile ap join public.agency_personnel a on a.id=ap.agency_personnel_id where a.personnel_id=p.id) limit 1`);
   await page.goto(`/personnel/${absent.slug}/`);
   await expect(page.locator("#arrest-records")).toHaveCount(0);
@@ -203,13 +204,14 @@ test("recorded name and former agency label retain exact license relationship", 
 }) => {
   const {
     rows: [person],
-  } =
-    await client.query(`select p.* from public.personnel p where p.middle_name is not null and p.last_name is not null
+  } = await client.query(`select p.* from public.personnel p
+ join public.page_path page on page.page_type = 'personnel' and page.entity_kind = 'Personnel' and page.entity_id = p.id and page.status = 'published'
+ where p.middle_name is not null and p.last_name is not null
  and exists(select 1 from public.agency_personnel a
    join public.license l on l.id=a.license_id
    join public.authority_license al on al.id=l.authority_license_id
    where a.personnel_id=p.id)
- and not exists(select 1 from public.agency_personnel a where a.personnel_id=p.id and a.end_date is null)
+ and not exists(select 1 from public.site_agency_personnel_employment e where e.personnel_id=p.id and e.employment_status in ('Current', 'Unknown'))
  order by p.id limit 1`);
   await page.goto(`/personnel/${person.slug}/`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -259,7 +261,7 @@ test("Arrests metric links available assignment records and omits action for abs
   const {
     rows: [absent],
   } = await client.query(
-    `select p.slug from public.personnel p where exists(select 1 from public.agency_personnel a where a.personnel_id=p.id) and not exists(select 1 from public.arrest_profile profile join public.agency_personnel a on a.id=profile.agency_personnel_id where a.personnel_id=p.id) limit 1`,
+    `select p.slug from public.personnel p join public.page_path page on page.page_type = 'personnel' and page.entity_kind = 'Personnel' and page.entity_id = p.id and page.status = 'published' where exists(select 1 from public.agency_personnel a where a.personnel_id=p.id) and not exists(select 1 from public.arrest_profile profile join public.agency_personnel a on a.id=profile.agency_personnel_id where a.personnel_id=p.id) limit 1`,
   );
   await page.goto(`/personnel/${absent.slug}/`);
   await expect(metric.locator(".ledger-value")).toHaveText("--");

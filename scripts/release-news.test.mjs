@@ -46,7 +46,7 @@ const article = {
 const officers = new Map(
   ["alpha", "beta"].map((id) => [
     id,
-    { slug: id, first_name: id, last_name: null },
+    { path: `/personnel/${id}/`, first_name: id, last_name: null },
   ]),
 );
 test("coverage always shows the stored preferred copy and keeps each assignment's source", () => {

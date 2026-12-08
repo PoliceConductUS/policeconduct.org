@@ -54,9 +54,11 @@ async function loadCoverage() {
     }
     const { rows } =
       await client.query(`select r.id,r.coverage_link_id,r.agency_personnel_id,r.confidence,r.notes,r.source_namespace,r.source_id,r.occurrence_url,r.correction_reason,
-      a.agency_id,a.personnel_id,p.slug,p.first_name,p.last_name
+      a.agency_id,a.personnel_id,page.path as personnel_path,p.first_name,p.last_name
       from public.coverage_link_agency_personnel r join public.agency_personnel a on a.id=r.agency_personnel_id
-      join public.personnel p on p.id=a.personnel_id order by p.last_name,p.first_name,a.id`);
+      join public.personnel p on p.id=a.personnel_id
+      left join public.page_path page on page.page_type='personnel' and page.entity_kind='Personnel' and page.entity_id=p.id and page.status='published'
+      order by p.last_name,p.first_name,a.id`);
     const officers = new Map<string, Officer>();
     const agencies = new Map<string, Map<string, Destination>>();
     const personnel = new Map<string, Map<string, Destination>>();
@@ -72,7 +74,7 @@ async function loadCoverage() {
       };
       article.relationships.push(assignment);
       officers.set(assignment.agencyPersonnelId, {
-        slug: row.slug,
+        path: row.personnel_path,
         first_name: row.first_name,
         last_name: row.last_name,
       });

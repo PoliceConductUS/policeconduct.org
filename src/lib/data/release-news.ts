@@ -28,8 +28,9 @@ export type ReleaseArticle = SourceReference & {
   occurrences: Record<string, Occurrence>;
   relationships: Relationship[];
 };
+// path is the person's published page_path row, null when the page is not built.
 export type Officer = {
-  slug: string;
+  path: string | null;
   first_name: string;
   last_name: string | null;
 };

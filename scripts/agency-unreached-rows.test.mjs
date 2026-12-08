@@ -61,6 +61,43 @@ const employees = [
 ---
 <AgencyPersonnelList employees={employees} counts={{ personnel: 2, currentPersonnel: 1, formerPersonnel: 1, uncertainPersonnel: 0 }} />
 `,
+  "personnel-assignments": `---
+import PersonnelAssignments from "#src/components/PersonnelAssignments.astro";
+const assignmentHistory = [
+  {
+    id: "ap-1",
+    title: "Officer",
+    start_date: "2010-01-01",
+    end_date: "2012-01-01",
+    agency: { id: "a-1", name: "Reached Agency", page_path: "/example/place/reached-agency/" },
+  },
+  {
+    id: "ap-2",
+    title: "Sergeant",
+    start_date: "2014-01-01",
+    end_date: null,
+    agency: { id: "a-2", name: "Unreached Agency", page_path: null },
+  },
+];
+---
+<PersonnelAssignments annotations={[]} assignmentHistory={assignmentHistory} licensing={{ licenses: [] }} />
+`,
+  "coverage-people": `---
+import CoverageLinks from "#src/components/CoverageLinks.astro";
+const links = [
+  {
+    id: "c-1",
+    url: "https://example.com/story",
+    title: "Story",
+    officers: [
+      { path: "/personnel/reached-person/", first_name: "Sam", last_name: "Rivers", namespace: "n", sourceId: "1" },
+      { path: null, first_name: "Pat", last_name: "Lee", namespace: "n", sourceId: "2" },
+    ],
+  },
+];
+---
+<CoverageLinks links={links} />
+`,
 };
 
 test("unreached related rows render as text and rosters list one entry per person", async () => {
@@ -108,6 +145,22 @@ test("unreached related rows render as text and rosters list one entry per perso
     assert.match(roster, /Officer · 2010–2012/);
     assert.match(roster, /Sergeant · from 2014/);
     assert.match(roster, /<span[^>]*roster-name--inert[^>]*>\s*Lee, Pat/);
+
+    const history = await html("personnel-assignments");
+    assert.match(
+      history,
+      /<a [^>]*href="\/example\/place\/reached-agency\/"[^>]*>\s*Reached Agency\s*<\/a>/,
+    );
+    assert.match(history, /<th[^>]*>\s*Unreached Agency\s*<\/th>/);
+    assert.doesNotMatch(history, /<a [^>]*>\s*Unreached Agency\s*<\/a>/);
+
+    const coverage = await html("coverage-people");
+    assert.match(
+      coverage,
+      /<a [^>]*href="\/personnel\/reached-person\/"[^>]*>\s*Sam Rivers\s*<\/a>/,
+    );
+    assert.match(coverage, /<span [^>]*>\s*Pat Lee\s*<\/span>/);
+    assert.doesNotMatch(coverage, /<a [^>]*>\s*Pat Lee\s*<\/a>/);
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }

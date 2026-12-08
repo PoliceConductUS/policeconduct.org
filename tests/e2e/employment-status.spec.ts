@@ -9,6 +9,11 @@ test("a retained reversed-date assignment does not claim current or former emplo
       (
         await client.query<{ slug: string }>(`
     select p.slug from public.personnel p
+    join public.page_path page
+      on page.page_type = 'personnel'
+     and page.entity_kind = 'Personnel'
+     and page.entity_id = p.id
+     and page.status = 'published'
     join (
       select personnel_id from public.agency_personnel
       group by personnel_id
@@ -217,4 +222,167 @@ test("Texas report titles remain report titles in visible links and structured d
       (item: { name: string }) => item.name,
     ),
   ).toEqual(rows.map((row) => row.title));
+});
+
+test("/personnel/ lists only reached personnel with a Current row", async ({
+  page,
+}) => {
+  // A person is listed when the person page is published and a Current row,
+  // by site_agency_personnel_employment, is at an agency with a published
+  // agency page.
+  const expected = await withDb(
+    async (client) =>
+      (
+        await client.query<{ slug: string }>(`
+    select distinct p.slug
+    from public.personnel p
+    join public.page_path person_page
+      on person_page.page_type = 'personnel'
+     and person_page.entity_kind = 'Personnel'
+     and person_page.entity_id = p.id
+     and person_page.status = 'published'
+    join public.agency_personnel ap on ap.personnel_id = p.id
+    join public.site_agency_personnel_employment e
+      on e.agency_personnel_id = ap.id and e.employment_status = 'Current'
+    join public.page_path agency_page
+      on agency_page.page_type = 'agency'
+     and agency_page.entity_kind = 'Agency'
+     and agency_page.entity_id = ap.agency_id
+     and agency_page.status = 'published'
+  `)
+      ).rows,
+  );
+  expect(expected.length).toBeGreaterThan(0);
+  const response = await page.goto("/personnel/");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByText(`${expected.length} personnel`)).toBeVisible();
+  const collection = (
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  )
+    .map((text) => JSON.parse(text))
+    .find((node) => node["@type"] === "CollectionPage");
+  const listed: string[] = collection.mainEntity.itemListElement.map(
+    ({ item }: { item: { url: string } }) =>
+      new URL(item.url).pathname.split("/")[2],
+  );
+  expect(listed.length).toBeGreaterThan(0);
+  const allowed = new Set(expected.map((row) => row.slug));
+  for (const slug of listed) expect(allowed.has(slug)).toBe(true);
+});
+
+test("a person page exists exactly when its page_path row is published", async ({
+  page,
+}) => {
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{ path: string; status: string }>(`
+    (select path, status from public.page_path
+     where page_type = 'personnel' and status = 'published'
+     order by path limit 1)
+    union all
+    (select path, status from public.page_path
+     where page_type = 'personnel' and status = 'aged_out'
+     order by path limit 1)
+  `)
+      ).rows,
+  );
+  const published = rows.find((row) => row.status === "published");
+  expect(published).toBeDefined();
+  expect((await page.goto(published!.path))?.status()).toBe(200);
+  const agedOut = rows.find((row) => row.status === "aged_out");
+  if (agedOut) {
+    expect((await page.goto(agedOut.path))?.status()).toBe(404);
+  }
+});
+
+test("an unreached agency in a person's history renders as text", async ({
+  page,
+}) => {
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{
+          path: string;
+          agency_personnel_id: string;
+          agency_name: string;
+        }>(`
+    select person_page.path, ap.id as agency_personnel_id, a.name as agency_name
+    from public.page_path person_page
+    join public.agency_personnel ap
+      on ap.personnel_id = person_page.entity_id
+    join public.agency a on a.id = ap.agency_id
+    where person_page.page_type = 'personnel'
+      and person_page.entity_kind = 'Personnel'
+      and person_page.status = 'published'
+      and not exists (
+        select 1 from public.page_path agency_page
+        where agency_page.page_type = 'agency'
+          and agency_page.entity_kind = 'Agency'
+          and agency_page.entity_id = a.id
+          and agency_page.status = 'published')
+    order by person_page.path, ap.id limit 1
+  `)
+      ).rows,
+  );
+  expect(rows).toHaveLength(1);
+  const response = await page.goto(rows[0].path);
+  expect(response?.status()).toBe(200);
+  const row = page.locator(
+    `[data-agency-assignment-id="${rows[0].agency_personnel_id}"]`,
+  );
+  await expect(row.locator("th")).toContainText(rows[0].agency_name);
+  await expect(row.locator("th a")).toHaveCount(0);
+});
+
+// employment_status (intake): an end on or after the as-of date is Current,
+// an end before it is Former. A person whose only row ends on or after as-of
+// is headlined as Current; one whose only row ends before as-of as Former.
+const separationSample = async (comparison: ">=" | "<") => {
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{ slug: string; end_date: string }>(`
+    select p.slug, public.employment_end(ap)::text as end_date
+    from public.personnel p
+    join public.page_path page
+      on page.page_type = 'personnel'
+     and page.entity_kind = 'Personnel'
+     and page.entity_id = p.id
+     and page.status = 'published'
+    join public.agency_personnel ap on ap.personnel_id = p.id
+    join public.site_refresh refresh on true
+    where public.employment_end(ap) ${comparison} refresh.as_of
+      and (ap.start_date is null or ap.start_date <= refresh.as_of)
+      and p.deceased_on is null
+      and (select count(*) from public.agency_personnel other
+           where other.personnel_id = p.id) = 1
+    order by p.id limit 1
+  `)
+      ).rows,
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0];
+};
+
+test("a reported separation on or after as-of is current until that date", async ({
+  page,
+}) => {
+  const current = await separationSample(">=");
+  expect((await page.goto(`/personnel/${current.slug}/`))?.status()).toBe(200);
+  await expect(page.locator(".personnel-current-line")).toContainText(
+    "Current agency:",
+  );
+  await expect(
+    page.locator(".personnel-profile-aside .personnel-status-pill"),
+  ).toHaveText("Active");
+
+  const former = await separationSample("<");
+  expect((await page.goto(`/personnel/${former.slug}/`))?.status()).toBe(200);
+  await expect(page.locator(".personnel-current-line")).toContainText(
+    "Most recent agency:",
+  );
+  await expect(
+    page.locator(".personnel-profile-aside .personnel-status-pill"),
+  ).toHaveText("Former");
 });
