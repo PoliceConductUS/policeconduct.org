@@ -199,12 +199,12 @@ The coverage check (`npm run validate:redirects -- <commit> [--preview]`) SHALL 
 
 #### Scenario: Later page of a built list
 
-- **WHEN** a missing `www` sitemap path is `<list>page/<n>/` and `<list>` is a route in the target or has a `published` row
+- **WHEN** a missing `www` sitemap path is `<list>page/<n>/` and `<list>` is a route in the target
 - **THEN** the coverage check passes for that path
 
 #### Scenario: Page list missing or malformed
 
-- **WHEN** `.release/page-path.json` is missing, is not an array, or holds an entry without a string `path` or a status of `published` or `aged_out`
+- **WHEN** `.release/page-path.json` is missing, is not an array, or holds an entry that lacks a string `path`, or whose status is neither `published` nor `aged_out`
 - **THEN** the coverage check fails
 
 #### Scenario: Many failures

@@ -407,11 +407,11 @@ list on 2026-11-18; the spec applies it to every list.
 - [The data files make it easier to copy every name on a large roster] → Each
   file holds only what the roster's HTML already holds; the roster pages already
   publish these names. The files are not in the sitemap.
-- [A roster entry whose profile has no published page] → `roster.json` is built
-  exactly when its roster page is built, and each entry's `href` comes from the
-  same `buildAgencyRoster` row as the server row, which links a profile only
-  when its `page_path` row is `published`. The data file adds no link rule of
-  its own.
+- [Profiles with no published page] → `roster.json` is built exactly when its
+  roster page is built, and each entry's `href` comes from the same
+  `buildAgencyRoster` row as the server row. The data file adds no link rule
+  of its own. The roster's existing links to profiles with no published
+  `page_path` row are reported separately and are not changed here.
 - [A page from before a rebuild with a data file from after it] → A rebuild of a
   commit replaces `<commit>/build/` in place, so a cached page can meet a newer
   `roster.json`. The file carries `dataVersion`; on a mismatch with the page's
