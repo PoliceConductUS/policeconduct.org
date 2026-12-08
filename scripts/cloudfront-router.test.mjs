@@ -14,7 +14,6 @@ const source = await readFile(
 function router(entries = {}, options = {}) {
   const releaseKeys = {
     current: "prod-one",
-    "current:pr-42": "pr-42-one",
     ...entries,
   };
   const kvs = {
@@ -45,7 +44,8 @@ function router(entries = {}, options = {}) {
 
 for (const [host, namespace, prefix] of [
   ["www.example.org", "prod-one", "/prod-one/build"],
-  ["pr-42.preview.example.org", "pr-42-one", "/pr-42-one/build"],
+  ["pr-42.preview.example.org", "pr-42", "/pr-42/build"],
+  ["release-one.release.example.org", "release-one", "/release-one/build"],
 ]) {
   test(`${host}: exact redirects win over wildcard entries and keep repeated query values`, async () => {
     const run = router({
@@ -146,6 +146,9 @@ test("unrelated domains and malformed preview hosts cannot read the origin", asy
     "pr-42.preview.example.org.evil.test",
     "nested.pr-42.preview.example.org",
     "preview.example.org",
+    "-bad.preview.example.org",
+    "bad-.release.example.org",
+    `${"a".repeat(64)}.preview.example.org`,
     "unrelated.example.org",
     "sha-123.builds.example.org",
   ]) {
@@ -154,7 +157,7 @@ test("unrelated domains and malformed preview hosts cannot read the origin", asy
 });
 
 test("host selection is case-insensitive", async () => {
-  const run = router({ "r:pr-42-one:/old/": "/new/" });
+  const run = router({ "r:pr-42:/old/": "/new/" });
   assert.equal(
     (await run("PR-42.PREVIEW.EXAMPLE.ORG", "/old/")).headers.location.value,
     "/new/",
@@ -163,7 +166,8 @@ test("host selection is case-insensitive", async () => {
 
 for (const [host, releaseId] of [
   ["www.example.org", "prod-one"],
-  ["pr-42.preview.example.org", "pr-42-one"],
+  ["pr-42.preview.example.org", "pr-42"],
+  ["release-one.release.example.org", "release-one"],
 ]) {
   test(
     host + " selects overrides without exposing release data or bodies",
@@ -256,19 +260,22 @@ test("the private snapshot pins the served release, and a publication clears cac
   assert.equal(savedPaths.size, 1);
 });
 
-test("bare preview selects latest main and accepts a named folder", async () => {
-  const run = router({ "current:main": "prod-temp" });
-  assert.equal(
-    (await run("preview.example.org", "/")).uri,
-    "/prod-temp/build/index.html",
+test("preview and release hosts serve their folders without reading a pointer", async () => {
+  const run = router(
+    { "current:gfn": "obsolete", "current:main": "obsolete" },
+    { getError: new Error("Unexpected pointer lookup") },
   );
-});
-test("branch previews select their own named folder", async () => {
-  const run = router({ "current:feature": "branch-folder" });
-  assert.equal(
-    (await run("feature.preview.example.org", "/")).uri,
-    "/branch-folder/build/index.html",
-  );
+  for (const [host, folder] of [
+    ["main.preview.example.org", "main"],
+    ["gfn.preview.example.org", "gfn"],
+    ["gfn.release.example.org", "gfn"],
+    [`${"a".repeat(63)}.preview.example.org`, "a".repeat(63)],
+  ]) {
+    assert.equal(
+      (await run(host, "/")).uri,
+      "/" + folder + "/build/index.html",
+    );
+  }
 });
 
 test("named folders remain one URL segment while override keys use the literal name", async () => {
@@ -285,7 +292,7 @@ test("named folders remain one URL segment while override keys use the literal n
 
 for (const host of [
   "pr-42.preview.example.org",
-  "preview.example.org",
+  "gfn.release.example.org",
   "unrelated.example.com",
 ]) {
   test(`${host}: robots.txt denies all crawlers instead of serving the build's file`, async () => {
@@ -298,6 +305,16 @@ for (const host of [
     assert.equal(response.body.data, "User-agent: *\nDisallow: /\n");
   });
 }
+
+test("bare preview and release reject page and robots requests without a store read", async () => {
+  const failure = new Error("Unexpected store lookup");
+  const run = router({}, { existsError: failure, getError: failure });
+  for (const host of ["preview.example.org", "release.example.org"]) {
+    for (const path of ["/", "/robots.txt"]) {
+      assert.equal((await run(host, path)).statusCode, 404);
+    }
+  }
+});
 
 test("production hosts serve the build's own robots.txt", async () => {
   const canonical = await router()("www.example.org", "/robots.txt");

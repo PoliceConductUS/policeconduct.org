@@ -1,3 +1,5 @@
+> **Superseding host-routing decision.** Follow [Deployment folder routing](../../../docs/deployment-folder-routing.md) for hostname-to-folder mapping, preview layout and cleanup. The work below must be reconciled with that contract before implementation. In particular, production alone uses `current`. Preview and release hosts use exact folders.
+
 ## Why
 
 Builds already land in per-commit folders and go live when a CloudFront KeyValueStore (KVS) pointer moves (see design.md "Current deploy model"). The OpenSpec record still describes an older plan (`builds/<id>/` folders, `<id>.builds.<domain>` hosts, one distribution) and does not use the project's terms. Five gaps remain:

@@ -1,3 +1,5 @@
+> **Superseding host-routing decision.** Follow [Deployment folder routing](../../../docs/deployment-folder-routing.md) for hostname-to-folder mapping, preview layout and cleanup. The work below must be reconciled with that contract before implementation. In particular, production alone uses `current`. Preview and release hosts use exact folders.
+
 # Release Hosts Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

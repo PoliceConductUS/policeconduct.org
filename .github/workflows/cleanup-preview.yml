@@ -37,7 +37,9 @@ jobs:
           # only (infrastructure/bootstrap-policeconduct/providers.tf).
           aws-region: us-east-1
 
-      - name: Remove the closed preview's host selection
+      - name: Remove the closed preview folder
         env:
+          S3_BUCKET_PREVIEW: ${{ vars.S3_BUCKET }}
           KVS_ARN_PREVIEW: ${{ vars.KVS_ARN_PREVIEW }}
+          CLOUDFRONT_DIST_PREVIEW: ${{ vars.CLOUDFRONT_DIST_ID }}
         run: node scripts/cleanup-preview.mjs

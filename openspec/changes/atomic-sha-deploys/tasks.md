@@ -1,3 +1,7 @@
+> **Superseding host-routing decision.** Follow [Deployment folder routing](../../../docs/deployment-folder-routing.md) for hostname-to-folder mapping, preview layout and cleanup. The work below must be reconciled with that contract before implementation. In particular, production alone uses `current`. Preview and release hosts use exact folders.
+
+> The older steps that write or backfill preview selectors or release lookup keys, mirror production to preview, redirect either bare hostname, or delete former mirror data are superseded. Use the linked design for cutover and retirement. API and redirect transport changes have their own implementation gates.
+
 ## 1. Shipped baseline (recorded, not new work)
 
 The deploy model in design.md "Current deploy model" shipped with earlier work. Section 7 replaces the redirect parts of 1.1, 1.3, 1.4, 1.5 and 1.6, including `publish-release-news`. Previews are published by hand with `npm run deploy -- preview`. `.github/workflows/cleanup-preview.yml` deletes the closed PR's `current:pr-<N>` pointer only (`scripts/cleanup-preview.mjs`); it does not delete folders or redirect keys.

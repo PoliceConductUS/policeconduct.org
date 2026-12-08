@@ -54,6 +54,11 @@ async function handler(event) {
     : "";
   const uri = request.uri;
 
+  const missing = { statusCode: 404, statusDescription: "Not Found" };
+  if (host === "preview." + apexHost || host === "release." + apexHost) {
+    return missing;
+  }
+
   if (host === apexHost && apexHost !== canonicalHost) {
     return redirect("https://" + canonicalHost + uri, request.querystring);
   }
@@ -72,7 +77,6 @@ async function handler(event) {
     };
   }
 
-  const missing = { statusCode: 404, statusDescription: "Not Found" };
   let pathForValidation;
   try {
     pathForValidation = decodeURIComponent(uri);
@@ -83,7 +87,7 @@ async function handler(event) {
     /^\/(builds|data|evidence|news-discovery|com\/serpapi\/landing-page-search)(\/|$)/.test(
       pathForValidation,
     ) ||
-    /^\/[^/]+\/(build|override)(\/|$)/.test(pathForValidation) ||
+    /^\/[^/]+\/(build|override|redirect)(\/|$)/.test(pathForValidation) ||
     /(?:^|\/)\.{1,2}(?:\/|$)|[\\%]/.test(pathForValidation)
   ) {
     return missing;
@@ -92,16 +96,14 @@ async function handler(event) {
   let releaseId;
   if (host === apexHost || host === canonicalHost) {
     releaseId = await kvs.get("current");
-  } else if (host === "preview." + apexHost) {
-    if (!(await kvs.exists("current:main"))) return missing;
-    releaseId = await kvs.get("current:main");
   } else {
     const labels = host.split(".");
     if (labels.slice(2).join(".") !== apexHost) return missing;
-    if (labels[1] === "preview" && /^[a-z0-9-]+$/.test(labels[0])) {
-      const pointer = "current:" + labels[0];
-      if (!(await kvs.exists(pointer))) return missing;
-      releaseId = await kvs.get(pointer);
+    if (
+      (labels[1] === "preview" || labels[1] === "release") &&
+      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(labels[0])
+    ) {
+      releaseId = labels[0];
     } else {
       return missing;
     }

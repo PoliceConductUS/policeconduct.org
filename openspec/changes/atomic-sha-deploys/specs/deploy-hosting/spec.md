@@ -1,13 +1,13 @@
 ## ADDED Requirements
 
-### Requirement: Each commit has one build folder per bucket
+### Requirement: Builds have a production commit folder or a preview host folder
 
-The system SHALL store each uploaded build, preview or release, in one folder per bucket named by its release ID, the full 40-character commit. A build SHALL write only the build-owned prefixes `<commit>/build/` in the site bucket and `builds/<commit>/build/` in the release data bucket. A rebuild of the same commit SHALL leave those two prefixes equal to the latest build. The build SHALL NOT upload the data it read. Each build SHALL record the data version it read.
+The system SHALL name public production folders by full commit and public preview folders by host label. Private build artifacts SHALL remain keyed by commit. Builds SHALL write only their build-owned prefixes and record the data version they read.
 
 #### Scenario: Folder layout
 
 - **WHEN** a release uploads
-- **THEN** site files go to `<commit>/build/` and build artifacts for the daily job go to `builds/<commit>/build/`
+- **THEN** site files go to `<folder>/build/`, where the folder is the commit for production or the host label for preview and build artifacts for the daily job go to `builds/<commit>/build/`
 - **AND** `builds/<commit>/build/release.json`, holding `commit`, `branch`, `pr` and `dataVersion`, is uploaded last as the completion marker
 
 #### Scenario: The build uploads no data
@@ -37,12 +37,6 @@ The system SHALL store each uploaded build, preview or release, in one folder pe
 
 - **WHEN** a deploy runs for any environment other than `prod`
 - **THEN** it uploads only to the preview site bucket and the preview release data bucket
-
-#### Scenario: Only a main build selects `current:main`
-
-- **WHEN** a deploy that is not a `prod` deploy from `main` runs
-- **THEN** it does not write `current:main`
-- **AND** this scenario is replaced when `openspec/changes/release-hosts/` removes the `current:main` mirror
 
 #### Scenario: Data version recorded
 
@@ -79,89 +73,43 @@ A build or rebuild SHALL NOT write, delete or read `<commit>/override/` in the s
 
 ### Requirement: Promotion moves a pointer
 
-Promoting a release SHALL check that the release is complete, copy its `404.html` to the bucket root, move the host's pointer with the KVS ETag guard, and invalidate `/*`. Promotion SHALL NOT write redirect keys. Every `npm run deploy -- prod` SHALL promote the release it uploads, with no approval step. Every preview deploy SHALL point `current:pr-<N>` at its build with the same steps: completeness check, `404.html` copy, ETag-guarded pointer move and `/*` invalidation.
+Production promotion SHALL check the completed release, copy its `404.html` to the bucket root, write `current` with the store ETag, and invalidate CloudFront. Preview deployment SHALL publish under its host's folder and invalidate the preview distribution without writing a selection key.
 
-#### Scenario: Promoting a release
+#### Scenario: Earlier release promoted
 
-- **WHEN** a complete release is promoted
-- **THEN** the pointer for that host names the release
-- **AND** the release's `404.html` is copied to the bucket root
-- **AND** CloudFront is invalidated for `/*`
+- **WHEN** an earlier complete release is promoted
+- **THEN** the production `current` key names that release
 
-#### Scenario: Promoting an earlier release
+#### Scenario: Preview redeployed
 
-- **WHEN** an earlier complete release is promoted again with `npm run deploy:promote -- <release-id>`
-- **THEN** that release serves after the KVS change reaches the edge locations and the invalidation completes
-- **AND** its own `404.html` is restored at the bucket root
-
-#### Scenario: Incomplete release
-
-- **WHEN** a release has never completed an upload, so `builds/<release-id>/build/release.json` or `<release-id>/build/index.html` is missing
-- **THEN** promotion stops before any pointer change
-
-#### Scenario: Release folder from before the storage split
-
-- **WHEN** a release folder was uploaded before this change and has no `builds/<release-id>/build/release.json`
-- **THEN** it cannot be promoted and gets no release host
-- **AND** no tool writes a `release.json` for it
-
-#### Scenario: Production deploy mirrors to bare preview
-
-- **WHEN** `npm run deploy -- prod` runs
-- **THEN** it uploads the same build to the preview site and preview release data buckets and points `current:main` at it before promoting `current`
-- **AND** this scenario is replaced by `openspec/changes/release-hosts/` ("Production deploys write only production resources")
-
-### Requirement: Previews are PR builds only
-
-A deploy to any environment other than `prod` SHALL require `PR_NUMBER` matching `^[1-9][0-9]*$` and SHALL use the label `pr-<PR_NUMBER>`.
-
-#### Scenario: Preview deploy without a PR number
-
-- **WHEN** `npm run deploy -- preview` runs without `PR_NUMBER`, with or without `PREVIEW_NAME`, and with or without `--skip-build`
-- **THEN** the deploy stops before building or uploading
-
-#### Scenario: Invalid PR number
-
-- **WHEN** `PR_NUMBER` is `0` or not a positive integer
-- **THEN** the deploy stops before building or uploading
+- **WHEN** a named preview is redeployed
+- **THEN** its public build files are refreshed in the same host folder and its overrides are preserved
 
 ### Requirement: The router serves the promoted release per host
 
-The shared CloudFront router SHALL pick the release for each request from a KVS pointer for that host and SHALL keep the release folder out of the viewer URL. Redirects SHALL follow `shared-redirects` semantics: on both distributions, a miss in the release folder fails over to that build's own `redirect/<commit>/` folder in the same bucket. The router SHALL NOT read `r:` keys or look up redirects.
+The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. The preview and release distributions SHALL map wildcard hostname labels directly to exact S3 folder names. The bare preview and release hostnames SHALL return 404 for page requests. Folder selection for preview and release hosts SHALL use zero KVS lookups.
 
-#### Scenario: Canonical host
+#### Scenario: Preview root
 
-- **WHEN** a request arrives for the canonical host
-- **THEN** the router serves `/<current>/build/<path>`, or `/<current>/override/<path>` when `o:<current>:<path>` exists
+- **WHEN** a request arrives for `gfn.preview.<domain>/`
+- **THEN** the selected folder is `gfn` in the preview bucket, and the default object is `gfn/build/index.html`
+- **AND** absent or stale preview selection keys have no effect
 
-#### Scenario: Apex host
+#### Scenario: Release root
 
-- **WHEN** a request arrives for the apex and the apex is not the canonical host
-- **THEN** the router returns a 301 to the canonical host with the same path and query string
+- **WHEN** a request arrives for `<folder>.release.<domain>/`
+- **THEN** the selected folder is the exact label in the site bucket, and the default object is `<folder>/build/index.html`
+- **AND** a shorter label does not select a longer folder name
 
-#### Scenario: Preview host
+#### Scenario: Unsafe path or unknown host
 
-- **WHEN** a request arrives for `pr-<N>.preview.<domain>`
-- **THEN** the router uses the `current:pr-<N>` pointer
-- **AND** returns 404 when that pointer does not exist
-
-#### Scenario: Bare preview host
-
-- **WHEN** a request arrives for `preview.<domain>`
-- **THEN** the router uses the `current:main` pointer
-- **AND** returns 404 when that pointer does not exist
-- **AND** this scenario is replaced by `openspec/changes/release-hosts/` (bare `preview.` redirects to `www`)
-
-#### Scenario: Unknown host or unsafe path
-
-- **WHEN** the host matches no rule, the preview label is not `pr-<N>`, or the decoded path is reserved (`/builds`, `/data`, `/evidence`, `/news-discovery`, `/com/serpapi/landing-page-search`, or `/<segment>/build` or `/<segment>/override`, each followed by `/` or the end of the path) or contains `.` or `..` segments, `\` or `%`
+- **WHEN** the request has an invalid label, unknown host, or unsafe or reserved path
 - **THEN** the router returns 404
 
-#### Scenario: Redirect object
+#### Scenario: Folder-specific updates
 
-- **WHEN** the object the router requests is missing from the release folder and its failover object in `redirect/<commit>/` carries `x-amz-meta-redirect-location`
-- **THEN** the viewer-response function returns a 301 to that target with the query string kept
-- **AND** the response does not carry `x-amz-meta-redirect-location`
+- **WHEN** a route in a selected folder has a redirect or an HTML override
+- **THEN** it uses the redirect or override belonging to that folder
 
 ### Requirement: Overrides stay with their release
 
@@ -199,31 +147,15 @@ The system SHALL send `X-Robots-Tag: noindex, nofollow` on every preview distrib
 
 ### Requirement: Releases are kept and previews end with their PR
 
-Release folders in the production site bucket and their production release data SHALL never be deleted. When a PR closes, the system SHALL delete its `current:pr-<N>` pointer and then every release folder `<release-id>/` and redirect folder `redirect/<release-id>/` in the preview site bucket and every `builds/<release-id>/` in the preview release data bucket whose release ID no remaining `current*` pointer in the preview store names. KVS keys for a removed preview SHALL be removed by hand.
+Production releases SHALL remain in the site bucket. Closing a PR SHALL remove only the exact public `pr-<N>/` folder and its redirect and override keys from the preview environment. The cleanup SHALL invalidate the preview distribution. Shared private commit data SHALL remain available.
 
 #### Scenario: PR closes
 
-- **WHEN** a PR closes
-- **THEN** `current:pr-<N>` is deleted
-- **AND** every preview site folder, preview `redirect/<release-id>/` and preview `builds/<release-id>/` that no remaining `current*` pointer names is deleted, including the folders of the PR's earlier pushes
-- **AND** its `o:` keys stay until removed with `npm run deploy:delete -- <release-id>`
+- **WHEN** PR 12 closes
+- **THEN** the public `pr-12/` folder and its redirect and override keys are removed
+- **AND** `pr-123/`, other preview folders, private commit data and production remain untouched
 
-#### Scenario: Shared preview folder
+#### Scenario: Cleanup retries
 
-- **WHEN** a PR closes and another preview pointer names the same release ID
-- **THEN** that folder and its preview release data are kept
-
-#### Scenario: Interrupted cleanup
-
-- **WHEN** a folder delete fails and the cleanup is run again
-- **THEN** the second run deletes every folder that no pointer names
-
-#### Scenario: Removing keys of a named release
-
-- **WHEN** `npm run deploy:delete -- <release-id>` runs and a preview pointer names that release
-- **THEN** it stops without deleting any key
-
-#### Scenario: Deleting a production release
-
-- **WHEN** an operator tries to delete a production release folder with the release tools
-- **THEN** no tool offers that operation
+- **WHEN** the cleanup runs again after a partial failure
+- **THEN** it removes the remaining objects and keys within that same scope

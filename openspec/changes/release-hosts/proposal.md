@@ -1,3 +1,5 @@
+> **Superseding host-routing decision.** Follow [Deployment folder routing](../../../docs/deployment-folder-routing.md) for hostname-to-folder mapping, preview layout and cleanup. The work below must be reconciled with that contract before implementation. In particular, production alone uses `current`. Preview and release hosts use exact folders.
+
 ## Why
 
 A release can only be seen while it is promoted to `www`. Nobody can open an earlier release, or link to the exact build that was live on a given day. Bare `preview.policeconduct.org` serves a copy of the latest production release, which blurs the rule that a preview is an open PR. The owner asked for a host per released commit and for both bare hosts to send visitors to `www` (owner decisions, `.egm-reviews/owner-decisions-round1.md`, 'Terms' and 'Release hosts (owner, 2026-11-19)').

@@ -363,7 +363,7 @@ from `main`:
 npm run deploy -- prod
 ```
 
-A release keeps all public originals under `builds/<release-id>/static/`.
+A release keeps all public originals under `<release-id>/build/`.
 The separate private bucket holds the roster and page records under
 `builds/<release-id>/data/`. Uploads can resume. Promotion checks for the
 completed release, loads its redirects, then selects it in CloudFront.
@@ -465,11 +465,11 @@ Use `npm run analytics:pull`, `npm run analytics:compare`, and `npm run analytic
 
 ## Deployment folders
 
-Run `npm run deploy -- preview` with `PR_NUMBER` or `PREVIEW_NAME` to build and upload to the preview bucket. Run `npm run deploy -- prod` from main to upload to the site bucket and mirror the completed main build to bare preview. Both require a clean repository (no staged, unstaged or untracked changes) and use the full current Git commit as the folder. Uploading an existing build also requires its recorded commit and folder to match the current commit.
+Run `npm run deploy -- preview` with `PR_NUMBER` or `PREVIEW_NAME` to publish under the preview hostname's folder. For example, `PREVIEW_NAME=gfn` uploads to `gfn/build/`. Run `npm run deploy -- prod` from main to upload to the full commit folder in the production site bucket. Both require a clean repository. Uploading an existing build also requires its recorded commit to match the current commit.
 
-Hosting stores originals at `<folder>/build/` and published replacements at `<folder>/override/`. Uploading a build leaves its overrides intact. Private records remain in the private release-data bucket.
+Hosting stores originals at `<folder>/build/`, published replacements at `<folder>/override/`, and the redirect manifest at `<folder>/redirect/_redirect-map.json`. Uploading a build leaves its overrides intact. Private records remain in the private release-data bucket.
 
 - `npm run deploy:promote -- <folder>` selects a completed site-bucket folder and invalidates CloudFront.
 - `npm run deploy:delete -- <folder>` removes a retired site-bucket folder and its private records/markers. It refuses the live production folder and stops if the production pointer cannot be read.
 
-The commands load the existing local deployment environment. A branch build cannot become a production upload by changing its folder name: the completed build inventory includes its source branch. Main uploads also select `current:main` in the preview store; PR/branch hosts keep their own selections.
+The completed build inventory includes its source branch, so renaming a folder cannot make a branch build eligible for production. The apex and `www` use the production `current` key. Each `<folder>.release.policeconduct.org` host serves its named site-bucket folder, and each `<folder>.preview.policeconduct.org` host serves its named preview-bucket folder. Static previews use a named hostname.

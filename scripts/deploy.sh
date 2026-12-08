@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the current commit to one environment: build it, upload the build to
-# <environment site bucket>/<commit>/build/, and select it.
+# <environment site bucket>/<folder>/build/. Production selects its commit;
+# previews serve the folder named by their host label.
 #
 # Usage: deploy.sh <environment> [--skip-build] [--dry-run]
 #   <environment>  prod, preview, or any other environment that has Terraform outputs.
@@ -43,8 +44,7 @@ fi
 # name, such as S3_BUCKET_PREVIEW.
 if [[ "${environment}" == prod ]]; then
   site_var=S3_BUCKET data_var=RELEASE_DATA_BUCKET store_var=KVS_ARN dist_var=CLOUDFRONT_DIST_ID
-  # A production release is also mirrored to the bare preview host.
-  names=("${site_var}" "${data_var}" "${store_var}" "${dist_var}" S3_BUCKET_PREVIEW RELEASE_DATA_BUCKET_PREVIEW KVS_ARN_PREVIEW CLOUDFRONT_DIST_PREVIEW)
+  names=("${site_var}" "${data_var}" "${store_var}" "${dist_var}")
 else
   suffix="$(printf '%s' "${environment}" | tr 'a-z-' 'A-Z_')"
   site_var="S3_BUCKET_${suffix}" data_var="RELEASE_DATA_BUCKET_${suffix}" store_var="KVS_ARN_${suffix}" dist_var="CLOUDFRONT_DIST_${suffix}"
@@ -64,7 +64,10 @@ if [[ "${environment}" == prod ]]; then
 else
   namespace="${PREVIEW_NAME:-${PR_NUMBER:+pr-${PR_NUMBER}}}"
   : "${namespace:?Set PR_NUMBER or PREVIEW_NAME for this ${environment} host}"
-  [[ "${namespace}" =~ ^[a-z0-9-]+$ ]] || { echo "Invalid ${environment} host label" >&2; exit 1; }
+  [[ "${namespace}" != prod && "${namespace}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || {
+    echo "Invalid or reserved ${environment} host label" >&2
+    exit 1
+  }
   site_url="https://${namespace}.${environment}.policeconduct.org"
 fi
 

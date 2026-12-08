@@ -2,34 +2,29 @@
 
 ### Requirement: The router serves the promoted release per host
 
-The shared CloudFront router SHALL pick the release for the apex, the canonical host and `pr-<N>.preview.<domain>` from that host's KVS pointer. For `<commit>.release.<domain>` it SHALL pick the release from `release:<prefix>` keys. It SHALL keep the release folder out of the viewer URL. Redirects SHALL follow `shared-redirects` semantics: on both distributions, a miss in the release folder fails over to that build's own `redirect/<commit>/` folder in the same bucket. The router SHALL NOT read `r:` keys or look up redirects.
+The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. The preview and release distributions SHALL map wildcard hostname labels directly to exact S3 folder names. The bare preview and release hostnames SHALL return 404 for page requests. Folder selection for preview and release hosts SHALL use zero KVS lookups.
 
-#### Scenario: Canonical host
+#### Scenario: Preview root
 
-- **WHEN** a request arrives for the canonical host
-- **THEN** the router serves `/<current>/build/<path>`, or `/<current>/override/<path>` when `o:<current>:<path>` exists
+- **WHEN** a request arrives for `gfn.preview.<domain>/`
+- **THEN** the selected folder is `gfn` in the preview bucket, and the default object is `gfn/build/index.html`
+- **AND** absent or stale preview selection keys have no effect
 
-#### Scenario: Apex host
+#### Scenario: Release root
 
-- **WHEN** a request arrives for the apex and the apex is not the canonical host
-- **THEN** the router returns a 301 to the canonical host with the same path and query string
+- **WHEN** a request arrives for `<folder>.release.<domain>/`
+- **THEN** the selected folder is the exact label in the site bucket, and the default object is `<folder>/build/index.html`
+- **AND** a shorter label does not select a longer folder name
 
-#### Scenario: Preview host
+#### Scenario: Unsafe path or unknown host
 
-- **WHEN** a request arrives for `pr-<N>.preview.<domain>`
-- **THEN** the router uses the `current:pr-<N>` pointer
-- **AND** returns 404 when that pointer does not exist
-
-#### Scenario: Unknown host or unsafe path
-
-- **WHEN** the host matches no rule (other than bare `preview.<domain>` and bare `release.<domain>`, which redirect), the preview label is not `pr-<N>`, or the decoded path is reserved (`/builds/`, `/data/`, `/<id>/build/`, `/<id>/override/` and the other reserved prefixes) or contains `.` or `..` segments, `\` or `%`
+- **WHEN** the request has an invalid label, unknown host, or unsafe or reserved path
 - **THEN** the router returns 404
 
-#### Scenario: Redirect object
+#### Scenario: Folder-specific updates
 
-- **WHEN** the object the router requests is missing from the release folder and its failover object in `redirect/<commit>/` carries `x-amz-meta-redirect-location`
-- **THEN** the viewer-response function returns a 301 to that target with the query string kept
-- **AND** the response does not carry `x-amz-meta-redirect-location`
+- **WHEN** a route in a selected folder has a redirect or an HTML override
+- **THEN** it uses the redirect or override belonging to that folder
 
 ### Requirement: Overrides stay with their release
 
@@ -48,174 +43,33 @@ An override SHALL serve wherever its release is served: on a host whose pointer 
 
 ### Requirement: Releases are kept and previews end with their PR
 
-Release folders in the production site bucket and their data in the production release data bucket SHALL never be deleted. When a PR closes, the system SHALL delete its `current:pr-<N>` pointer and, when no other preview pointer names the same release ID, its preview folder, its preview redirect folder and its preview release data. KVS keys for a removed preview SHALL be removed by hand.
+Production releases SHALL remain in the site bucket. Closing a PR SHALL remove only the exact public `pr-<N>/` folder and its redirect and override keys from the preview environment. The cleanup SHALL invalidate the preview distribution. Shared private commit data SHALL remain available.
 
 #### Scenario: PR closes
 
-- **WHEN** a PR closes and no other preview pointer names its release ID
-- **THEN** `current:pr-<N>`, `<release-id>/` and `redirect/<release-id>/` in the preview site bucket and `builds/<release-id>/` in the preview release data bucket are deleted
-- **AND** its `o:` keys stay until removed with `npm run deploy:delete -- <release-id>`
+- **WHEN** PR 12 closes
+- **THEN** the public `pr-12/` folder and its redirect and override keys are removed
+- **AND** `pr-123/`, other preview folders, private commit data and production remain untouched
 
-#### Scenario: Shared preview folder
+#### Scenario: Cleanup retries
 
-- **WHEN** a PR closes and another preview pointer names the same release ID
-- **THEN** only `current:pr-<N>` is deleted
-
-#### Scenario: Removing keys of a named release
-
-- **WHEN** `npm run deploy:delete -- <release-id>` runs and a preview pointer names that release
-- **THEN** it stops without deleting any key
-
-#### Scenario: Deleting a production release
-
-- **WHEN** an operator tries to delete a production release folder with the release tools
-- **THEN** no tool offers that operation
+- **WHEN** the cleanup runs again after a partial failure
+- **THEN** it removes the remaining objects and keys within that same scope
 
 ## ADDED Requirements
 
-### Requirement: Release hosts serve a release by commit
+### Requirement: Release hosts serve the exact folder
 
-The production distribution SHALL serve `<commit>.release.<domain>`, where `<commit>` is 7 to 40 hex characters, from the one release whose commit starts with the whole label, found through `release:<prefix>` keys in the production KVS. It SHALL return 404 otherwise. A release host SHALL use the redirects and overrides of the release it serves.
+A request for `<folder>.release.<domain>` SHALL use the exact site-bucket folder named by the label. Promotion SHALL not change that mapping.
 
-#### Scenario: Full SHA
+#### Scenario: Production promotion
 
-- **WHEN** a request arrives for `<full commit>.release.<domain>` and that commit has a release
-- **THEN** the router serves `/<release-id>/build/<path>` for that release
-
-#### Scenario: Unique short SHA
-
-- **WHEN** a request arrives for `<short>.release.<domain>`, `<short>` is 7 to 39 hex characters, and exactly one released commit starts with it
-- **THEN** the router serves that commit's release
-
-#### Scenario: Ambiguous short SHA
-
-- **WHEN** a request arrives for `<short>.release.<domain>` and two or more released commits start with `<short>`
-- **THEN** the router returns 404
-
-#### Scenario: Unknown commit
-
-- **WHEN** a request arrives for `<commit>.release.<domain>` and no released commit starts with `<commit>`
-- **THEN** the router returns 404
-
-#### Scenario: Label shares a prefix but differs later
-
-- **WHEN** the key for the label's first characters names a release whose commit does not start with the whole label
-- **THEN** the router returns 404
-
-#### Scenario: Label is not a SHA
-
-- **WHEN** the first label of a `*.release.<domain>` host has fewer than 7 or more than 40 characters, or a character other than `0-9` and `a-f` after lower-casing
-- **THEN** the router returns 404 without reading a `release:` key
-
-#### Scenario: Release host redirect and override
-
-- **WHEN** a release host serves release `<release-id>` and the request path has no object in `<release-id>/build/` and a redirect file in `redirect/<release-id>/`, or `o:<release-id>:<path>` exists
-- **THEN** the response is a 301 from that release's redirect file, or the router serves `/<release-id>/override/<path>`, as for the canonical host
-
-#### Scenario: Folder from before the storage split
-
-- **WHEN** a release folder has no `builds/<release-id>/build/release.json`
-- **THEN** it gets no `release:` key and no release host
-
-#### Scenario: Release host is not crawled
-
-- **WHEN** `/robots.txt` is requested on any `*.release.<domain>` host
-- **THEN** the router returns the deny-all `robots.txt`
-
-### Requirement: A release host serves its commit's folder
-
-`<commit>.release.<domain>` SHALL serve the `<commit>` release folder, whatever its latest build is. Promoting a release SHALL NOT change which release a release host serves.
-
-#### Scenario: Earlier release promoted to www
-
-- **WHEN** `npm run deploy:promote -- <earlier commit>` runs
-- **THEN** `www` serves the earlier release
-- **AND** each `<commit>.release.<domain>` still serves its own commit's folder
-
-#### Scenario: Commit rebuilt against newer data
-
-- **WHEN** a production deploy rebuilds a commit that already has a release folder
-- **THEN** `<commit>.release.<domain>` serves the new build after the `/*` invalidation
-- **AND** no `release:` key changes
-
-### Requirement: Production deploys write release lookup keys
-
-After a production deploy promotes its release, it SHALL write that release's `release:` keys to the production KVS with `scripts/load-release-hosts.mjs`. Each released commit SHALL have keys from its 7-character prefix to its shortest unshared prefix, which holds the release ID; shorter keys hold `ambiguous`. The writer SHALL change only `release:` keys and SHALL stop before writing on a malformed ID, an incomplete release, or a full store.
-
-#### Scenario: Release of a commit with a unique prefix
-
-- **WHEN** a production deploy promotes `<commit>` and no other released commit shares its first 7 characters
-- **THEN** the store holds `release:<first 7>` = `<commit>`
-
-#### Scenario: New commit shares a prefix with an older release
-
-- **WHEN** a production deploy promotes a commit whose first 7 characters match an older released commit
-- **THEN** each shared prefix holds `ambiguous`
-- **AND** each of the two commits has a key at its own shortest unique prefix that holds its release ID
-
-#### Scenario: Keys are written after promotion
-
-- **WHEN** a production deploy runs
-- **THEN** `release:` keys are written only after `release.json` is uploaded, the release's redirect build has run, and `promote.sh` has moved `current`
-
-#### Scenario: Rerun with nothing to change
-
-- **WHEN** `scripts/load-release-hosts.mjs` runs for releases whose keys are already correct
-- **THEN** it writes no key
-
-#### Scenario: Malformed release ID
-
-- **WHEN** `scripts/load-release-hosts.mjs` gets an argument that does not match `^[0-9a-f]{40}$`, such as `prod-temp` or `<commit>-1`
-- **THEN** the writer stops before changing any key
-
-#### Scenario: Incomplete release
-
-- **WHEN** `builds/<release-id>/build/release.json` or `<release-id>/build/index.html` is missing
-- **THEN** the writer stops before changing any key
-
-#### Scenario: Store would overflow
-
-- **WHEN** the store after the change would exceed 5 MB
-- **THEN** the writer stops before changing any key
-
-#### Scenario: Preview deploy
-
-- **WHEN** `npm run deploy -- preview` runs
-- **THEN** no `release:` key is written to any store
-
-### Requirement: Bare preview and release hosts redirect to www
-
-The router SHALL answer every request for bare `preview.<domain>` and bare `release.<domain>` with a 301 to `https://<canonical host><path>`, keeping the query string, except `/robots.txt`, which SHALL return the deny-all file. The router SHALL NOT read any KVS key for these hosts.
-
-#### Scenario: Bare release host
-
-- **WHEN** a request arrives for `https://release.<domain>/x/?y=1`
-- **THEN** the router returns a 301 to `https://www.<domain>/x/?y=1`
-
-#### Scenario: Bare preview host
-
-- **WHEN** a request arrives for `https://preview.<domain>/x/?y=1`
-- **THEN** the router returns a 301 to `https://www.<domain>/x/?y=1`
-- **AND** no `current:main` pointer is read
-
-#### Scenario: robots.txt on a bare host
-
-- **WHEN** `/robots.txt` is requested on bare `preview.<domain>` or bare `release.<domain>`
-- **THEN** the router returns the deny-all `robots.txt`, not a redirect
-
-### Requirement: Production deploys write only production resources
-
-A production deploy SHALL upload to, promote in, and write keys to the production site bucket, release data bucket, KVS and distribution only. It SHALL NOT upload to the preview buckets or write any key in the preview KVS.
-
-#### Scenario: Production deploy
-
-- **WHEN** `npm run deploy -- prod` runs
-- **THEN** no command writes to the preview site bucket, the preview release data bucket, or the preview KVS
-- **AND** the deploy does not require any `_PREVIEW` Terraform output
+- **WHEN** `www` is switched to an earlier release
+- **THEN** every release host continues serving its own folder
 
 ### Requirement: Each forms API accepts only its own environment's origins
 
-The production forms API SHALL accept only `https` origins whose host is `policeconduct.org`, `www.policeconduct.org`, or one label followed by `.release.policeconduct.org`. The preview forms API SHALL accept only `https` origins whose host is one label followed by `.preview.policeconduct.org`. Each Lambda SHALL take its environment from `FORMS_ORIGIN_ENVIRONMENT` (`production` or `preview`) and SHALL fail every request when the value is missing or unknown, with no default origin set.
+The separate forms-origin change SHALL restrict HTTPS origins by environment as specified in the scenarios below. Each Lambda SHALL use `FORMS_ORIGIN_ENVIRONMENT` and fail closed when it is missing or invalid.
 
 #### Scenario: Release host submits to the production forms API
 
@@ -280,7 +134,7 @@ On a page whose host ends with `.release.policeconduct.org`, served from a relea
 
 ### Requirement: Release hosts have a certificate and DNS
 
-The production certificate SHALL list `release.<domain>` and `*.release.<domain>`, and the production distribution SHALL list both as aliases. Route 53 SHALL hold `A` and `AAAA` alias records for both names that point at the production distribution. A change to the production certificate's names SHALL replace it create-before-destroy. The production certificate SHALL list no preview name.
+The production certificate and distribution SHALL include `release.<domain>` and `*.release.<domain>`. Route 53 SHALL hold `A` and `AAAA` alias records for both names that point at the production distribution. A change to the production certificate's names SHALL replace it create-before-destroy. The production certificate SHALL list no preview name.
 
 #### Scenario: Certificate replacement
 
@@ -289,5 +143,5 @@ The production certificate SHALL list `release.<domain>` and `*.release.<domain>
 
 #### Scenario: Release host resolves
 
-- **WHEN** a client resolves `<commit>.release.<domain>` or `release.<domain>`
+- **WHEN** a client resolves `<folder>.release.<domain>`
 - **THEN** the name resolves to the production distribution and TLS succeeds with the production certificate

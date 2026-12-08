@@ -154,7 +154,7 @@ for (const [name, script, args, builds] of [
             calls[expected.length],
             new RegExp(
               "aws s3 sync dist/ s3://fixture-(preview|production)/" +
-                releaseId +
+                (preview ? "pr-123" : releaseId) +
                 "/build/",
             ),
           );
@@ -332,7 +332,7 @@ test("successful builds bind matching folder IDs to the site and private roster;
   }
 });
 
-test("closing a preview removes its host pointer without deleting a shared commit folder", () => {
+test("closing a preview removes only its public folder, redirects and overrides", () => {
   const dir = mkdtempSync(join(resolve(tmpdir()), "preview-cleanup-"));
   try {
     writeFileSync(
@@ -346,10 +346,10 @@ test("closing a preview removes its host pointer without deleting a shared commi
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.CALL_LOG, JSON.stringify(args) + '\\n');
-const data = args[1] === 'list-objects-v2'
-  ? {CommonPrefixes: [{Prefix:'builds/pr-12-a/'}, {Prefix:'builds/pr-12-b/'}]}
-  : args[1] === 'list-keys'
-  ? {Items:['current:pr-12', 'r:pr-12-a:/old/', 'o:pr-12-b:/index.html', 'current:pr-123', 'r:pr-123-a:/old/'].map(Key => ({Key}))}
+const data = args[1] === 'list-keys'
+  ? args.includes('--next-token')
+    ? {Items:[{Key:'o:pr-12:/index.html'}, {Key:'r:pr-12-a:/old/'}]}
+    : {NextToken:'next', Items:['current:pr-12', 'r:pr-123:/old/', ...Array.from({length:50}, (_, index) => 'r:pr-12:/old/' + index)].map(Key => ({Key}))}
   : {ETag: 'etag'};
 process.stdout.write(JSON.stringify(data));`,
       { mode: 0o755 },
@@ -359,7 +359,9 @@ process.stdout.write(JSON.stringify(data));`,
       PATH: dir + ":" + process.env.PATH,
       CALL_LOG: log,
       PR_NUMBER: "12",
+      S3_BUCKET_PREVIEW: "preview-site",
       KVS_ARN_PREVIEW: "preview-kvs",
+      CLOUDFRONT_DIST_PREVIEW: "preview-dist",
     };
     const run = spawnSync(
       process.execPath,
@@ -371,15 +373,34 @@ process.stdout.write(JSON.stringify(data));`,
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    const update = calls.find((args) => args[1] === "update-keys");
-    assert.deepEqual(
-      JSON.parse(update[update.indexOf("--cli-input-json") + 1]).Deletes,
-      [{ Key: "current:pr-12" }],
+    const updates = calls
+      .filter((args) => args[1] === "update-keys")
+      .map(
+        (args) =>
+          JSON.parse(args[args.indexOf("--cli-input-json") + 1]).Deletes,
+      );
+    assert.equal(
+      calls.filter((args) => args[1] === "describe-key-value-store").length,
+      2,
     );
+    assert.deepEqual(updates, [
+      Array.from({ length: 50 }, (_, index) => ({
+        Key: "r:pr-12:/old/" + index,
+      })),
+      [{ Key: "o:pr-12:/index.html" }],
+    ]);
     assert.deepEqual(
       calls.filter((args) => args[1] === "rm").map((args) => args[2]),
-      [],
+      ["s3://preview-site/pr-12/"],
     );
+    assert.deepEqual(calls.at(-1), [
+      "cloudfront",
+      "create-invalidation",
+      "--distribution-id",
+      "preview-dist",
+      "--paths",
+      "/*",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

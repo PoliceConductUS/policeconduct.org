@@ -256,7 +256,10 @@ test("rejects a desired store exceeding 5 MB including other namespaces before w
   assert.equal(writes(result).length, 0);
 });
 
-function deploy(args = [], { unchanged = false, failSync = false } = {}) {
+function deploy(
+  args = [],
+  { unchanged = false, failSync = false, previewName = "" } = {},
+) {
   const dir = mkdtempSync(join(resolve(tmpdir()), "redirect-deploy-"));
   try {
     for (const name of [
@@ -382,6 +385,7 @@ printf '%s\\n' '${tool} '"$*" >> "$TEST_LOG"\n${tool === "aws" && failSync ? 'if
           CLOUDFRONT_DIST_ID: "prod-dist",
           KVS_ARN: "prod-kvs",
           PR_NUMBER: "12",
+          PREVIEW_NAME: previewName,
           S3_BUCKET_PREVIEW: "preview",
           CLOUDFRONT_DIST_PREVIEW: "preview-dist",
           KVS_ARN_PREVIEW: "preview-kvs",
@@ -399,9 +403,9 @@ printf '%s\\n' '${tool} '"$*" >> "$TEST_LOG"\n${tool === "aws" && failSync ? 'if
   }
 }
 
-for (const [args, namespace, bucket, pointer] of [
-  [["preview", "--skip-build"], "pr-12", "preview", "current:pr-12"],
-  [["prod", "--skip-build"], "prod", "prod", "current"],
+for (const [args, namespace, bucket] of [
+  [["preview", "--skip-build"], "pr-12", "preview"],
+  [["prod", "--skip-build"], "prod", "prod"],
 ]) {
   test(
     namespace +
@@ -410,9 +414,10 @@ for (const [args, namespace, bucket, pointer] of [
       const { releaseId, status, stderr, calls } = deploy(args);
       assert.equal(status, 0, stderr);
       const prefix = "builds/" + releaseId;
+      const folder = bucket === "prod" ? releaseId : namespace;
       assert.ok(
         calls[0].startsWith(
-          "aws s3 sync dist/ s3://" + bucket + "/" + releaseId + "/build/",
+          "aws s3 sync dist/ s3://" + bucket + "/" + folder + "/build/",
         ),
       );
       assert.ok(
@@ -421,7 +426,7 @@ for (const [args, namespace, bucket, pointer] of [
             bucket +
             "/" +
             prefix +
-            "/data/ --exclude dynamic.json",
+            "/data/ --no-overwrite --exclude dynamic.json",
         ),
       );
       assert.ok(
@@ -430,19 +435,31 @@ for (const [args, namespace, bucket, pointer] of [
             bucket +
             "/" +
             prefix +
-            "/data/ --exclude * --include dynamic.json",
+            "/data/ --no-overwrite --exclude * --include dynamic.json",
         ),
       );
       assert.ok(calls[1].includes("--no-overwrite"));
       const loader = calls.findIndex((call) =>
-        call.includes("r:" + releaseId + ":"),
+        call.includes("r:" + folder + ":"),
       );
       assert.ok(loader > 2);
       assert.ok(
         calls.some((call) =>
-          call.includes('"Key":"' + pointer + '","Value":"' + releaseId + '"'),
+          call.includes(
+            "s3://" + bucket + "/" + folder + "/redirect/_redirect-map.json",
+          ),
         ),
       );
+      const selections = calls.filter((call) =>
+        call.includes('"Key":"current'),
+      );
+      assert.equal(selections.length, bucket === "prod" ? 1 : 0);
+      if (bucket === "prod") {
+        assert.ok(
+          selections[0].includes('"Key":"current","Value":"' + releaseId + '"'),
+        );
+        assert.ok(calls.every((call) => !call.includes("preview")));
+      }
     },
   );
 }
@@ -451,6 +468,23 @@ test("failed preview sync does not publish redirects", () => {
   const result = deploy(["preview", "--skip-build"], { failSync: true });
   assert.equal(result.status, 23, result.stderr);
   assert.equal(result.calls.length, 1);
+});
+
+test("named preview deploys reject reserved and oversized labels", () => {
+  for (const previewName of ["prod", "a".repeat(64)]) {
+    const result = deploy(["preview", "--skip-build"], { previewName });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Invalid or reserved preview host label/);
+    assert.deepEqual(result.calls, []);
+  }
+});
+
+test("main is an ordinary named preview", () => {
+  const result = deploy(["preview", "--skip-build"], { previewName: "main" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    result.calls[0].startsWith("aws s3 sync dist/ s3://preview/main/build/"),
+  );
 });
 
 test("production publishes redirects even without content changes", () => {

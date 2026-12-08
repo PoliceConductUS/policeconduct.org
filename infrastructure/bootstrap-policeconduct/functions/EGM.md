@@ -32,8 +32,6 @@ Neither file is an ES module consumed by Node code in production. Callers:
   store associated with the function in Terraform. [router.js:const kvs = cf.kvs()]
 - KeyValueStore key contract read by the router:
   - `current`: release id served on the apex and canonical hosts. [router.js:kvs.get("current")]
-  - `current:main`: release id served on `preview.<apex>`. [router.js:"current:main"]
-  - `current:<label>`: release id served on `<label>.preview.<apex>`. [router.js:"current:" + labels[0]]
   - `r:<releaseId>:<uri>` and `r:<releaseId>:<path prefix>/*`: redirect target
     for an exact URI or a terminal wildcard prefix. [router.js:"r:" + namespace + ":"]
   - `o:<releaseId>:<path>`: marks that an override object exists for an `.html`
@@ -49,9 +47,9 @@ Neither file is an ES module consumed by Node code in production. Callers:
     `User-agent: *` / `Disallow: /`. The build's own `robots.txt` is not
     served on those hosts. [router.js:uri === "/robots.txt"]
   - Apex or canonical host: release id from `current`. [router.js:host === apexHost || host === canonicalHost]
-  - `preview.<apex>`: release id from `current:main`; 404 if the key is absent. [router.js:host === "preview." + apexHost]
-  - `<label>.preview.<apex>` where the label matches `^[a-z0-9-]+$`: release id
-    from `current:<label>`; 404 if the key is absent. [router.js:labels[1] === "preview"]
+  - Static requests to bare `preview.<apex>` return 404. [router.js:labels.slice(2).join(".") !== apexHost]
+  - `<label>.preview.<apex>` and `<label>.release.<apex>` use the label as the
+    folder name. [router.js:releaseId = labels[0]]
   - Any other host, including `<label>.builds.<apex>`: 404. [router.js:labels.slice(2).join(".") !== apexHost]
 - Redirect lookup `mappedTarget(namespace, uri)`: exact key first, then terminal
   `/*` patterns probed from the longest path prefix to the shortest; returns the
@@ -85,8 +83,8 @@ Neither file is an ES module consumed by Node code in production. Callers:
   - cannot be decoded with `decodeURIComponent`; [router.js:pathForValidation = decodeURIComponent(uri)]
   - starts with a reserved top-level prefix `builds`, `data`, `evidence`,
     `news-discovery` or `com/serpapi/landing-page-search`; [router.js:builds|data|evidence|news-discovery|com\/serpapi\/landing-page-search]
-  - has `build` or `override` as its second path segment (direct access to
-    release storage paths); [router.js:(build|override)(\/|$)]
+  - has `build`, `override`, or `redirect` as its second path segment (direct
+    access to release storage paths); [router.js:(build|override|redirect)(\/|$)]
   - contains a `.` or `..` path segment, a backslash, or a `%` after decoding. [router.js:[\\%]]
 - The apex-to-canonical redirect runs before path validation and before any
   KeyValueStore read. [router.js:apexHost !== canonicalHost]
@@ -97,9 +95,8 @@ Neither file is an ES module consumed by Node code in production. Callers:
 - A release id is rejected with 404 unless it is a non-empty string, is not `.`
   or `..`, contains no `/` or `\`, and contains no control characters (code
   below 32, or 127). [router.js:character.charCodeAt(0) === 127]
-- Preview pointers are checked with `kvs.exists` before `kvs.get`, so a missing
-  pointer yields 404 instead of a thrown KeyValueStore error; the production
-  `current` key is read without an existence check. [router.js:kvs.exists("current:main")]
+- Only the production hostname looks up a folder in the KeyValueStore, using
+  `current`. [router.js:kvs.get("current")]
 - Redirect targets are namespaced by release id, so a redirect map belongs to
   exactly one release. [router.js:mappedTarget(releaseId, uri)]
 - Overrides apply only to paths ending in `.html`. [router.js:path.endsWith(".html")]
