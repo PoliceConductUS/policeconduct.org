@@ -457,6 +457,67 @@ export const loadReportSummaryBuildPayloads = async () => {
   return reportSummaryPayloadCache;
 };
 
+// One row per report page with a published `report` page_path row: the route
+// parameters from the report view's own segment columns, and the page's path.
+export type ReportPageRoute = {
+  administrativeArea: string;
+  category: string;
+  day: string;
+  month: string;
+  path: string;
+  place: string;
+  slug: string;
+  year: string;
+};
+
+export const loadReportPageRoutes = async (): Promise<ReportPageRoute[]> =>
+  withDb(async (client) => {
+    const rows = (
+      await client.query<{
+        area_segment: string;
+        day: string;
+        month: string;
+        path: string;
+        place_level: string;
+        place_segment: string;
+        review_id: string;
+        slug: string;
+        state_segment: string;
+        year: string;
+      }>(
+        `
+          select v.review_id, v.slug, v.place_level, v.state_segment,
+                 v.area_segment, v.place_segment, v.year, v.month, v.day,
+                 report_path.path
+          from public.site_report_page v
+          join public.page_path report_path
+            on report_path.page_type = 'report'
+           and report_path.entity_kind = 'Review'
+           and report_path.entity_id = v.review_id
+           and report_path.status = 'published'
+          order by report_path.path
+        `,
+      )
+    ).rows;
+    return rows.map((row) => {
+      if (row.place_level !== "place") {
+        throw new Error(
+          `Report ${row.review_id} is at ${row.place_level} level, not a place.`,
+        );
+      }
+      return {
+        administrativeArea: row.area_segment,
+        category: row.state_segment,
+        day: row.day,
+        month: row.month,
+        path: row.path,
+        place: row.place_segment,
+        slug: row.slug,
+        year: row.year,
+      };
+    });
+  });
+
 // One row per report archive route with a published page_path row: the
 // `reports/` topic page of a scope (page_type topic) and its dated pages
 // (page_type report_archive). Each row's reports come from

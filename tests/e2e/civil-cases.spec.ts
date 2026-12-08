@@ -47,6 +47,132 @@ test.describe("civil cases", () => {
   });
 });
 
+// A case page exists, and the case is listed, exactly when its civil_case
+// page_path row is published. A person or agency on a case page is a link
+// exactly when its own page_path row is published, and text otherwise.
+test.describe("civil cases follow page_path", () => {
+  test("/civil-cases/ lists reached cases only", async ({ page }) => {
+    const { Client } = await import("pg");
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    try {
+      const { rows } = await client.query<{
+        path: string;
+        published: boolean;
+      }>(`
+        select '/civil-cases/' || v.slug || '/' as path,
+          exists (
+            select 1 from public.page_path p
+            where p.page_type = 'civil_case' and p.entity_kind = 'CivilCase'
+              and p.entity_id = v.civil_case_id and p.status = 'published'
+          ) as published
+        from public.site_civil_case_page v
+        order by published, path
+      `);
+      const publishedCount = rows.filter((row) => row.published).length;
+      expect(publishedCount).toBeGreaterThan(0);
+
+      await page.goto("/civil-cases/");
+      const listed = await page
+        .locator(".profile-record-title a")
+        .evaluateAll((links) =>
+          links.map((link) => link.getAttribute("href") || ""),
+        );
+      expect(listed.length).toBe(Math.min(25, publishedCount));
+      const published = new Set(
+        rows.filter((row) => row.published).map((row) => row.path),
+      );
+      for (const href of listed) {
+        expect(published.has(href), href).toBe(true);
+      }
+
+      // An unpublished case has no page; the first unpublished row (if any)
+      // and the first published row are checked.
+      const unpublished = rows.find((row) => !row.published);
+      if (unpublished) {
+        const response = await page.goto(unpublished.path);
+        expect(response?.status()).toBe(404);
+      }
+      const response = await page.goto(rows.find((row) => row.published)!.path);
+      expect(response?.status()).toBe(200);
+    } finally {
+      await client.end();
+    }
+  });
+
+  test("an unreached officer or agency on a civil-case page renders as text", async ({
+    page,
+  }) => {
+    const { Client } = await import("pg");
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    try {
+      // Cases with an unreached person or agency come first, then a few
+      // ordinary cases, so the page cost stays well under the test budget.
+      const { rows } = await client.query<{
+        case_path: string;
+        kind: "personnel" | "agency";
+        name: string;
+        published: boolean;
+      }>(`
+        with parties as (
+          select distinct v.civil_case_id, v.civil_case_path as case_path,
+            'personnel' as kind,
+            concat_ws(' ', v.first_name, v.last_name) as name,
+            exists (
+              select 1 from public.page_path p
+              where p.page_type = 'personnel' and p.entity_kind = 'Personnel'
+                and p.entity_id = v.personnel_id and p.status = 'published'
+            ) as published
+          from public.site_civil_case_personnel v
+          union
+          select distinct v.civil_case_id, v.civil_case_path, 'agency',
+            v.agency_name,
+            exists (
+              select 1 from public.page_path p
+              where p.page_type = 'agency' and p.entity_kind = 'Agency'
+                and p.entity_id = v.agency_id and p.status = 'published'
+            )
+          from public.site_civil_case_personnel v
+        ),
+        chosen as (
+          select civil_case_id from parties
+          group by civil_case_id
+          order by bool_or(not published) desc, civil_case_id
+          limit 10
+        )
+        select p.case_path, p.kind, p.name, p.published
+        from parties p
+        join chosen using (civil_case_id)
+        order by p.case_path, p.kind, p.name
+      `);
+      expect(rows.length).toBeGreaterThan(0);
+      const byCase = new Map<string, typeof rows>();
+      for (const row of rows) {
+        byCase.set(row.case_path, [...(byCase.get(row.case_path) ?? []), row]);
+      }
+      for (const [casePath, parties] of byCase) {
+        await page.goto(casePath);
+        const article = page.locator("article");
+        for (const party of parties) {
+          await expect(article).toContainText(party.name);
+          const links = article.getByRole("link", {
+            name: party.name,
+            exact: true,
+          });
+          if (party.published) {
+            expect(await links.count(), party.name).toBeGreaterThan(0);
+          } else {
+            await expect(links, party.name).toHaveCount(0);
+          }
+        }
+      }
+    } finally {
+      await client.end();
+    }
+  });
+});
+
 test("renders complaint summaries with a compact source link", async ({
   page,
 }) => {
@@ -57,11 +183,21 @@ test("renders complaint summaries with a compact source link", async ({
   await client.connect();
   try {
     const { rows } = await client.query(
-      "select slug, ai_complaint_summary from public.civil_cases where ai_complaint_summary is not null order by id",
+      `select c.slug, c.ai_complaint_summary
+        from public.civil_cases c
+        join public.page_path p
+          on p.page_type = 'civil_case' and p.entity_kind = 'CivilCase'
+         and p.entity_id = c.id and p.status = 'published'
+        where c.ai_complaint_summary is not null order by c.id`,
     );
     // An empty corpus still exercises omission on an ordinary case page.
     const { rows: absent } = await client.query(
-      "select slug from public.civil_cases where ai_complaint_summary is null order by id limit 1",
+      `select c.slug
+        from public.civil_cases c
+        join public.page_path p
+          on p.page_type = 'civil_case' and p.entity_kind = 'CivilCase'
+         and p.entity_id = c.id and p.status = 'published'
+        where c.ai_complaint_summary is null order by c.id limit 1`,
     );
     for (const row of rows) {
       await page.goto(`/civil-cases/${row.slug}/`);

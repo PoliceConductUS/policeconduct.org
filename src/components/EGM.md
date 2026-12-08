@@ -167,6 +167,10 @@ of this directory.
   `unavailability: ComplaintSummaryUnavailability | null`; the message depends
   on `reason` (`missing_copy`, `available_unsummarized`, or anything else).
   `[ComplaintSummaryUnavailable.astro:available_unsummarized]`
+- `CivilCaseParties`: props `officers: CivilCaseDetailOfficer[]` and
+  `agencies: CivilCaseDetailAgency[]`; each person or agency is a link when its
+  `path` is set and text otherwise.
+  `[CivilCaseParties.astro:officer.path ?]`
 - `CoverageLinks`: prop `links: CoverageLink[]`.
   `[CoverageLinks.astro:CoverageLink]`
 - `DataAnnotationIndex`: props `base`, `view` (one element of the
@@ -185,6 +189,10 @@ of this directory.
   `facts: ReportDetailFacts`; reads `whatHappened`, `feelings`,
   `desiredOutcome`, `whatElse` and `purpose`.
   `[ReportNarrative.astro:ReportDetailFacts]`
+- `ReportPeople`: props `officers` and `relatedCases` from
+  `ReportDetailModel`; each person, agency and related case is a link when its
+  path is set and text otherwise.
+  `[ReportPeople.astro:entry.personnelPath ?]`
 
 ### Action, analytics and prefill components
 

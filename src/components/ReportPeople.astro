@@ -1,0 +1,48 @@
+---
+import type { ReportDetailModel } from "#src/lib/report-detail.js";
+
+type Props = {
+  officers: ReportDetailModel["officers"];
+  relatedCases: ReportDetailModel["relatedCases"];
+};
+
+const { officers, relatedCases } = Astro.props as Props;
+---
+
+<h3>People involved</h3>
+{officers.map((entry) => {
+  const name = [entry.firstName, entry.lastName].filter(Boolean).join(" ");
+  const fullName = entry.suffix ? `${name} ${entry.suffix}` : name;
+  return (
+    <p>
+      {entry.personnelPath ? (
+        <a href={entry.personnelPath}>{fullName}</a>
+      ) : (
+        <span>{fullName}</span>
+      )}
+      {entry.title ? ` — ${entry.title}` : ""}
+      {entry.badge ? ` — Badge ${entry.badge}` : ""}
+      {" · "}
+      {entry.agencyPath ? (
+        <a href={entry.agencyPath}>{entry.agencyName}</a>
+      ) : (
+        <span>{entry.agencyName}</span>
+      )}
+    </p>
+  );
+})}
+
+{relatedCases.length ? (
+  <>
+    <h3>Related cases</h3>
+    {relatedCases.map((civilCase) => (
+      <p>
+        {civilCase.path ? (
+          <a href={civilCase.path}>{civilCase.title}</a>
+        ) : (
+          <span>{civilCase.title}</span>
+        )}
+      </p>
+    ))}
+  </>
+) : null}

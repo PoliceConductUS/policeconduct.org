@@ -6,12 +6,11 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 
 ## Interface
 
-- Route `/civil-cases/{slug}/`: the case path is built from the slug stored on the loaded case. ``[index.astro:const casePath = `/civil-cases/${data.civilCase.slug}/`;]``
-- `getStaticPaths` runs a SQL query through `withDb` from `src/lib/db.js` that selects `slug` from `public.civil_cases`. `[index.astro:from public.civil_cases]`
-- The `getStaticPaths` query orders by filed date (newest first), then title. `[index.astro:order by filed_date desc, title]`
-- `getStaticPaths` emits one path per case with the single param `slug` and no props. `[index.astro:slug: civilCase.slug,]`
+- Route `/civil-cases/{slug}/`: the case path is built from the `slug` param and the case is reloaded by that exact path. `[index.astro:const casePath = `/civil-cases/${slug}/`;]`
+- `getStaticPaths` emits one path per entry of `loadCivilCaseList()` (`src/lib/data/civil-cases.js`): the cases whose `civil_case` `page_path` row is published. `[index.astro:loadCivilCaseList]`
+- `getStaticPaths` passes the single param `slug` and no props. `[index.astro:params: { slug: civilCase.slug },]`
 - The only route param is `slug`. `[index.astro:const { slug } = Astro.params;]`
-- The render reloads the case with `loadCivilCaseDetailBySlug(slug)` from `src/lib/data/civil-litigation-detail.js`. `[index.astro:const data = await loadCivilCaseDetailBySlug(slug);]`
+- The render reloads the case with `loadCivilCaseDetail(casePath)` from `src/lib/data/civil-litigation-detail.js`. `[index.astro:const data = await loadCivilCaseDetail(casePath);]`
 - The loaded data is used as `civilCase`, `officers`, `agencies` and `coverageLinks`. `[index.astro:const coverageLinks = data.coverageLinks;]`
 - The page description joins, when present: cause number, court, filed date, up to two officer names and up to two agency names. `[index.astro:const pageDescriptionParts = []`
 - The description adds ", and others" when there are more than two officers. ``[index.astro:? `Officers: ${formatLabelList(officerNames.slice(0, 2))}${officerNames.length > 2 ? ", and others" : ""}.`]``
@@ -20,8 +19,8 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 - Structured data is a schema.org `@graph` built with `buildWebSite`, `buildContentPageNode`, `buildPublisherOrganization`, `buildGovernmentOrganizationNode` and `buildPersonNode` from `src/lib/structured-data.js`. `[index.astro:buildWebSite(siteUrl),]`
 - The content page node id is the page URL plus `#webpage`. ``[index.astro:const webpageId = `${pageUrl}#webpage`;]``
 - The `LegalCase` node id is the page URL plus `#legalcase`, and it is the main entity of the content page node. ``[index.astro:const legalCaseId = `${pageUrl}#legalcase`;]``
-- Each linked officer becomes a person node with the path `/personnel/{slug}/`. ``[index.astro:path: `/personnel/${officer.slug}/`,]``
-- Each linked agency becomes a government organization node with the path `agency.canonicalPath`. `[index.astro:path: agency.canonicalPath,]`
+- Each linked officer with a `path` becomes a person node with that path. `[index.astro:path: officer.path,]`
+- Each linked agency with a `path` becomes a government organization node with that path. `[index.astro:path: agency.path,]`
 - The `LegalCase` node gets `identifier` only when the case has a cause number. `[index.astro:? { identifier: data.civilCase.cause_number }]`
 - The `LegalCase` node gets `court` only when the case has a court. `[index.astro:...(data.civilCase.court ? { court: data.civilCase.court } : {}),]`
 - The `LegalCase` node gets `sameAs` only when the case has a primary source URL. `[index.astro:? { sameAs: [data.civilCase.primary_source_url] }]`
@@ -35,14 +34,13 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 - The fact list shows "Court" only when present. `[index.astro:<dt>Court</dt>]`
 - The fact list always shows "Filed" using `formatLongDate` from `src/lib/format.js`. `[index.astro:<dd>{formatLongDate(data.civilCase.filed_date)}</dd>]`
 - The fact list shows "Closed" only when `date_terminated` is present. `[index.astro:<dd>{formatLongDate(data.civilCase.date_terminated)}</dd>]`
-- The fact list shows "Incident location" as a link to `location_path` only when `location_path` is present. `[index.astro:<a href={data.civilCase.location_path}>]`
+- The fact list always shows "Incident location": a link to `location_path` when the location's `location` page is published, and the name as text otherwise. `[index.astro:<dt>Incident location</dt>]`
 - The fact list shows "Outcome" only when present. `[index.astro:<dd>{data.civilCase.outcome}</dd>]`
 - The fact list shows a "Primary source" link labelled "Open source" only when the case has a primary source URL. `[index.astro:label: "Primary source",]`
 - The primary source link opens in a new tab with `rel="noopener noreferrer"`. `[index.astro:<a href={item.href} target="_blank" rel="noopener noreferrer">]`
 - Renders `AiComplaintSummary` (`src/components/AiComplaintSummary.astro`) with the prop `summary` when the case has `ai_complaint_summary`. `[index.astro:<AiComplaintSummary summary={data.civilCase.ai_complaint_summary} />]`
 - Otherwise renders `ComplaintSummaryUnavailable` (`src/components/ComplaintSummaryUnavailable.astro`) with the prop `unavailability`. `[index.astro:unavailability={data.civilCase.complaint_summary_unavailability}]`
-- The "Personnel named in this case" section renders only when there are linked officers; each links to `/personnel/{slug}/` and shows the officer title when present. `[index.astro:<h2>Personnel named in this case</h2>]`
-- The "Agencies" section renders only when there are linked agencies; each links to `agency.canonicalPath` and shows city and state when present. `[index.astro:<a href={agency.canonicalPath}>{agency.name}</a>]`
+- `CivilCaseParties` (`src/components/CivilCaseParties.astro`) renders the "Personnel named in this case" and "Agencies" sections, each only when it has rows. A person or agency is a link when its `path` is set and text otherwise; the officer title and the agency city and state show when present. `[index.astro:<CivilCaseParties]`
 - The "Related links" section renders only when there are coverage links. `[index.astro:<h2>Related links</h2>]`
 - A coverage link that `getVideoEmbedUrl` (from `src/lib/video.js`) accepts links to the internal watch page `/civil-cases/{slug}/watch/{link.id}/`. ``[index.astro:? `${casePath}watch/${link.id}/`]``
 - Any other coverage link goes to its own URL in a new tab with `rel="noopener noreferrer"`. `[index.astro:getVideoEmbedUrl(link.url) ? undefined : "noopener noreferrer"]`
@@ -56,16 +54,15 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 ## Invariants
 
 - The render throws when the `slug` param is missing. `[index.astro:Civil case route requires a slug.]`
-- The render throws when no case is found for the slug, or when the loaded case's `slug` is not the `slug` param. `[index.astro:if (!data || data.civilCase.slug !== slug) {]`
+- The render throws when no published case has the path, or when the loaded case's `slug` is not the `slug` param. `[index.astro:if (!data || data.civilCase.slug !== slug) {]`
 - The render throws when the loaded case has no `filed_date`. ``[index.astro:throw new Error(`Civil case ${data.civilCase.id} is missing filed_date.`);]``
-- `location_name` is asserted non-null whenever `location_path` is present. `[index.astro:{data.civilCase.location_name!}]`
-- Route identity is carried only by the `slug` param; `getStaticPaths` passes no props. `[index.astro:return civilCases.map((civilCase: { slug: string }) => ({]`
-- Page path and canonical URL both come from the loaded case's stored slug. `[index.astro:pagePath={casePath}]`
+- Route identity is carried only by the `slug` param; `getStaticPaths` passes no props. `[index.astro:params: { slug: civilCase.slug },]`
+- Page path and canonical URL both come from the `slug` param, which the loader matched against a published `page_path` row. `[index.astro:pagePath={casePath}]`
 
 ## Side Effects
 
-- `getStaticPaths` reads the database table `public.civil_cases` through `withDb`. `[index.astro:const civilCases = await withDb(async (client) => {]`
-- Each rendered page calls `loadCivilCaseDetailBySlug()`; any data access happens inside that loader. `[index.astro:import { loadCivilCaseDetailBySlug } from "#src/lib/data/civil-litigation-detail.js";]`
+- `getStaticPaths` reads the published cases through `loadCivilCaseList()`. `[index.astro:loadCivilCaseList()]`
+- Each rendered page calls `loadCivilCaseDetail()`; any data access happens inside that loader. `[index.astro:import { loadCivilCaseDetail } from "#src/lib/data/civil-litigation-detail.js";]`
 
 ## Verification
 

@@ -8,11 +8,11 @@ Astro dynamic page for the routes `/civil-cases/{slug}/watch/{videoId}/`. It ser
 
 - Route `/civil-cases/{slug}/watch/{videoId}/`: the watch path is built from the parent path and the video id. ``[[videoId].astro:const watchPath = `${parentPath}watch/${video.id}/`;]``
 - `getStaticPaths` walks every case returned by `loadCivilCaseList()` from `src/lib/data/civil-cases.js`. `[[videoId].astro:for (const civilCase of await loadCivilCaseList()) {]`
-- For each case, `getStaticPaths` loads the case detail with `loadCivilCaseDetailBySlug(civilCase.slug)` from `src/lib/data/civil-litigation-detail.js`. `[[videoId].astro:const detail = await loadCivilCaseDetailBySlug(civilCase.slug);]`
+- For each case, `getStaticPaths` loads the case detail with `loadCivilCaseDetail(`/civil-cases/${civilCase.slug}/`)` from `src/lib/data/civil-litigation-detail.js`. `[[videoId].astro:const detail = await loadCivilCaseDetail(]`
 - `getStaticPaths` keeps only coverage links for which `getVideoEmbedUrl(link.url)` from `src/lib/video.js` returns a value. `[[videoId].astro:for (const video of detail.coverageLinks.filter((link) =>]`
 - `getStaticPaths` emits one path per such link, with the params `slug` and `videoId` and no props. `[[videoId].astro:paths.push({ params: { slug: civilCase.slug, videoId: video.id } });]`
 - Route params are `slug` and `videoId`. `[[videoId].astro:const { slug, videoId } = Astro.params;]`
-- The render reloads the case by slug with `loadCivilCaseDetailBySlug`. `[[videoId].astro:const data = await loadCivilCaseDetailBySlug(slug!);]`
+- The render reloads the case by its path with `loadCivilCaseDetail`. `[[videoId].astro:const data = await loadCivilCaseDetail(slug!);]`
 - The render picks the video with `requireWatchVideo(data.coverageLinks, videoId!)` from `src/lib/video.js`. `[[videoId].astro:const video = requireWatchVideo(data.coverageLinks, videoId!);]`
 - The parent path is `/civil-cases/{slug}/`, using the slug stored on the loaded case. ``[[videoId].astro:const parentPath = `/civil-cases/${data.civilCase.slug}/`;]``
 - Renders `WatchPage` (`src/components/WatchPage.astro`) with the props `video`, `videos`, `parentTitle`, `parentPath` and `watchPath`. `[[videoId].astro:<WatchPage]`
@@ -29,7 +29,7 @@ Astro dynamic page for the routes `/civil-cases/{slug}/watch/{videoId}/`. It ser
 
 ## Side Effects
 
-- Calls `loadCivilCaseList()` once and `loadCivilCaseDetailBySlug()` once per case in `getStaticPaths`, then `loadCivilCaseDetailBySlug()` again for each rendered page; any data access happens inside those loaders. `[[videoId].astro:import { loadCivilCaseDetailBySlug } from "#src/lib/data/civil-litigation-detail.js";]`
+- Calls `loadCivilCaseList()` once and `loadCivilCaseDetail()` once per case in `getStaticPaths`, then `loadCivilCaseDetail()` again for each rendered page; any data access happens inside those loaders. `[[videoId].astro:import { loadCivilCaseDetail } from "#src/lib/data/civil-litigation-detail.js";]`
 
 ## Verification
 

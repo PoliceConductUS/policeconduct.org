@@ -5,7 +5,6 @@ import {
   type AiComplaintSummary,
 } from "./ai-complaint-summary.js";
 import { withDb } from "#src/lib/db.js";
-import { requireAgencyCanonicalPath } from "./location-paths.js";
 
 export type CivilCaseCoverageLink = {
   id: string;
@@ -13,23 +12,22 @@ export type CivilCaseCoverageLink = {
   url: string;
 };
 
+// A person or agency is a link only when its own page_path row is published;
+// otherwise `path` is null and the page renders the name as text.
 export type CivilCaseDetailOfficer = {
   id: string;
-  title: string;
-  slug: string;
+  title: string | null;
   first_name: string;
   last_name: string | null;
+  path: string | null;
 };
 
 export type CivilCaseDetailAgency = {
   id: string;
   name: string;
-  slug: string;
   city: string | null;
   state: string | null;
-  administrative_area: string | null;
-  location_path: string | null;
-  canonicalPath: string;
+  path: string | null;
 };
 
 export type CivilCaseDetail = {
@@ -37,7 +35,7 @@ export type CivilCaseDetail = {
     id: string;
     slug: string;
     location_path: string | null;
-    location_name: string | null;
+    location_name: string;
     title: string;
     cause_number: string;
     court: string | null;
@@ -56,20 +54,49 @@ export type CivilCaseDetail = {
   coverageLinks: CivilCaseCoverageLink[];
 };
 
+const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
+
+// The case is the one whose published `civil_case` page_path row has this path.
 export const loadCivilCaseDetail = async (
-  slug: string,
+  path: string,
 ): Promise<CivilCaseDetail | null> => {
   return withDb(async (client) => {
     const civilCase = (
       await client.query(
         `
-          select c.*, lp.path as location_path, lp.display_name as location_name
-          from public.civil_cases c
-          left join public.location_path lp
-            on lp.location_path_id = c.location_path_id
-          where c.slug = $1
+          select
+            v.civil_case_id as id,
+            v.slug,
+            v.title,
+            v.cause_number,
+            v.court,
+            v.filed_date,
+            v.date_terminated,
+            v.outcome,
+            v.claims_summary,
+            v.primary_source_url,
+            v.created_at,
+            v.updated_at,
+            v.incident_location_name as location_name,
+            location_page.path as location_path,
+            c.ai_complaint_summary,
+            c.complaint_summary_unavailability
+          from public.site_civil_case_page v
+          join public.civil_cases c on c.id = v.civil_case_id
+          join public.page_path case_path
+            on case_path.page_type = 'civil_case'
+           and case_path.entity_kind = 'CivilCase'
+           and case_path.entity_id = v.civil_case_id
+           and case_path.status = 'published'
+          join public.location_path lp on lp.path = v.incident_location_path
+          left join public.page_path location_page
+            on location_page.page_type = 'location'
+           and location_page.entity_kind = 'LocationPath'
+           and location_page.entity_id = lp.location_path_id
+           and location_page.status = 'published'
+          where case_path.path = $1
         `,
-        [slug],
+        [path],
       )
     ).rows[0];
     if (!civilCase) {
@@ -80,7 +107,7 @@ export const loadCivilCaseDetail = async (
       !civilCase.claims_summary.trim()
     ) {
       throw new Error(
-        `Civil case ${civilCase.id || slug} is missing required claims_summary.`,
+        `Civil case ${civilCase.id || path} is missing required claims_summary.`,
       );
     }
 
@@ -107,61 +134,57 @@ export const loadCivilCaseDetail = async (
     ).rows.map((link: { id: string; title: string; url: string }) => ({
       ...link,
     }));
-    const officers = (
+    const officers: CivilCaseDetailOfficer[] = (
       await client.query(
         `
           select distinct
-            officer.id,
-            officer.slug,
-            officer.first_name,
-            officer.last_name,
-            agency_officer.title
-          from public.civil_case_personnel civil_case_officer
-          join public.agency_personnel agency_officer
-            on agency_officer.id = civil_case_officer.agency_personnel_id
-          join public.personnel officer
-            on officer.id = agency_officer.personnel_id
-          where civil_case_officer.civil_case_id = $1
-          order by officer.last_name, officer.first_name
+            v.personnel_id as id,
+            v.first_name,
+            v.last_name,
+            v.assignment_title as title,
+            person_path.path
+          from public.site_civil_case_personnel v
+          left join public.page_path person_path
+            on person_path.page_type = 'personnel'
+           and person_path.entity_kind = 'Personnel'
+           and person_path.entity_id = v.personnel_id
+           and person_path.status = 'published'
+          where v.civil_case_id = $1
         `,
         [civilCase.id],
       )
-    ).rows;
+    ).rows.sort(
+      (left: CivilCaseDetailOfficer, right: CivilCaseDetailOfficer) =>
+        nameCollator.compare(left.last_name ?? "", right.last_name ?? "") ||
+        nameCollator.compare(left.first_name, right.first_name) ||
+        nameCollator.compare(left.id, right.id),
+    );
 
-    const agencies = (
+    const agencies: CivilCaseDetailAgency[] = (
       await client.query(
         `
           select distinct
-            agency.id,
-            agency.name,
-            agency.slug,
+            v.agency_id as id,
+            v.agency_name as name,
             lp.display_name as city,
             agency.state,
-            area_lp.display_name as administrative_area,
-            lp.path as location_path,
-            lp.path || agency.slug || '/' as canonical_path
-          from public.civil_case_personnel civil_case_officer
-          join public.agency_personnel agency_officer
-            on agency_officer.id = civil_case_officer.agency_personnel_id
-          join public.agency agency
-            on agency.id = agency_officer.agency_id
+            agency_path.path
+          from public.site_civil_case_personnel v
+          join public.agency agency on agency.id = v.agency_id
           join public.location_path lp
             on lp.location_path_id = agency.location_path_id
-          left join public.location_path area_lp
-            on area_lp.location_path_id = lp.parent_location_path_id
-           and area_lp.level = 'administrative_area'
-          join public.build_page_payload bpp
-            on bpp.page_type = 'agency'
-           and bpp.entity_id = agency.id
-          where civil_case_officer.civil_case_id = $1
-          order by agency.name
+          left join public.page_path agency_path
+            on agency_path.page_type = 'agency'
+           and agency_path.entity_kind = 'Agency'
+           and agency_path.entity_id = v.agency_id
+           and agency_path.status = 'published'
+          where v.civil_case_id = $1
         `,
         [civilCase.id],
       )
-    ).rows.map((agency: CivilCaseDetailAgency) => ({
-      ...agency,
-      canonicalPath: requireAgencyCanonicalPath(agency),
-    }));
+    ).rows.sort((left: CivilCaseDetailAgency, right: CivilCaseDetailAgency) =>
+      nameCollator.compare(left.name, right.name),
+    );
 
     return {
       civilCase,
@@ -170,10 +193,4 @@ export const loadCivilCaseDetail = async (
       coverageLinks: civilCaseLinks,
     };
   });
-};
-
-export const loadCivilCaseDetailBySlug = async (
-  slug: string,
-): Promise<CivilCaseDetail | null> => {
-  return loadCivilCaseDetail(slug);
 };

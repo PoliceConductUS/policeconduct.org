@@ -6,7 +6,7 @@ Build-time data layer for the Astro site. The files here read the Postgres datab
 
 - Database loaders: `agencies.ts`, `agency-detail.ts`, `arrest-profiles.ts`, `build-payloads.ts`, `civic-topic-records.ts`, `civil-cases.ts`, `civil-litigation-detail.ts`, `coverage.ts`, `data-annotations.ts`, `federal-agencies.ts`, `licensing-authority.ts`, `licensing.ts`, `personnel-education.ts`, `personnel.ts`.
 - Loaders that only reuse another loader in this directory: `civic-scoped-routes.ts`, `reports.ts`, `summaries.ts`.
-- Pure functions with no input or output: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `assignment-status.js`, `civic-index.ts`, `location-paths.ts`, `release-news.ts`, `report-archives.ts`, `report-paths.ts`.
+- Pure functions with no input or output: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `assignment-status.js`, `civic-index.ts`, `location-paths.ts`, `release-news.ts`, `report-archives.ts`.
 - Static data and types: `annotation-contract.json`, `personnel-topic-config.ts`, `types.ts`.
 
 Citations have the form `[file:text]`. `file` is relative to this directory and `text` appears verbatim in that file. All SQL in this directory is `select` only. Test files (`*.test.*`) are not documented here.
@@ -114,6 +114,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `listPublished`, `path`, `state`, `stateLabel`, `topics`, and optional `administrativeArea`, `administrativeAreaKind`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `mapBounds`, `parentPath`. [build-payloads.ts:LocationPagePayload]
 - Type `ReportSummaryPayload`: the report fields copied by `loadReportSummaries` (see `reports.ts`). [build-payloads.ts:ReportSummaryPayload]
 - `loadReportArchiveRows()` reads the published `topic` rows (`reports/`) of `public.site_topic_page` and the published `report_archive` rows of `public.site_report_archive_page`, with their reports from `public.site_report_archive_report`. `loadStateMapRows()` reads `public.site_state_map`. [build-payloads.ts:loadReportArchiveRows]
+- `loadReportPageRoutes()` returns one `{ category, administrativeArea, place, year, month, day, slug, path }` per report whose `report` `public.page_path` row is published, from the segment columns of `public.site_report_page`; it throws when a report is not at a place. [build-payloads.ts:loadReportPageRoutes]
 - Type `LocationTopic`: `"civil-cases"` or `"reports"`. [build-payloads.ts:LocationTopic]
 - `loadLocationBuildPayloads(): Promise<LocationPagePayload[]>` reads `public.site_location_page` for rows whose `location` row in `public.page_path` is `published`, the `public.site_agency_page` agencies of each place, and the published `topic` rows of `public.site_topic_page` for states, areas and places. `administrativeAreaKind` and `administrativeAreaPlural` come from `administrative-area-kind.ts`, applied to each area's `display_name`. `listPublished` is true when the location's `location_list` row is `published`. [build-payloads.ts:from public.site_location_page l]
 - `loadReportSummaryBuildPayloads(): Promise<ReportSummaryPayload[]>` reads `public.site_report_page` and `public.site_report_personnel`, ordered by incident date descending then `review_id`, and throws when a report is not at a place. [build-payloads.ts:from public.site_report_page]
@@ -159,19 +160,18 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Constant `CIVIL_CASES_PAGE_SIZE = 25`. [civil-cases.ts:CIVIL_CASES_PAGE_SIZE = 25]
 - Type `CivilCaseListItem`: `id`, `slug`, `title`, `cause_number`, `court`, `filed_date`, `date_terminated`, `claims_summary`. [civil-cases.ts:export type CivilCaseListItem]
-- `loadCivilCaseList(): Promise<CivilCaseListItem[]>` reads every row of `public.civil_cases` with no filter and no limit. [civil-cases.ts:export const loadCivilCaseList]
+- `loadCivilCaseList(): Promise<CivilCaseListItem[]>` reads `public.site_civil_case_page` for the cases with a published `civil_case` `public.page_path` row, with no limit. [civil-cases.ts:export const loadCivilCaseList]
 
 ### civil-litigation-detail.ts
 
 - Type `CivilCaseCoverageLink`: `id`, `title`, `url`. [civil-litigation-detail.ts:export type CivilCaseCoverageLink]
-- Type `CivilCaseDetailOfficer`: `id`, `title`, `slug`, `first_name`, `last_name`. [civil-litigation-detail.ts:export type CivilCaseDetailOfficer]
-- Type `CivilCaseDetailAgency`: `id`, `name`, `slug`, `city`, `state`, `administrative_area`, `location_path`, `canonicalPath`. [civil-litigation-detail.ts:export type CivilCaseDetailAgency]
+- Type `CivilCaseDetailOfficer`: `id`, `title`, `first_name`, `last_name`, `path` (the published `personnel` `public.page_path` path, or null). [civil-litigation-detail.ts:export type CivilCaseDetailOfficer]
+- Type `CivilCaseDetailAgency`: `id`, `name`, `city`, `state`, `path` (the published `agency` `public.page_path` path, or null). [civil-litigation-detail.ts:export type CivilCaseDetailAgency]
 - Type `CivilCaseDetail`: `civilCase`, `officers`, `agencies`, `coverageLinks`. [civil-litigation-detail.ts:export type CivilCaseDetail]
-- `loadCivilCaseDetail(slug): Promise<CivilCaseDetail | null>` reads one case from `public.civil_cases` left-joined to `public.location_path` by slug. [civil-litigation-detail.ts:from public.civil_cases c]
+- `loadCivilCaseDetail(path): Promise<CivilCaseDetail | null>` reads the case whose published `civil_case` `public.page_path` row has that path, from `public.site_civil_case_page` joined to `public.civil_cases` (for the complaint summary columns) and `public.location_path`. `location_path` is the incident location's published `location` page path, or null; `location_name` is always set. [civil-litigation-detail.ts:from public.site_civil_case_page v]
 - `loadCivilCaseDetail` reads the case's links from `public.civil_case_links`. [civil-litigation-detail.ts:from public.civil_case_links]
-- `loadCivilCaseDetail` reads the case's people from `public.civil_case_personnel`, `public.agency_personnel` and `public.personnel`. [civil-litigation-detail.ts:from public.civil_case_personnel civil_case_officer]
-- `loadCivilCaseDetail` reads the case's agencies from `public.agency`, `public.location_path` (own and parent) and `public.build_page_payload`. [civil-litigation-detail.ts:join public.build_page_payload bpp]
-- `loadCivilCaseDetailBySlug(slug)` calls `loadCivilCaseDetail(slug)`. [civil-litigation-detail.ts:export const loadCivilCaseDetailBySlug]
+- `loadCivilCaseDetail` reads the case's people from `public.site_civil_case_personnel`, each with its own published `personnel` `public.page_path` row left-joined. [civil-litigation-detail.ts:from public.site_civil_case_personnel v]
+- `loadCivilCaseDetail` reads the case's agencies from `public.site_civil_case_personnel`, `public.agency` and `public.location_path`, with each agency's published `agency` `public.page_path` row left-joined. [civil-litigation-detail.ts:public.agency agency]
 
 ### coverage.ts
 
@@ -280,14 +280,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `ReportArchiveScope`: `"state" | "county" | "place"`. [report-archives.ts:export type ReportArchiveScope]
 - `buildReportArchiveStaticPaths(archives, reports, scope)` builds one entry per published archive row of `loadReportArchiveRows()` at that scope, and returns `{ params: { category, administrativeArea, place, parts }, props: { pagePath, breadcrumbs, reports, title } }` for each archive page. It reads no database. [report-archives.ts:export const buildReportArchiveStaticPaths]
 
-### report-paths.ts
-
-- Type `ReportDateParts`: `day`, `month`, `year`. [report-paths.ts:export type ReportDateParts]
-- `normalizeReportDate(value)` returns a `YYYY-MM-DD` string, or `""` for an empty or invalid value. [report-paths.ts:export const normalizeReportDate]
-- `getReportDateParts(value, reportId)` returns the year, month and day strings. [report-paths.ts:export const getReportDateParts]
-- `buildReportCanonicalPath(report)` returns the location path followed by `reports/{year}/{month}/{day}/{slug}/`. [report-paths.ts:export const buildReportCanonicalPath]
-- `parseLocationPathParts(locationPath, reportId)` returns `{ state, administrativeArea, place }`. [report-paths.ts:export const parseLocationPathParts]
-
 ### reports.ts
 
 - `loadReportSummaries(): Promise<ReportSummary[]>` copies each payload from `loadReportSummaryBuildPayloads()` into a `ReportSummary`. It contains no SQL. [reports.ts:export const loadReportSummaries]
@@ -309,7 +301,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - An agency's public URL is the `canonicalPath` or `canonical_path` when one is supplied; otherwise it is the location path followed by the slug. `loadAgencyFinderResults`, `loadAgencyDetail`, `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` take it from `public.site_agency_page.path`; `loadCivicTopicRecords` and `loadCivilCaseDetail` select `canonical_path` as the joined `location_path.path` plus the agency slug. `requireAgencyCanonicalPath` throws `Agency {id} is missing required location_path_id-backed URL fields` when neither can be built. [location-paths.ts:is missing required location_path_id-backed URL fields]
 - No loader in this directory reads `public.build_page_payload` for agency pages. Agency paths come from `public.site_agency_page.path` and `public.page_path`, and a related row's link is its own published `public.page_path` row. [agency-detail.ts:from public.site_agency_page ap]
-- `loadAgencyFinderResults`, `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` read `public.site_agency_page`, which holds only agencies with a published `agency` page row; `loadCivilCaseDetail` and `loadCivicTopicRecords` still inner-join `public.build_page_payload` and leave out agencies without a row, with no error. [agencies.ts:from public.site_agency_page] [civic-topic-records.ts:with scoped_agencies as (]
+- `loadAgencyFinderResults`, `loadAgencyLocationStaticPaths` and `loadAgencyLocationStaticPathsForTopic` read `public.site_agency_page`, which holds only agencies with a published `agency` page row; `loadCivicTopicRecords` still inner-joins `public.build_page_payload` and leaves out agencies without a row, with no error. [agencies.ts:from public.site_agency_page] [civic-topic-records.ts:with scoped_agencies as (]
 - `loadCivicTopicRecords` counts distinct cases linked through `public.civil_case_personnel` to the `public.agency_personnel` rows of the agencies in scope only; a person's assignments at other agencies add nothing. `loadAgencyDetail` and the federal loaders take their case sets from `public.site_civil_case_scope`. [civic-topic-records.ts:on scoped_agency.id = ao.agency_id]
 - A state licensing authority must sit on a location with `level` equal to `state` and a path of exactly one segment. `licensing-authority.ts` and `licensing.ts` check both conditions. [licensing-authority.ts:Expected exactly one state licensing authority at]
 - These loads cache a promise for the life of the process and drop it when it rejects, so the next call loads again: `loadLocationBuildPayloads`, `loadReportSummaryBuildPayloads`, `loadArrestProfilesForPersonnel`, `loadArrestProfilesForAgency`, `loadReleaseCoverage`, `loadDataAnnotations`, the full licensing load, and the two "has rows" sets for discipline and education. [build-payloads.ts:locationPayloadCache = null;] [licensing.ts:allLicensingPromise = null;] [personnel-education.ts:educatedPersonnelPromise = null;]
@@ -534,15 +526,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Each archive keeps reports in input order; archives with no reports are removed. [report-archives.ts:.filter((archive) => archive.reports.length)]
 - Every report needs a complete date. Scope membership, route params and page paths use the `state`, `administrativeAreaSlug` and `placeSlug` fields the build projection recorded for the report; the file does not parse the report's location path. [report-archives.ts:report.administrativeAreaSlug !== params.administrativeArea]
 
-### report-paths.ts
-
-- Throws `Report {id} is missing a complete incident date.` [report-paths.ts:is missing a complete incident date.]
-- Throws `Report {id} is missing location_path.path.` [report-paths.ts:is missing location_path.path.]
-- Throws `Report {id} location path must end with "/".` [report-paths.ts:location path must end with]
-- Throws `Report {id} is missing slug.` [report-paths.ts:is missing slug.]
-- Throws `Report {id} must use a place-level location path for report URLs.` unless the path has exactly three segments. [report-paths.ts:must use a place-level location path for report URLs.]
-- A string already shaped `YYYY-MM-DD` is returned as it is; other values use the UTC day. [report-paths.ts:parsed.toISOString().slice(0, 10)]
-
 ### reports.ts
 
 - Reports are sorted newest incident date first; when dates are equal or cannot be read, by `id` with `Intl.Collator("en", { sensitivity: "base" })`. The file throws nothing and filters nothing. [reports.ts:return dateB.getTime() - dateA.getTime()]
@@ -566,14 +549,14 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Process-wide caches in `licensing.ts`: all licensing, and the set of disciplined people. [licensing.ts:let disciplinedPersonnelPromise]
 - Process-wide cache in `personnel-education.ts`: the set of people with education rows. [personnel-education.ts:let educatedPersonnelPromise]
 - Process-wide cache in `agency-detail.ts`: agency details by id, in production only. [agency-detail.ts:agencyDetailCache.set]
-- These files have no side effects at all: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `civic-index.ts`, `location-paths.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `report-paths.ts`, `types.ts`. [location-paths.ts:const trimText]
+- These files have no side effects at all: `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `civic-index.ts`, `location-paths.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `types.ts`. [location-paths.ts:const trimText]
 
 ## Verification
 
 Commands are defined in the repository root `package.json`.
 
 - Run: `npm run test:data`. It runs `src/lib/data/assignment-status.test.mjs` (covers `assignment-status.js`), `scripts/report-detail.test.mjs` and `scripts/release-news.test.mjs` (covers `release-news.ts`).
-- In the same group, `scripts/report-detail.test.mjs` loads `src/lib/report-detail.ts`, which imports `location-paths.ts` and `report-paths.ts` from this directory. [../../../scripts/report-detail.test.mjs:"./data/location-paths.js", "./data/report-paths.js"]
+- In the same group, `scripts/report-detail.test.mjs` loads `src/lib/report-detail.ts`, which imports no file from this directory.
 - Run: `npm test`. It runs every test group. The groups that reference files in this directory are:
   - `test:data`, as above.
   - `test:annotations`: `tests/unit/data-annotations.test.mjs` covers `annotation-values.js`.

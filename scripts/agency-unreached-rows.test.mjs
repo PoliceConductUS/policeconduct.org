@@ -98,6 +98,32 @@ const links = [
 ---
 <CoverageLinks links={links} />
 `,
+  "report-people": `---
+import ReportPeople from "#src/components/ReportPeople.astro";
+const officers = [
+  { firstName: "Sam", lastName: "Rivers", suffix: null, title: "Officer", badge: null, personnelPath: "/personnel/reached-person/", agencyName: "Reached Agency", agencyPath: "/example/place/reached-agency/" },
+  { firstName: "Pat", lastName: "Lee", suffix: null, title: null, badge: null, personnelPath: null, agencyName: "Unreached Agency", agencyPath: null },
+];
+const relatedCases = [
+  { id: "1", title: "Reached Case", path: "/civil-cases/reached/" },
+  { id: "2", title: "Unreached Case", path: null },
+];
+---
+<ReportPeople officers={officers} relatedCases={relatedCases} />
+`,
+  "case-parties": `---
+import CivilCaseParties from "#src/components/CivilCaseParties.astro";
+const officers = [
+  { id: "p1", first_name: "Sam", last_name: "Rivers", title: "Officer", path: "/personnel/reached-person/" },
+  { id: "p2", first_name: "Pat", last_name: "Lee", title: null, path: null },
+];
+const agencies = [
+  { id: "a1", name: "Reached Agency", city: "Place", state: "TX", path: "/example/place/reached-agency/" },
+  { id: "a2", name: "Unreached Agency", city: "Place", state: "TX", path: null },
+];
+---
+<CivilCaseParties officers={officers} agencies={agencies} />
+`,
 };
 
 test("unreached related rows render as text and rosters list one entry per person", async () => {
@@ -161,6 +187,40 @@ test("unreached related rows render as text and rosters list one entry per perso
     );
     assert.match(coverage, /<span [^>]*>\s*Pat Lee\s*<\/span>/);
     assert.doesNotMatch(coverage, /<a [^>]*>\s*Pat Lee\s*<\/a>/);
+
+    const reportPeople = await html("report-people");
+    assert.match(
+      reportPeople,
+      /<a [^>]*href="\/personnel\/reached-person\/"[^>]*>\s*Sam Rivers\s*<\/a>/,
+    );
+    assert.match(
+      reportPeople,
+      /<a [^>]*href="\/example\/place\/reached-agency\/"[^>]*>\s*Reached Agency\s*<\/a>/,
+    );
+    assert.match(reportPeople, /<span>\s*Pat Lee\s*<\/span>/);
+    assert.match(reportPeople, /<span>\s*Unreached Agency\s*<\/span>/);
+    assert.doesNotMatch(reportPeople, /<a [^>]*>\s*Pat Lee\s*<\/a>/);
+    assert.doesNotMatch(reportPeople, /<a [^>]*>\s*Unreached Agency\s*<\/a>/);
+    assert.match(
+      reportPeople,
+      /<a [^>]*href="\/civil-cases\/reached\/"[^>]*>\s*Reached Case\s*<\/a>/,
+    );
+    assert.match(reportPeople, /<span>\s*Unreached Case\s*<\/span>/);
+    assert.doesNotMatch(reportPeople, /<a [^>]*>\s*Unreached Case\s*<\/a>/);
+
+    const parties = await html("case-parties");
+    assert.match(
+      parties,
+      /<a [^>]*href="\/personnel\/reached-person\/"[^>]*>\s*Sam Rivers\s*<\/a>/,
+    );
+    assert.match(parties, /<span>\s*Pat Lee\s*<\/span>/);
+    assert.doesNotMatch(parties, /<a [^>]*>\s*Pat Lee\s*<\/a>/);
+    assert.match(
+      parties,
+      /<a [^>]*href="\/example\/place\/reached-agency\/"[^>]*>\s*Reached Agency\s*<\/a>/,
+    );
+    assert.match(parties, /<span>\s*Unreached Agency\s*<\/span>/);
+    assert.doesNotMatch(parties, /<a [^>]*>\s*Unreached Agency\s*<\/a>/);
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }

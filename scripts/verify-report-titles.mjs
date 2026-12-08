@@ -4,32 +4,31 @@ import { withDb } from "../src/lib/db.js";
 await withDb(async (client) => {
   const { rows } = await client.query(`
     select
-      payload.entity_id,
-      payload.payload->>'title' as projected_title,
+      page.review_id,
+      page.title as page_title,
       report.title as report_title,
       not exists (
         select 1
-        from jsonb_array_elements(payload.payload->'personnel') person
-        where (person->>'title') is distinct from (
-          select nullif(assignment.title, '')
-          from public.personnel personnel
-          join public.agency_personnel assignment on assignment.personnel_id = personnel.id
-          join public.review_personnel link on link.agency_personnel_id = assignment.id
-          where personnel.slug = person->>'slug' and link.review_id = report.id
-          order by link.id
-          limit 1
-        )
+        from public.site_report_personnel person
+        join public.review_personnel link on link.id = person.review_personnel_id
+        join public.agency_personnel assignment on assignment.id = link.agency_personnel_id
+        where person.review_id = page.review_id
+          and person.assignment_title is distinct from assignment.title
       ) as personnel_titles_match
-    from public.build_page_payload payload
-    join public.reviews report on report.id = payload.entity_id
-    where payload.page_type = 'report_summary'
+    from public.site_report_page page
+    join public.reviews report on report.id = page.review_id
+    join public.page_path report_path
+      on report_path.page_type = 'report'
+     and report_path.entity_kind = 'Review'
+     and report_path.entity_id = page.review_id
+     and report_path.status = 'published'
   `);
-  assert.ok(rows.length > 0, "No report projections checked.");
+  assert.ok(rows.length > 0, "No published report pages checked.");
   for (const row of rows) {
     assert.equal(
-      row.projected_title,
+      row.page_title,
       row.report_title,
-      "Report projection must preserve the report title, not a personnel title.",
+      "Report page view must preserve the report title, not a personnel title.",
     );
     assert.ok(
       row.personnel_titles_match,
@@ -37,6 +36,6 @@ await withDb(async (client) => {
     );
   }
   console.log(
-    `Verified report and personnel titles in ${rows.length} projections.`,
+    `Verified report and personnel titles in ${rows.length} published report pages.`,
   );
 });

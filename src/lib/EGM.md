@@ -102,15 +102,13 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 - `ReportDetailFacts` is a type with 13 fields, each `string | null`: `submitterRelationship`, `interactionType`, `setting`, `caseNumber`, `complaintFiled`, `bodycamRequested`, `incidentTime`, `feelings`, `charges`, `desiredOutcome`, `whatHappened`, `whatElse`, `purpose`. `[report-detail.ts:ReportDetailFacts]`
 - `buildReportFacts(report)` is pure and maps report row columns to `ReportDetailFacts` (for example `how_felt` to `feelings`). `[report-detail.ts:buildReportFacts]`
-- `ReportDetailModel` is the type `{ report, facts, canonicalPath, locationBreadcrumbs, officers, evidenceLinks, relatedCases }`. `[report-detail.ts:ReportDetailModel]`
-- `loadReportDetail(slug)` is async. It loads one report row by exact `slug` with its officer links, links, and the personnel, agencies and agency-personnel rows linked to that report, and returns a `ReportDetailModel`, or null when no report has that slug. `[report-detail.ts:loadReportDetail]`
-- `canonicalPath` comes from `buildReportCanonicalPath` with the report id, incident date, stored location path and slug. `[report-detail.ts:buildReportCanonicalPath]`
-- `locationBreadcrumbs` has `state`, `administrativeArea`, `place` and `reports`, each `{ label, href }`; the `place` href is the stored location path and the `reports` href appends `reports/` to it. `[report-detail.ts:locationBreadcrumbs]`
-- Each `officers` entry is `{ officer, agencyOfficer, agency, path, badge, ratingOverall }`, one per `review_personnel` row; `agency` gains a `canonicalPath` from `requireAgencyCanonicalPath`. `[report-detail.ts:ReportOfficerEntry]`
-- That `canonicalPath` is the agency's joined `location_path.path` plus its stored slug, selected as `canonical_path`. `[report-detail.ts:lp.path || a.slug || '/' as canonical_path]`
-- The `path` of an `officers` entry is `/personnel/<slug>/`, built from the personnel row's stored slug. `[report-detail.ts:/personnel/${officerSlug}/]`
+- `ReportDetailModel` is the type `{ report, facts, canonicalPath, breadcrumbs, officers, evidenceLinks, relatedCases }`. `[report-detail.ts:ReportDetailModel]`
+- `loadReportDetail(path)` is async. It loads the report whose published `report` `public.page_path` row has that path, from `public.site_report_page` joined to `public.reviews`, with its people from `public.site_report_personnel`, its links, and which breadcrumb pages are published. It returns a `ReportDetailModel`, or null when no published row has that path. `[report-detail.ts:loadReportDetail]`
+- `canonicalPath` is the path of the report's published `page_path` row. `[report-detail.ts:report_path.path as page_path]`
+- `breadcrumbs` is seven `{ label, href }` entries: state, administrative area, place, "Reports", year, month and day. `href` is the entry's path when its own published `public.page_path` row exists (page type `location`, `topic` or `report_archive`, entity kind `LocationPath`) and null otherwise; the page renders a null `href` as text. `[report-detail.ts:buildBreadcrumbs]`
+- Each `officers` entry is `{ firstName, lastName, suffix, title, badge, personnelPath, agencyName, agencyPath }`, one per `public.site_report_personnel` row, sorted by last name, first name and row id. `personnelPath` and `agencyPath` are the published `personnel` and `agency` `public.page_path` rows for that person and agency, or null. `[report-detail.ts:ReportOfficerEntry]`
 - Each `evidenceLinks` entry is `{ id, title, url }`. `[report-detail.ts:EvidenceLink]`
-- Each `relatedCases` entry is `{ id, title, path }`, where `id` is the link row id and `path` is `/civil-cases/<slug>/`. `[report-detail.ts:relatedCases]`
+- Each `relatedCases` entry is `{ id, title, path }`, where `id` is the link row id and `path` is the case's published `civil_case` `public.page_path` path, or null when the case is not published. `[report-detail.ts:relatedCases]`
 
 ### `sitemap-lastmod.js`
 
@@ -207,30 +205,20 @@ Shared library code for the Astro site. The files directly in this directory pro
 ### `report-detail.ts`
 
 - Fact values are kept only when they are non-blank strings; anything else becomes null. `[report-detail.ts:nullableText]`
-- The report is looked up by exact slug; a missing report returns null and runs no further queries. `[report-detail.ts:where r.slug = $1]`
-- State and area breadcrumb links are the stored `path` of the parent `location_path` rows, not parsed from the report's path. `[report-detail.ts:state_lp.path as state_or_territory_path]`
+- The report is looked up by the exact path of its published `report` `public.page_path` row; a missing report returns null and runs no further queries. `[report-detail.ts:where report_path.path = $1]`
+- Breadcrumb paths come from the view's `state_path`, `area_path` and `place_path` columns and the report's own year, month and day; no path is parsed. `[report-detail.ts:buildBreadcrumbs]`
 - Throws when the report row has no id. `[report-detail.ts:Missing id for report row]`
-- Throws when the report has no stored location path. `[report-detail.ts:is missing location_path.path.]`
-- Throws when the report location has no parent state or administrative-area `location_path` row; breadcrumb links use those rows' stored paths. `[report-detail.ts:is missing state_or_territory_path.]` `[report-detail.ts:is missing administrative_area_path.]`
-- Every `assertValue` check, including the name, personnel slug and evidence-link title and url checks, rejects only null or undefined; an empty string passes. The link id and the civil case id, title and slug are first passed through `nullableText`, so a blank value there does throw. `[report-detail.ts:value === null || value === undefined]`
-- Throws when the state name is missing. `[report-detail.ts:is missing state_or_territory_name.]`
-- Throws when the area name is missing. `[report-detail.ts:is missing administrative_area_name.]`
-- Throws when the place name is missing. `[report-detail.ts:is missing place_name.]`
+- Throws when the report has no `page_path` row path. `[report-detail.ts:is missing its page_path row.]`
+- Throws when the report view lacks `state_path`, `area_path`, `place_path`, a name, `year`, `month` or `day`. `[report-detail.ts:is missing ${field}.]`
+- Every `assertValue` check, including the evidence-link title and url checks, rejects only null or undefined; an empty string passes. The link id and the civil case id and title are first passed through `nullableText`, so a blank value there does throw. `[report-detail.ts:value === null || value === undefined]`
 - Throws when the report has no `review_personnel` rows. `[report-detail.ts:has no review_personnel records]`
-- Throws when a `review_personnel` row names an agency-personnel row that does not exist. `[report-detail.ts:Missing agency_officer]`
-- Throws when an agency-personnel row names a personnel row that does not exist. `[report-detail.ts:Missing officer]`
-- Throws when the personnel row has no slug. `[report-detail.ts:Missing slug for officer]`
-- Throws when the agency is not found. The agency list holds only agencies linked to the report that have a location path row and an `agency` page payload row. `[report-detail.ts:Missing agency]`
 - Throws when a link row has no id. `[report-detail.ts:Missing id for review_links row]`
 - A link with a `civil_case_id` is a related case only; every other link is an evidence link only. `[report-detail.ts:civil_case_id]`
 - Throws when a link names a civil case that was not found. `[report-detail.ts:Missing civil case]`
 - Throws when the linked civil case has no title. `[report-detail.ts:Missing title for civil case]`
-- Throws when the linked civil case has no slug. `[report-detail.ts:Missing slug for civil case]`
 - Throws when an evidence link has no title. `[report-detail.ts:Missing title for review_links row]`
 - Throws when an evidence link has no url. `[report-detail.ts:Missing url for review_links row]`
-- `ratingOverall` is `Number(rating_overall)`, or null when that is not a number. A null `rating_overall` therefore becomes 0, not null. `[report-detail.ts:numericRating]`
-- Errors thrown by `requireAgencyCanonicalPath` (an agency without location-path-backed URL fields) and by `buildReportCanonicalPath` (a missing slug, a location path that does not end in `/`, or an unusable incident date) are not caught. `[report-detail.ts:requireAgencyCanonicalPath(agency)]` `[report-detail.ts:buildReportCanonicalPath({]`
-- `badge` is the badge number, or null when it is empty. `[report-detail.ts:badge_number]`
+- `badge` is the badge number read from `public.agency_personnel` through `public.review_personnel`, or null when it is empty. `[report-detail.ts:ap.badge_number]`
 
 ### `sitemap-lastmod.js`
 
@@ -263,13 +251,9 @@ Shared library code for the Astro site. The files directly in this directory pro
 - `db.js` creates one shared `pg` pool at import time with `allowExitOnIdle`, a 30-second idle timeout and the pool maximum. `[db.js:allowExitOnIdle]`
 - `db.js` opens connections to the PostgreSQL server when `withDb` is called; it issues no SQL itself. `[db.js:pool.connect()]`
 - `report-detail.ts` reads, and never writes, `public.reviews`. `[report-detail.ts:public.reviews]`
-- `report-detail.ts` reads `public.location_path`. `[report-detail.ts:public.location_path]`
-- `report-detail.ts` reads `public.review_personnel`. `[report-detail.ts:public.review_personnel]`
+- `report-detail.ts` reads `public.site_report_page`, `public.site_report_personnel` and `public.page_path`. `[report-detail.ts:public.site_report_page]`
+- `report-detail.ts` reads `public.review_personnel` and `public.agency_personnel` for each person's badge number. `[report-detail.ts:public.agency_personnel]`
 - `report-detail.ts` reads `public.review_links` joined to `public.civil_cases`. `[report-detail.ts:public.review_links]`
-- `report-detail.ts` reads the `public.personnel` rows linked to the report. `[report-detail.ts:select o.*]`
-- `report-detail.ts` reads the `public.agency` rows linked to the report, joined to `public.build_page_payload`. `[report-detail.ts:public.build_page_payload]`
-- `report-detail.ts` reads the `public.agency_personnel` rows linked to the report. `[report-detail.ts:public.agency_personnel]`
-- Each of those three queries filters by the report id through `public.review_personnel`. `[report-detail.ts:where rp.review_id = $1]`
 - `sitemap-lastmod.js` reads the `published` rows of `public.page_path` and sets each path's last-modified date from its own row; a state path takes the latest of its `state_path` group, `/personnel/` and `/federal/` the latest of their rows, and `/` the latest of those. `[sitemap-lastmod.js:public.page_path]`
 - `personnel-photos.js` reads `public.personnel_photo` through `withDb`. `[personnel-photos.js:public.personnel_photo]`
 
