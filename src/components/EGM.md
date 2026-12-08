@@ -116,7 +116,8 @@ of this directory.
 
 ### Agency, personnel and record components
 
-- `AgencyPersonnelList`: props `employees` (each with optional `entry`,
+- `AgencyPersonnelList`: props `employees` (one item per person, each with
+  optional `entry`, nested `assignments`,
   `officer`, `reportCount`, and required `disciplineCount` and
   `personnelDisciplineCount`) and `counts` (`personnel`, `currentPersonnel`,
   `formerPersonnel`, `uncertainPersonnel`); renders the whole agency roster

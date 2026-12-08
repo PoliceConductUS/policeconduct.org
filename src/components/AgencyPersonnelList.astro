@@ -7,12 +7,15 @@ import { civicIndexCollator } from "#src/lib/data/civic-index.js";
 // reports); a name filter and an A–Z jump rail make a
 // several-thousand-name roster navigable without pagination. Personnel are only
 // listed at the agency level.
+type AssignmentLike = {
+  end_date?: string | null;
+  start_date?: string | null;
+  title?: string | null;
+};
+// One entry per person; the person's assignment rows at this agency are nested.
 type EmployeeLike = {
-  entry?: {
-    end_date?: string | null;
-    start_date?: string | null;
-    title?: string | null;
-  } | null;
+  entry?: AssignmentLike | null;
+  assignments?: AssignmentLike[];
   officer?: {
     first_name?: string | null;
     last_name?: string | null;
@@ -25,7 +28,7 @@ type EmployeeLike = {
 type RosterRow = {
   label: string;
   href: string | null;
-  meta: string;
+  metaLines: string[];
   search: string;
   letter: string;
   sortKey: string;
@@ -54,28 +57,35 @@ const rows: RosterRow[] = employees.map((employee) => {
   const lastName = employee.officer?.last_name || "";
   const firstName = employee.officer?.first_name || "";
   const label = [lastName, firstName].filter(Boolean).join(", ");
-  const startYear = year(employee.entry?.start_date);
-  const endYear = year(employee.entry?.end_date);
-  const tenure =
-    startYear && endYear
-      ? `${startYear}–${endYear}`
-      : endYear
-        ? `until ${endYear}`
-        : startYear
-          ? `from ${startYear}`
-          : null;
-  const rank = employee.entry?.title || null;
+  const assignmentLines = (
+    employee.assignments ?? (employee.entry ? [employee.entry] : [])
+  ).map((assignment) => {
+    const startYear = year(assignment.start_date);
+    const endYear = year(assignment.end_date);
+    const tenure =
+      startYear && endYear
+        ? `${startYear}–${endYear}`
+        : endYear
+          ? `until ${endYear}`
+          : startYear
+            ? `from ${startYear}`
+            : null;
+    return [assignment.title || null, tenure];
+  });
   const reportCount = Number(employee.reportCount || 0);
   const reports =
     reportCount > 0
       ? `${reportCount} report${reportCount === 1 ? "" : "s"}`
       : null;
-  const meta = [rank, tenure, reports].filter(Boolean).join(" · ");
+  const metaLines = assignmentLines.map((parts, index) =>
+    [...parts, index === 0 ? reports : null].filter(Boolean).join(" · "),
+  );
+  if (metaLines.length === 0) metaLines.push(reports ?? "");
 
   return {
     label,
     href: employee.officer?.path || null,
-    meta,
+    metaLines,
     disciplineCount: employee.disciplineCount,
     personnelDisciplineCount: employee.personnelDisciplineCount,
     // Fall back to the first name when a record has no surname, so it sorts and
@@ -184,17 +194,21 @@ const showTools = total >= 15;
               ) : (
                 <span class="roster-name roster-name--inert">{row.label}</span>
               )}
-              <span class="roster-meta">
-                {row.meta}
-                {row.disciplineCount > 0 && row.href && (
-                  <>
-                    {" · "}
-                    <a href={`${row.href}#discipline`}>
-                      {`${row.disciplineCount.toLocaleString("en-US")} discipline record${row.disciplineCount === 1 ? "" : "s"}`}
-                    </a>
-                  </>
-                )}
-              </span>
+              {row.metaLines.map((line, index) => (
+                <span class="roster-meta">
+                  {line}
+                  {index === row.metaLines.length - 1 &&
+                    row.disciplineCount > 0 &&
+                    row.href && (
+                      <>
+                        {line ? " · " : ""}
+                        <a href={`${row.href}#discipline`}>
+                          {`${row.disciplineCount.toLocaleString("en-US")} discipline record${row.disciplineCount === 1 ? "" : "s"}`}
+                        </a>
+                      </>
+                    )}
+                </span>
+              ))}
             </li>
           ))}
         </ul>

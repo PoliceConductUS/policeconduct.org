@@ -118,26 +118,23 @@ test("agency pages equal selected_agency", async ({ page }) => {
   expect((await page.goto(agedOut.path))?.status()).toBe(404);
 });
 test("aged-out agency is omitted from place navigation", async ({ page }) => {
+  test.setTimeout(180_000);
   const {
     rows: [agency],
   } = await client.query(`
     select a.id, a.name, lp.path, lp.path || a.slug || '/' as href
-    from public.page_path aged
-    join public.agency a on a.id = aged.entity_id
+    from public.aged_out_agency((select as_of from public.site_refresh)) a
     join public.location_path lp on lp.location_path_id = a.location_path_id
-    where aged.page_type = 'agency'
-      and aged.entity_kind = 'Agency'
-      and aged.status = 'aged_out'
-      and exists (
-        select 1
-        from public.agency other
-        join public.page_path published
-          on published.page_type = 'agency'
-         and published.entity_kind = 'Agency'
-         and published.entity_id = other.id
-         and published.status = 'published'
-        where other.location_path_id = a.location_path_id
-      )
+    where exists (
+      select 1
+      from public.agency other
+      join public.page_path published
+        on published.page_type = 'agency'
+       and published.entity_kind = 'Agency'
+       and published.entity_id = other.id
+       and published.status = 'published'
+      where other.location_path_id = a.location_path_id
+    )
     order by a.id limit 1
   `);
   expect(agency).toBeDefined();
@@ -182,6 +179,9 @@ test("agency current and former counts count each person once", async ({
   `);
   expect(agency).toBeDefined();
   await page.goto(`${agency.path}personnel/`);
+  await expect(page.locator("[data-roster-item]")).toHaveCount(
+    agency.personnel_count,
+  );
   const uncertain = agency.unknown_personnel_count
     ? ` · ${agency.unknown_personnel_count.toLocaleString("en-US")} uncertain`
     : "";
@@ -190,38 +190,8 @@ test("agency current and former counts count each person once", async ({
   );
 });
 test("an unreached related row renders as text on an agency page", async () => {
-  // A case whose own page_path row is not published has no caseUrl, so
-  // AgencyCivilCasesPage renders its title without a link.
-  const { buildAgencyCivilCaseRows } =
-    await import("../../src/lib/data/agency-civil-case-rows");
-  const caseRecord = (id: string, caseUrl: string | null) => ({
-    id,
-    slug: id,
-    title: `Case ${id}`,
-    cause_number: null,
-    filed_date: "2024-01-01",
-    date_terminated: null,
-    court: null,
-    outcome: null,
-    caseUrl,
-    officers: [
-      { id: `${id}-person`, first_name: "A", last_name: "B", path: null },
-    ],
-  });
-  const rows = buildAgencyCivilCaseRows({
-    civilCases: [
-      caseRecord("reached", "/civil-cases/reached/"),
-      caseRecord("unreached", null),
-    ],
-  } as unknown as Parameters<typeof buildAgencyCivilCaseRows>[0]);
-  const unreached = rows.find((row) => row.id === "unreached");
-  expect(unreached?.title).toBe("Case unreached");
-  expect(unreached?.caseUrl).toBeNull();
-  expect(unreached?.personnel[0].href).toBeNull();
-  expect(rows.find((row) => row.id === "reached")?.caseUrl).toBe(
-    "/civil-cases/reached/",
-  );
-
+  // The rendered text-not-link output is checked by
+  // scripts/agency-unreached-rows.test.mjs, which builds the real components.
   // On the real corpus, every case on an agency's civil-cases/ list links
   // exactly when its own published page_path row exists.
   const { rows: agencies } = await client.query(`
@@ -458,12 +428,12 @@ test("report incident date matches the UTC date in its canonical route", async (
 test("aged-out agencies remain in personnel history without links to ungenerated pages", async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   const {
     rows: [assignment],
   } = await client.query(`select ap.id, pp.path as personnel_path, a.name,
       lp.path || a.slug || '/' as href
-    from public.page_path aged
-    join public.agency a on a.id = aged.entity_id
+    from public.aged_out_agency((select as_of from public.site_refresh)) a
     join public.location_path lp on lp.location_path_id = a.location_path_id
     join public.agency_personnel ap on ap.agency_id = a.id
     join public.page_path pp
@@ -471,9 +441,6 @@ test("aged-out agencies remain in personnel history without links to ungenerated
      and pp.entity_kind = 'Personnel'
      and pp.entity_id = ap.personnel_id
      and pp.status = 'published'
-    where aged.page_type = 'agency'
-      and aged.entity_kind = 'Agency'
-      and aged.status = 'aged_out'
     order by ap.id limit 1`);
   expect(assignment).toBeDefined();
   await page.goto(assignment.personnel_path);

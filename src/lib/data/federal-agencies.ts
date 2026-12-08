@@ -20,6 +20,8 @@ const distinctCivilCaseIds = (items: { civilCaseIds: string[] }[]) => [
 
 export type FederalAgencySummary = {
   branchCount: number;
+  /** Unlinked subcount: people with a Current assignment. */
+  currentPersonnelCount: number;
   civilCaseCount: number;
   civilCaseIds: string[];
   id: string;
@@ -178,14 +180,14 @@ const topicMetricsFor = (
     return [
       {
         ...metricVisuals.personnel,
-        detail: "Linked personnel",
+        detail: "People linked to these agencies",
         key: "personnel",
         actionKind: "button",
         value: formatCount(totals.personnel),
       },
       {
         ...metricVisuals.personnelRecords,
-        detail: "Personnel records in scope",
+        detail: "Personnel records at these agencies",
         key: "personnelRecords",
         value: formatCount(totals.personnel),
       },
@@ -227,7 +229,7 @@ const topicMetricsFor = (
       },
       {
         ...metricVisuals.personnel,
-        detail: "Linked personnel",
+        detail: "People linked to these agencies",
         key: "personnel",
         value: formatCount(totals.personnel),
       },
@@ -353,8 +355,8 @@ const topicMetricsFor = (
 
 // The personnel count is the distinct people with an assignment at any of the
 // agency's offices, the length of the personnel list the agency page shows.
-// site_federal_agency_count.current_personnel_count is an unlinked subcount and
-// is not read here.
+// site_federal_agency_count.current_personnel_count is an unlinked subcount,
+// shown beside the total and never linked.
 const loadFederalAgencySummaryRows = async (slug: string | null) => {
   const rows = await withDb(async (client) => {
     return (
@@ -367,6 +369,8 @@ const loadFederalAgencySummaryRows = async (slug: string | null) => {
             page.path,
             fp.branch_count,
             fp.report_count,
+            fp.civil_case_count,
+            fp.current_personnel_count,
             (
               select count(distinct assignment.personnel_id)
               from public.site_federal_branch branch
@@ -405,12 +409,15 @@ const loadFederalAgencySummaryRows = async (slug: string | null) => {
         slug: string;
         path: string;
         branch_count: number;
+        civil_case_count: number;
         civil_case_ids: string[];
+        current_personnel_count: number;
         personnel_count: number;
         report_count: number;
       }): FederalAgencySummary => ({
         branchCount: row.branch_count,
-        civilCaseCount: row.civil_case_ids.length,
+        civilCaseCount: row.civil_case_count,
+        currentPersonnelCount: row.current_personnel_count,
         civilCaseIds: row.civil_case_ids,
         id: String(row.id),
         name: String(row.name),
@@ -571,7 +578,7 @@ export const buildFederalCivicIndex = (
         key: "personnel",
         label: metricLabels.personnelRecords,
         value: count(totals.personnel),
-        meta: "On record",
+        meta: "All personnel on record",
       },
       {
         key: "reports",
@@ -657,7 +664,7 @@ export const buildFederalAgencyIndexModel = (
       },
       {
         ...metricVisuals.personnel,
-        detail: "Linked personnel",
+        detail: "People linked to these agencies",
         key: "personnel",
         value: formatCount(totals.personnel),
       },
@@ -715,7 +722,7 @@ export const buildFederalAgencyDetailIndexModel = (
     },
     {
       ...metricVisuals.personnel,
-      detail: "Linked personnel",
+      detail: `People linked to these agencies; ${formatCount(federalAgency.currentPersonnelCount)} current`,
       href: `${federalAgency.path}personnel/`,
       actionLabel: "View details",
       key: "personnel",

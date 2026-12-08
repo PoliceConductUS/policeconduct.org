@@ -446,7 +446,7 @@ const buildAgencyDetail = async (agencyId: string) => {
     );
   };
 
-  const employees = data.assignments
+  const assignmentRows = data.assignments
     .map(
       (assignment: {
         id: string;
@@ -485,6 +485,22 @@ const buildAgencyDetail = async (agencyId: string) => {
       }),
     )
     .sort(comparePersonnelEntry);
+
+  // One roster entry per person; the person's assignment rows at this agency
+  // are nested in `assignments`, and `entry` is the first of them.
+  const employeesByPerson = new Map<
+    string,
+    (typeof assignmentRows)[number][]
+  >();
+  for (const row of assignmentRows) {
+    const rows = employeesByPerson.get(row.entry.personnel_id) ?? [];
+    rows.push(row);
+    employeesByPerson.set(row.entry.personnel_id, rows);
+  }
+  const employees = [...employeesByPerson.values()].map((rows) => ({
+    ...rows[0],
+    assignments: rows.map((row) => row.entry),
+  }));
 
   const civilCases = data.civilCases.map(
     (record: {
