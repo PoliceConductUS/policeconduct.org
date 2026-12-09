@@ -434,6 +434,82 @@ test("promote.sh explains each guard failure on standard error", () => {
   }
 });
 
+test("promote.sh replaces the bucket-root 404 page only for the production namespace", () => {
+  for (const [namespace, copies] of [
+    ["prod", true],
+    ["pr-12", false],
+  ]) {
+    const dir = mkdtempSync(join(resolve(tmpdir()), "promote-404-"));
+    try {
+      mkdirSync(join(dir, "scripts"));
+      mkdirSync(join(dir, "bin"));
+      copyFileSync(
+        new URL("promote.sh", import.meta.url),
+        join(dir, "scripts/promote.sh"),
+      );
+      writeFileSync(join(dir, "scripts/load-redirects.mjs"), "");
+      writeFileSync(
+        join(dir, "bin/aws"),
+        '#!/bin/sh\necho "$*" >> "$AWS_LOG"\necho etag\n',
+        { mode: 0o755 },
+      );
+      const awsLog = join(dir, "calls");
+      const run = spawnSync(
+        "bash",
+        [join(dir, "scripts/promote.sh"), "release-1", namespace],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${join(dir, "bin")}:${process.env.PATH}`,
+            AWS_LOG: awsLog,
+            S3_BUCKET: "fixture-site",
+            RELEASE_DATA_BUCKET: "fixture-data",
+            KVS_ARN: "fixture-kvs",
+            CLOUDFRONT_DIST_ID: "fixture-dist",
+          },
+        },
+      );
+      assert.equal(run.status, 0, run.stderr);
+      const rootCopies = readFileSync(awsLog, "utf8")
+        .split("\n")
+        .filter((line) => line.includes("s3://fixture-site/404.html"));
+      assert.equal(rootCopies.length, copies ? 1 : 0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("promote.sh accepts the same preview labels as deploy.sh", () => {
+  for (const [label, accepted] of [
+    ["a", true],
+    ["pr-12", true],
+    ["-pr", false],
+    ["pr-", false],
+    ["a".repeat(64), false],
+  ]) {
+    const run = spawnSync(
+      "bash",
+      [resolve("scripts/promote.sh"), "fix\tture", label],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          S3_BUCKET: "s",
+          RELEASE_DATA_BUCKET: "d",
+          KVS_ARN: "k",
+          CLOUDFRONT_DIST_ID: "c",
+        },
+      },
+    );
+    assert.equal(run.status, 1);
+    // An accepted label proceeds to the next guard (the release ID).
+    assert.equal(/Expected namespace/.test(run.stderr), !accepted, label);
+  }
+});
+
 test("a production release build is given the Sentry token from Parameter Store, and no other build is", () => {
   const dir = mkdtempSync(join(resolve(tmpdir()), "build-release-sentry-"));
   try {
