@@ -27,6 +27,7 @@ Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intak
 ## 7. Agency and federal pages
 
 - [ ] 7.1 `src/lib/data/agencies.ts`, `agency-detail.ts` and `federal-agencies.ts` read PR #99's agency and federal views and `page_path`; delete the `current_personnel_count > 0` filters. Rewrite `tests/e2e/civic-record-coverage.spec.ts` (line-68 test to SQL set equality with `selected_agency`, plus one 200 and one 404) and `tests/e2e/federal-parent-links.spec.ts`.
+- [ ] 7.2 `src/pages/federal/[slug]/personnel/`, `reports/` and `civil-cases/` are built only for `published` federal agency `topic` rows in `page_path`, each render reloads its row by its exact path, and `buildFederalAgencyDetailIndexModel` links those cards only to published rows; `loadFederalAgencySummaryRows` reads `site_federal_agency_page.personnel_count`. Tests in `scripts/agency-unreached-rows.test.mjs` and `tests/e2e/internal-links.spec.ts`.
 
 ## 8. Locations, topics, home and sitemap
 

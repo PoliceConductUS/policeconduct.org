@@ -30,7 +30,8 @@ Astro dynamic page for the routes `/federal/{slug}/`, one per federal agency. It
 - An office's report and civil case counts are the `report_count` and `civil_case_count` of its `public.site_federal_branch` row. `[../../../lib/data/federal-agencies.ts:branch.civil_case_count]`
 - An office row links to the office's `agency_path` from `public.site_federal_branch`; when that path is null the office renders as text. `[../../../lib/data/federal-agencies.ts:branch.agency_path as path,]`
 - The agency's civil case total is `civil_case_count` of its `public.site_federal_agency_page` row. `[../../../lib/data/federal-agencies.ts:fp.civil_case_count,]`
-- The agency's personnel count is the number of distinct people with a `public.site_assignment` row at any of its offices. `[../../../lib/data/federal-agencies.ts:select count(distinct assignment.personnel_id)]`
+- The agency's personnel count is `personnel_count` of its `public.site_federal_agency_page` row. `[../../../lib/data/federal-agencies.ts:fp.personnel_count,]`
+- The personnel, civil cases and reports metric cards link to the agency's `personnel/`, `civil-cases/` and `reports/` topic pages only when that topic's row in `public.page_path` is `published`; the link is that row's `path`. Otherwise the card shows its count as text. `[../../../lib/data/federal-agencies.ts:path ? { href: path, actionLabel: "View details" } : {};]`
 - The personnel metric detail also shows `current_personnel_count` of the `public.site_federal_agency_page` row as an unlinked "current" subcount. `[../../../lib/data/federal-agencies.ts:People linked to these agencies; ${formatCount(federalAgency.currentPersonnelCount)} current]`
 
 ## Side Effects
