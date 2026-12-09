@@ -20,8 +20,15 @@ const run = async (t, { file, row }) => {
   await writeFile(path.join(cwd, "package.json"), '{"type":"module"}');
   await writeFile(
     path.join(cwd, "src/lib/db.js"),
-    `export const withDb = (run) => run({ query: async () => ({ rows: [{ refreshed_at: ${JSON.stringify(row)} }] }) });`,
+    `import { readFileSync } from "node:fs";
+export const withDb = (run) =>
+  run({
+    query: async () => ({
+      rows: [{ refreshed_at: readFileSync("row-refreshed-at", "utf8") }],
+    }),
+  });`,
   );
+  await writeFile(path.join(cwd, "row-refreshed-at"), row);
   if (file !== undefined)
     await writeFile(path.join(cwd, ".release/refreshed-at"), file);
   return spawnSync(process.execPath, ["scripts/verify-refresh-unchanged.mjs"], {

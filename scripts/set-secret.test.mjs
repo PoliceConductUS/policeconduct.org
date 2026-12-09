@@ -13,6 +13,17 @@ import test from "node:test";
 
 const script = resolve("scripts/set-secret.mjs");
 
+// Starts the script, then sends INPUT on its standard input after a pause.
+const delayedWriter = `
+const { spawn } = require("node:child_process");
+const [script, ...args] = process.argv.slice(1);
+const child = spawn(process.execPath, [script, ...args], {
+  stdio: ["pipe", "inherit", "inherit"],
+});
+child.on("exit", (code) => process.exit(code ?? 1));
+setTimeout(() => child.stdin.end(process.env.INPUT), 300);
+`;
+
 function run(t, args, input, { delayed = false } = {}) {
   const dir = mkdtempSync(join(resolve(tmpdir()), "set-secret-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -34,16 +45,7 @@ cat > "$VALUE_LOG"
   // A delayed run pipes the value in from a writer that starts late, the way
   // `aws ssm get-parameter ... | npm run secret:set` does.
   const [command, commandArgs] = delayed
-    ? [
-        "bash",
-        [
-          "-c",
-          '(sleep 0.3; printf "%s" "$INPUT") | "$0" "$@"',
-          process.execPath,
-          script,
-          ...args,
-        ],
-      ]
+    ? [process.execPath, ["-e", delayedWriter, script, ...args]]
     : [process.execPath, [script, ...args]];
   const result = spawnSync(command, commandArgs, {
     encoding: "utf8",
