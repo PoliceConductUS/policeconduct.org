@@ -6,7 +6,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 
 ## Interface
 
-- Route `/personnel/{slug}/`: the profile path is built from the slug stored on the loaded row. ``[index.astro:const officerPath = `/personnel/${data.officer.slug}/`;]``
+- Route `/personnel/{slug}/`: the profile path is the loaded row's `page_path`, the path of its published `page_path` row; the page throws when it is missing. `[index.astro:const officerPath: string = data.page.page_path;]` `[index.astro:has no page_path.]`
 - `getStaticPaths` calls `loadPersonnelStaticPaths` in `src/lib/data/personnel.ts`, which reads `public.page_path` rows with page type `personnel`, entity kind `Personnel` and status `published` and takes the slug from the stored path; it throws on a malformed path. `[index.astro:return loadPersonnelStaticPaths();]`
 - Each emitted path has the single param `slug` and no props. `[../../../lib/data/personnel.ts:return { params: { slug: parts[1] } };]`
 - The only route param is `slug`. `[index.astro:const { slug } = Astro.params;]`
@@ -64,7 +64,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The content page node has the type `ProfilePage`, the id page URL plus `#profilepage`, and `dateModified` from the person's `updated_at`. `[index.astro:dateModified: String(data.officer.updated_at),]`
 - The person node gets `image` only when a mapped photo exists. `[index.astro:image: hasPersonnelPhoto]`
 - The person node gets `deathDate` only for a deceased person. `[index.astro:deathDate: isDeceased ? String(deceasedOnValue) : undefined,]`
-- `PageShell` (`src/layouts/PageShell.astro`) receives `title`, `description`, `pagePath`, `canonicalUrl`, `structuredData`, `searchable` and `breadcrumbs`. ``[index.astro:canonicalUrl={`/personnel/${data.officer.slug}/`}]``
+- `PageShell` (`src/layouts/PageShell.astro`) receives `title`, `description`, `pagePath`, `canonicalUrl`, `structuredData`, `searchable` and `breadcrumbs`. `[index.astro:canonicalUrl={officerPath}]`
 - `PageShell` prop `searchable` is `false`. `[index.astro:searchable={false}]`
 - `PageShell` prop `breadcrumbs` is Home, Personnel (`/personnel/`), then the person's name. `[index.astro:{ label: officerName, href: officerPath },]`
 - Renders `PrefillBootstrap` (`src/components/PrefillBootstrap.astro`). `[index.astro:<PrefillBootstrap />]`
@@ -99,7 +99,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The footer holds a `PrefillNavButton` "Submit past employer" to `/personnel/new/` with the past employer payload. `[index.astro:payload={pastEmployerPrefillPayload}]`
 - The footer holds a `PrefillNavButton` "Notify Me" to `/about/contact/` with an object payload (`whoami: "Subscriber"` and a message naming the profile path) and `data-testid="personnel-subscribe-link"`. `[index.astro:data-testid="personnel-subscribe-link"]`
 - The footer holds a `PrefillNavButton` "Claim Profile" to `/about/contact/` with the claim payload and `data-testid="personnel-claim-profile-link"`. `[index.astro:data-testid="personnel-claim-profile-link"]`
-- Renders `RecordDataNotes` (`src/components/RecordDataNotes.astro`) with `recordPath` set to the profile path. ``[index.astro:<RecordDataNotes recordPath={`/personnel/${data.officer.slug}/`} />]``
+- Renders `RecordDataNotes` (`src/components/RecordDataNotes.astro`) with `recordPath` set to the profile path. `[index.astro:<RecordDataNotes recordPath={officerPath} />]`
 - Imports the shared stylesheet `src/styles/civic-ledger.css`. `[index.astro:import "#src/styles/civic-ledger.css";]`
 - The page `<style>` block declares the panel, table and status-pill classes as `:global()` because `PersonnelAssignments.astro` also uses them. `[index.astro::global(.personnel-panel) {]`
 - [Personnel topic pages (`[topic]`)](./[topic]/_EGM.md): routes `/personnel/{slug}/reports/` and `/personnel/{slug}/civil-cases/`.
@@ -116,7 +116,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - An agency link is the path of the agency's own published `public.page_path` row; the page builds no agency path. `[../../../lib/data/personnel.ts:and page.entity_kind = 'Agency']`
 - Reports and civil cases come from the intake views `public.site_report_personnel` and `public.site_civil_case_scope`, keyed by the person's path. `[../../../lib/data/personnel.ts:where srp.personnel_path = $1]`
 - Route identity is carried only by the `slug` param; `getStaticPaths` passes no props. `[../../../lib/data/personnel.ts:return { params: { slug: parts[1] } };]`
-- Page path and canonical URL both come from the loaded row's stored slug. ``[index.astro:pagePath={`/personnel/${data.officer.slug}/`}]``
+- Page path and canonical URL both come from the loaded row's stored slug. `[index.astro:pagePath={officerPath}]`
 
 ## Side Effects
 

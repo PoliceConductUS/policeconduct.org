@@ -34,6 +34,7 @@ export type CivilCaseDetail = {
   civilCase: {
     id: string;
     slug: string;
+    page_path: string;
     location_path: string | null;
     location_name: string;
     title: string;
@@ -67,6 +68,7 @@ export const loadCivilCaseDetail = async (
           select
             v.civil_case_id as id,
             v.slug,
+            case_path.path as page_path,
             v.title,
             v.cause_number,
             v.court,

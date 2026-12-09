@@ -208,7 +208,7 @@ export const loadPersonnelPage = async (slug: string) =>
     const path = `/personnel/${slug}/`;
     const page = (
       await client.query(
-        `select pp.personnel_id, pp.path, pp.page_title, pp.page_description,
+        `select pp.personnel_id, pp.path, page.path as page_path, pp.page_title, pp.page_description,
                 pp.headline_agency_personnel_id, pp.headline_agency_id,
                 pp.headline_badge_number as badge_number,
                 pp.headline_employment_status as employment_status,

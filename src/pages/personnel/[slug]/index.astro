@@ -123,7 +123,10 @@ const reportItems = data.reports;
 const reportsTopicPath = data.topicPaths.get("reports");
 const civilCasesTopicPath = data.topicPaths.get("civil-cases");
 
-const officerPath = `/personnel/${data.officer.slug}/`;
+const officerPath: string = data.page.page_path;
+if (!officerPath) {
+  throw new Error(`Personnel ${data.officer.id} has no page_path.`);
+}
 const officerName = [
   data.officer.prefix,
   data.officer.first_name,
@@ -365,8 +368,8 @@ const structuredData = {
 <PageShell
   title={pageTitle}
   description={pageDescription}
-  pagePath={`/personnel/${data.officer.slug}/`}
-  canonicalUrl={`/personnel/${data.officer.slug}/`}
+  pagePath={officerPath}
+  canonicalUrl={officerPath}
   structuredData={structuredData}
   searchable={false}
   breadcrumbs={[
@@ -629,7 +632,7 @@ const structuredData = {
       to="/about/contact/"
       payload={{
         whoami: "Subscriber",
-        message: `Please notify me when this profile changes: /personnel/${data.officer.slug}/`,
+        message: `Please notify me when this profile changes: ${officerPath}`,
       }}
       data-testid="personnel-subscribe-link"
       class="personnel-action"
@@ -645,7 +648,7 @@ const structuredData = {
       Claim Profile
     </PrefillNavButton>
   </div>
-  <RecordDataNotes recordPath={`/personnel/${data.officer.slug}/`} />
+  <RecordDataNotes recordPath={officerPath} />
 </PageShell>
 
 <style>

@@ -34,12 +34,16 @@ const data = await loadCivilCaseDetail(casePath);
 if (!data || data.civilCase.slug !== slug) {
   throw new Error(`Civil case ${casePath} has no published page_path row.`);
 }
+const casePagePath = data.civilCase.page_path;
+if (!casePagePath) {
+  throw new Error(`Civil case ${data.civilCase.id} has no page_path.`);
+}
 const caseTitle = data.civilCase.title;
 if (!data.civilCase.filed_date) {
   throw new Error(`Civil case ${data.civilCase.id} is missing filed_date.`);
 }
 const siteUrl = getSiteUrl(Astro.site);
-const pageUrl = new URL(casePath, siteUrl).toString();
+const pageUrl = new URL(casePagePath, siteUrl).toString();
 const coverageLinks = data.coverageLinks;
 const caseMetaItems = [
   data.civilCase.primary_source_url
@@ -159,13 +163,13 @@ const structuredData = {
 <PageShell
   title={`${caseTitle} | PoliceConduct.org`}
   description={pageDescription}
-  pagePath={casePath}
-  canonicalUrl={casePath}
+  pagePath={casePagePath}
+  canonicalUrl={casePagePath}
   structuredData={structuredData}
   breadcrumbs={[
     { label: "Home", href: "/" },
     { label: "Civil cases", href: "/civil-cases/" },
-    { label: caseTitle, href: casePath },
+    { label: caseTitle, href: casePagePath },
   ]}
   eyebrow="Civil case"
   heading={caseTitle}
@@ -252,7 +256,7 @@ const structuredData = {
               <a
                 href={
                   getVideoEmbedUrl(link.url)
-                    ? `${casePath}watch/${link.id}/`
+                    ? `${casePagePath}watch/${link.id}/`
                     : link.url
                 }
                 target={getVideoEmbedUrl(link.url) ? undefined : "_blank"}
@@ -288,5 +292,5 @@ const structuredData = {
       </ul>
     </aside>
   </div>
-  <RecordDataNotes recordPath={casePath} />
+  <RecordDataNotes recordPath={casePagePath} />
 </PageShell>

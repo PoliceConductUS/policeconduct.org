@@ -25,9 +25,9 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 - The `LegalCase` node gets `court` only when the case has a court. `[index.astro:...(data.civilCase.court ? { court: data.civilCase.court } : {}),]`
 - The `LegalCase` node gets `sameAs` only when the case has a primary source URL. `[index.astro:? { sameAs: [data.civilCase.primary_source_url] }]`
 - The `LegalCase` node gets `about` references only when there is at least one linked officer or agency. `[index.astro:if (officerEntities.length || agencyEntities.length) {]`
-- `PageShell` (`src/layouts/PageShell.astro`) receives `title`, `description`, `pagePath`, `canonicalUrl`, `structuredData`, `breadcrumbs`, `eyebrow` and `heading`. `[index.astro:canonicalUrl={casePath}]`
+- `PageShell` (`src/layouts/PageShell.astro`) receives `title`, `description`, `pagePath`, `canonicalUrl`, `structuredData`, `breadcrumbs`, `eyebrow` and `heading`. `[index.astro:canonicalUrl={casePagePath}]`
 - `PageShell` prop `title` is the case title followed by `| PoliceConduct.org`. ``[index.astro:title={`${caseTitle} | PoliceConduct.org`}]``
-- `PageShell` prop `breadcrumbs` is Home, Civil cases (`/civil-cases/`), then the case title. `[index.astro:{ label: caseTitle, href: casePath },]`
+- `PageShell` prop `breadcrumbs` is Home, Civil cases (`/civil-cases/`), then the case title. `[index.astro:{ label: caseTitle, href: casePagePath },]`
 - `PageShell` prop `eyebrow` is "Civil case". `[index.astro:eyebrow="Civil case"]`
 - The `header` slot renders `EntityActionBar` (`src/components/EntityActionBar.astro`) with one action, "Suggest edit", linking to `/civil-cases/suggest-edit/`. `[index.astro:actions={[{ label: "Suggest edit", href: "/civil-cases/suggest-edit/" }]}]`
 - The fact list shows "Cause number" only when present. `[index.astro:<dt>Cause number</dt>]`
@@ -42,12 +42,12 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 - Otherwise renders `ComplaintSummaryUnavailable` (`src/components/ComplaintSummaryUnavailable.astro`) with the prop `unavailability`. `[index.astro:unavailability={data.civilCase.complaint_summary_unavailability}]`
 - `CivilCaseParties` (`src/components/CivilCaseParties.astro`) renders the "Personnel named in this case" and "Agencies" sections, each only when it has rows. A person or agency is a link when its `path` is set and text otherwise; the officer title and the agency city and state show when present. `[index.astro:<CivilCaseParties]`
 - The "Related links" section renders only when there are coverage links. `[index.astro:<h2>Related links</h2>]`
-- A coverage link that `getVideoEmbedUrl` (from `src/lib/video.js`) accepts links to the internal watch page `/civil-cases/{slug}/watch/{link.id}/`. ``[index.astro:? `${casePath}watch/${link.id}/`]``
+- A coverage link that `getVideoEmbedUrl` (from `src/lib/video.js`) accepts links to the internal watch page `/civil-cases/{slug}/watch/{link.id}/`. ``[index.astro:? `${casePagePath}watch/${link.id}/`]``
 - Any other coverage link goes to its own URL in a new tab with `rel="noopener noreferrer"`. `[index.astro:getVideoEmbedUrl(link.url) ? undefined : "noopener noreferrer"]`
 - The aside "Case notifications" links to the CourtListener home page; the page does not pick a case URL by pattern. `[index.astro:<a href="https://www.courtlistener.com/">]`
 - The aside links to the CourtListener alerts help page. `[index.astro:<a href="https://www.courtlistener.com/help/alerts/">]`
 - The aside links to `/civil-cases/suggest-edit/`. `[index.astro:<a href="/civil-cases/suggest-edit/">Suggest an edit →</a>]`
-- Renders `RecordDataNotes` (`src/components/RecordDataNotes.astro`) with `recordPath` set to the case path. `[index.astro:<RecordDataNotes recordPath={casePath} />]`
+- Renders `RecordDataNotes` (`src/components/RecordDataNotes.astro`) with `recordPath` set to the case path. `[index.astro:<RecordDataNotes recordPath={casePagePath} />]`
 - Imports the shared stylesheet `src/styles/civic-ledger.css`. `[index.astro:import "#src/styles/civic-ledger.css";]`
 - [Video watch pages (`watch`)](./watch/_EGM.md): routes `/civil-cases/{slug}/watch/{videoId}/`.
 
@@ -57,7 +57,7 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 - The render throws when no published case has the path, or when the loaded case's `slug` is not the `slug` param. `[index.astro:if (!data || data.civilCase.slug !== slug) {]` `[index.astro:has no published page_path row.]`
 - The render throws when the loaded case has no `filed_date`. ``[index.astro:throw new Error(`Civil case ${data.civilCase.id} is missing filed_date.`);]``
 - Route identity is carried only by the `slug` param; `getStaticPaths` passes no props. `[index.astro:params: { slug: civilCase.slug },]`
-- Page path and canonical URL both come from the `slug` param, which the loader matched against a published `page_path` row. `[index.astro:pagePath={casePath}]`
+- Page path and canonical URL both come from the loaded case's `page_path`, the path of its published `page_path` row; the page throws when it is missing. `[index.astro:has no page_path.]` `[index.astro:pagePath={casePagePath}]`
 
 ## Side Effects
 
