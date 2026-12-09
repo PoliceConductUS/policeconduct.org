@@ -337,8 +337,13 @@ test("coverage preserves source, publication date, notes and linked personnel", 
           notes: "Article mentions this person.",
           officers: [
             {
-              slug: "sample-person",
+              path: "/personnel/sample-person/",
               first_name: "Sample",
+              last_name: "Person",
+            },
+            {
+              path: null,
+              first_name: "Unlisted",
               last_name: "Person",
             },
           ],
@@ -357,6 +362,12 @@ test("coverage preserves source, publication date, notes and linked personnel", 
   await expect(
     page.getByRole("link", { name: "Sample Person" }),
   ).toHaveAttribute("href", "/personnel/sample-person/");
+  await expect(
+    page.getByText("Unlisted Person", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Unlisted Person" })).toHaveCount(
+    0,
+  );
   await page.setContent(await renderComponent("CoverageLinks", { links: [] }));
   await expect(
     page.getByRole("heading", { name: "News coverage" }),
