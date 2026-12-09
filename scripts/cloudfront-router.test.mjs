@@ -184,6 +184,7 @@ for (const [host, releaseId] of [
         "/data/dynamic.json",
         "/evidence/body.txt",
         "/" + releaseId + "/override/profile/index.html",
+        "/" + releaseId + "/redirect/_redirect-map.json",
         "/../data/dynamic.json",
         "/%2e%2e/data/dynamic.json",
       ]) {
