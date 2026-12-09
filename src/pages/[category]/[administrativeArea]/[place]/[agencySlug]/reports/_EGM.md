@@ -7,7 +7,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/[agenc
 ## Interface
 
 - Route `/[category]/[administrativeArea]/[place]/[agencySlug]/reports/`; route params: `category`, `administrativeArea`, `place`, `agencySlug`. No props are read. `[index.astro:Astro.params]`
-- `getStaticPaths()` returns `loadAgencyLocationStaticPathsForTopic("reports")` from `#src/lib/data/agency-detail.js` unchanged. `[index.astro:return loadAgencyLocationStaticPathsForTopic("reports");]`
+- `getStaticPaths()` returns `loadAgencyLocationStaticPathsForTopic("reports")` from `#src/lib/data/agency-detail.js` unchanged. It yields an agency only when the agency's `page_path` row of page_type `topic` for `reports/` is published. `[index.astro:return loadAgencyLocationStaticPathsForTopic("reports");]` `[../../../../../../lib/data/agency-detail.ts:own page_path row (page_type 'topic') is published.]`
 - The agency is reloaded on every render with `loadAgencyDetailByRouteParams(Astro.params)`. `[index.astro:const data = await loadAgencyDetailByRouteParams(Astro.params);]`
 - `pageReports` is the first `PAGE_SIZE` items of `data.reportedReports` (`PAGE_SIZE` from `#src/lib/pagination.js`). `[index.astro:const pageReports = data.reportedReports.slice(0, PAGE_SIZE);]`
 - `lastPage` is `Math.max(1, Math.ceil(data.reportedReports.length / PAGE_SIZE))`. `[index.astro:Math.ceil(data.reportedReports.length / PAGE_SIZE),]`

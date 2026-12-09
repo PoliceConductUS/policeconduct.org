@@ -7,7 +7,8 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/agenci
 ## Interface
 
 - Route `/[category]/[administrativeArea]/[place]/agencies/`; route params: `category`, `administrativeArea`, `place`. No props are read. `[index.astro:Astro.params.category]`
-- `getStaticPaths()` returns `loadPlaceScopedPaths()` from `#src/lib/data/civic-scoped-routes.js` unchanged. `[index.astro:return loadPlaceScopedPaths();]`
+- `getStaticPaths()` returns `loadPlaceListPaths()` from `#src/lib/data/civic-scoped-routes.js` unchanged. `[index.astro:return loadPlaceListPaths();]`
+- `loadPlaceListPaths()` yields one path per `place` location whose `location_list` row in `public.page_path` is published; a location without one gets no page. `[../../../../../lib/data/civic-scoped-routes.ts:location.level === "place" && location.listPath !== null,]` `[../../../../../lib/data/build-payloads.ts:and list_path.page_type = 'location_list']`
 - The location is reloaded on every render with `loadRequiredLocationByPath(path, "place")`, where `path` is `/${Astro.params.category}/${Astro.params.administrativeArea}/${Astro.params.place}/`. `[index.astro:"place",]`
 - The model is `await buildPlaceCivicIndex(location)`. `[index.astro:const model = await buildPlaceCivicIndex(location);]`
 - Renders `CivicChildIndexPage` (`#src/components/CivicChildIndexPage.astro`) with `currentPage={1}`, `label="Agencies"`, `model` and a `pagePath` of `model.pagePath` followed by `agencies/`. `[index.astro:currentPage={1}]` `[index.astro:label="Agencies"]` `[index.astro:model.pagePath}agencies/]`
@@ -21,7 +22,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/agenci
 
 ## Side Effects
 
-- Build-time data loading only, through `loadPlaceScopedPaths`, `loadRequiredLocationByPath` and `buildPlaceCivicIndex`. No writes, network calls or client script in this file. `[index.astro:#src/lib/data/civic-index.js]`
+- Build-time data loading only, through `loadPlaceListPaths`, `loadRequiredLocationByPath` and `buildPlaceCivicIndex`. No writes, network calls or client script in this file. `[index.astro:#src/lib/data/civic-index.js]`
 
 ## Verification
 

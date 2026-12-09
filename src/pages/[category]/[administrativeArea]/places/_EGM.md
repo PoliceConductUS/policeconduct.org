@@ -7,7 +7,8 @@ Static Astro page for the route `/[category]/[administrativeArea]/places/`. It s
 ## Interface
 
 - Route `/[category]/[administrativeArea]/places/`; route params: `category`, `administrativeArea`. No props are read. `[index.astro:Astro.params.category]`
-- `getStaticPaths()` returns `loadAdministrativeAreaScopedPaths()` from `#src/lib/data/civic-scoped-routes.js` unchanged. `[index.astro:return loadAdministrativeAreaScopedPaths();]`
+- `getStaticPaths()` returns `loadAdministrativeAreaListPaths()` from `#src/lib/data/civic-scoped-routes.js` unchanged. `[index.astro:return loadAdministrativeAreaListPaths();]`
+- `loadAdministrativeAreaListPaths()` yields one path per `administrative_area` location whose `location_list` row in `public.page_path` is published; a location without one gets no page. `[../../../../lib/data/civic-scoped-routes.ts:location.level === "administrative_area" && location.listPath !== null,]` `[../../../../lib/data/build-payloads.ts:and list_path.page_type = 'location_list']`
 - The location is reloaded on every render with `loadRequiredLocationByPath(path, "administrative_area")`, where `path` is `/${Astro.params.category}/${Astro.params.administrativeArea}/`. `[index.astro:"administrative_area",]`
 - The model is `await buildAdministrativeAreaCivicIndex(location)`. `[index.astro:const model = await buildAdministrativeAreaCivicIndex(location);]`
 - Renders `CivicChildIndexPage` (`#src/components/CivicChildIndexPage.astro`) with `currentPage={1}`, `label="Places"`, `model` and a `pagePath` of `model.pagePath` followed by `places/`. `[index.astro:currentPage={1}]` `[index.astro:label="Places"]` `[index.astro:model.pagePath}places/]`
@@ -21,7 +22,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/places/`. It s
 
 ## Side Effects
 
-- Build-time data loading only, through `loadAdministrativeAreaScopedPaths`, `loadRequiredLocationByPath` and `buildAdministrativeAreaCivicIndex`. No writes, network calls or client script in this file. `[index.astro:#src/lib/data/civic-index.js]`
+- Build-time data loading only, through `loadAdministrativeAreaListPaths`, `loadRequiredLocationByPath` and `buildAdministrativeAreaCivicIndex`. No writes, network calls or client script in this file. `[index.astro:#src/lib/data/civic-index.js]`
 
 ## Verification
 

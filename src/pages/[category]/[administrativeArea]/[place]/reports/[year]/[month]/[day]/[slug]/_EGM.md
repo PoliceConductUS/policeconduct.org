@@ -6,12 +6,12 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/report
 
 ## Interface
 
-- Route `/[category]/[administrativeArea]/[place]/reports/[year]/[month]/[day]/[slug]/`; route params: `category`, `administrativeArea`, `place`, `year`, `month`, `day`, `slug`. No props. `[index.astro:const { day, month, slug, year } = Astro.params;]`
+- Route `/[category]/[administrativeArea]/[place]/reports/[year]/[month]/[day]/[slug]/`; route params: `category`, `administrativeArea`, `place`, `year`, `month`, `day`, `slug`. No props. `[index.astro:const { administrativeArea, category, day, month, place, slug, year } =]`
 - `getStaticPaths()` emits one path per entry of `loadReportPageRoutes()` (`#src/lib/data/build-payloads.js`): the reports whose `report` `page_path` row is published. The route params are that entry's segment columns. `[index.astro:loadReportPageRoutes]`
 - The route path is built from all seven params and the report is reloaded with `loadReportDetail(routePath)` (`#src/lib/report-detail.js`). `[index.astro:const data = await loadReportDetail(routePath);]`
 - `pagePath` is `data.canonicalPath`; it is passed to `PageShell` as both `pagePath` and `canonicalUrl`. `[index.astro:const pagePath = data.canonicalPath;]`
 - `PageShell` (`#src/layouts/PageShell.astro`) props: `title` (report title plus ` | PoliceConduct.org`), `description` (`metaDescription`), `pagePath`, `canonicalUrl`, `structuredData`, `breadcrumbs`, `eyebrow="Public report"`, `heading` (report title). `[index.astro:eyebrow="Public report"]`
-- Breadcrumbs: Home, then the seven `data.breadcrumbs` entries (state, area, place, Reports, year, month, day), then the report title. An entry with a null `href` renders as text. `[index.astro:...data.breadcrumbs.map]`
+- Breadcrumbs: Home, then the seven `data.breadcrumbs` entries (state, area, place, Reports, year, month, day), then the report title. `loadReportDetail` sets an entry's `href` only when that page's `page_path` row (page_type `location`, `topic` or `report_archive`) is published; an entry with a null `href` renders as text. `[index.astro:...data.breadcrumbs.map]` ``[../../../../../../../../../lib/report-detail.ts:href: published.has(`${pageType} ${path}`) ? path : null,]``
 - `PrefillBootstrap` renders in the default slot. `[index.astro:<PrefillBootstrap />]`
 - Header slot: an `EntityActionBar` holding one `PrefillNavButton` to `/about/contact/` with payload `{ whoami: "Subscriber", message }`, where the message names `pagePath`. `[index.astro:Please notify me when this report changes:]`
 - Fact list: Incident date (with ` at <time>` when a time is present) always renders. The page shows no single report agency, because the database records none; each linked person's agency appears under "People involved". Location, Submitted by, Experience type, Setting, Complaint filed, Case number, Bodycam requested, Charges and Updated render only when their value is present. `[index.astro:<dt>Bodycam requested</dt>]`
@@ -26,7 +26,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/report
 ## Invariants
 
 - Throws `Report <path> has no published page_path row.` when `loadReportDetail` returns nothing. `[index.astro:has no published page_path row.]`
-- The watch page builds its route path from all eight params and checks it against `data.canonicalPath` plus `watch/<videoId>/`. `[watch/[videoId].astro:if (Astro.url.pathname !== watchPath)]`
+- The watch page builds the report path from the seven report params and checks the request path against `data.canonicalPath` plus `watch/<videoId>/`. `[watch/[videoId].astro:if (Astro.url.pathname !== watchPath)]`
 - Throws when `data.report.title` is not a non-blank string. `[index.astro:is missing required title.]`
 - Incident time: a value that starts with `H:MM` or `HH:MM` (later characters are ignored) is shown as a 12-hour time with AM or PM; a missing value, a value that does not match, an hour above 23 or minutes above 59 render nothing. `[index.astro:if (hour24 > 23 || minutes > 59) {]`
 - The incident date is formatted with `en-US`, long month, in UTC. `[index.astro:timeZone: "UTC",]`
