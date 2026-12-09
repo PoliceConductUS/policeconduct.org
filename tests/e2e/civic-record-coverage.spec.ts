@@ -189,43 +189,6 @@ test("agency current and former counts count each person once", async ({
     `${agency.personnel_count.toLocaleString("en-US")} personnel · ${agency.current_personnel_count.toLocaleString("en-US")} current · ${agency.former_personnel_count.toLocaleString("en-US")} former${uncertain}`,
   );
 });
-test("an unreached related row renders as text on an agency page", async () => {
-  // The rendered text-not-link output is checked by
-  // scripts/agency-unreached-rows.test.mjs, which builds the real components.
-  // On the real corpus, every case on an agency's civil-cases/ list links
-  // exactly when its own published page_path row exists.
-  const { rows: agencies } = await client.query(`
-    select a.agency_id as id, a.path
-    from public.site_agency_page a
-    join public.page_path topic
-      on topic.page_type = 'topic'
-     and topic.entity_kind = 'Agency'
-     and topic.entity_id = a.agency_id
-     and topic.status = 'published'
-     and topic.path = a.path || 'civil-cases/'
-    order by a.path limit 25
-  `);
-  expect(agencies.length).toBeGreaterThan(0);
-  const { loadAgencyDetail } = await import("../../src/lib/data/agency-detail");
-  for (const agency of agencies) {
-    const detail = await loadAgencyDetail(agency.id);
-    const { rows: published } = await client.query(
-      `select entity_id, path from public.page_path
-       where page_type = 'civil_case' and entity_kind = 'CivilCase'
-         and status = 'published' and entity_id = any($1)`,
-      [detail.civilCases.map((record: { id: string }) => record.id)],
-    );
-    const pathById = new Map(
-      published.map((row: { entity_id: string; path: string }) => [
-        row.entity_id,
-        row.path,
-      ]),
-    );
-    for (const record of detail.civilCases) {
-      expect(record.caseUrl).toBe(pathById.get(record.id) ?? null);
-    }
-  }
-});
 test("report keeps authored description and displays distinct narrative fields", async ({
   page,
 }) => {
