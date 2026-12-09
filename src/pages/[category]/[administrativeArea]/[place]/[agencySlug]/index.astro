@@ -171,26 +171,25 @@ const volunteerHref = buildHelpCollectHref(
   "agency",
   agencySlugSegment,
 );
-// The current and former counts come from the intake view site_agency_count.
-const personnelMeta =
-  counts.formerPersonnel > 0
-    ? `${formatCount(counts.formerPersonnel)} former on record`
-    : "Currently serving";
+// The counts come from the intake view site_agency_count. The linked total
+// equals the personnel/ roster length, one entry per person; the Current,
+// Unknown and Former subcounts are unlinked text.
 const personnelCell =
-  counts.currentPersonnel > 0
+  counts.personnel > 0
     ? {
-        value: formatCount(counts.currentPersonnel),
-        meta: personnelMeta,
+        value: formatCount(counts.personnel),
+        meta: [
+          `${formatCount(counts.currentPersonnel)} current`,
+          counts.uncertainPersonnel > 0
+            ? `${formatCount(counts.uncertainPersonnel)} uncertain`
+            : null,
+          `${formatCount(counts.formerPersonnel)} former`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         href: `${agencyPath}personnel/`,
-        helpCollectHref: volunteerHref,
       }
-    : counts.formerPersonnel > 0
-      ? {
-          gloss: "No current personnel on record.",
-          helpCollectHref: `${agencyPath}personnel/`,
-          helpCollectLabel: `See ${formatCount(counts.formerPersonnel)} former on record →`,
-        }
-      : { helpCollectHref: volunteerHref };
+    : { helpCollectHref: volunteerHref };
 
 type RecentItem = {
   href: string | null;
