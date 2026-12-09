@@ -113,8 +113,8 @@ local database had 0 `discipline_agency_personnel` rows
     `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/index.astro`,
     `DESIGN.md`, `tests/e2e/agency-discipline.spec.ts`,
     `tests/e2e/personnel-post-data.spec.ts`, `src/lib/data/EGM.md`,
-    `src/components/EGM.md`, `src/pages/personnel/[slug]/EGM.md`,
-    `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/EGM.md`.
+    `src/components/EGM.md`, `src/pages/personnel/[slug]/_EGM.md`,
+    `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/_EGM.md`.
   - Create: `tests/e2e/personnel-licensing.spec.ts`,
     `tests/e2e/agency-roster-license.spec.ts`.
 - Files (Phase 2, after intake ships): Modify

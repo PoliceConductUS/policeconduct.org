@@ -18,7 +18,7 @@ Missing boundaries; numeric beat names; multi-person bookings; unmapped arrests;
 Website (this repository):
 
 - Create `src/lib/data/arrest-beats.ts`, `src/components/ArrestBeatMap.astro`, `tests/e2e/arrest-beat-map.spec.ts`.
-- Modify `src/lib/data/arrest-profiles.ts`, `src/components/PersonnelArrestProfiles.astro`, `src/pages/personnel/[slug]/index.astro`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/index.astro`, `tests/e2e/agency-arrest-profiles.spec.ts`, `tests/e2e/personnel-arrest-profiles.spec.ts`. Follow-up tasks also modify `src/components/EGM.md`, `src/lib/data/EGM.md`, `src/pages/personnel/[slug]/EGM.md`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/EGM.md` and `scripts/validate-schema-contract.mjs`.
+- Modify `src/lib/data/arrest-profiles.ts`, `src/components/PersonnelArrestProfiles.astro`, `src/pages/personnel/[slug]/index.astro`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/index.astro`, `tests/e2e/agency-arrest-profiles.spec.ts`, `tests/e2e/personnel-arrest-profiles.spec.ts`. Follow-up tasks also modify `src/components/EGM.md`, `src/lib/data/EGM.md`, `src/pages/personnel/[slug]/_EGM.md`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/_EGM.md` and `scripts/validate-schema-contract.mjs`.
 - Modify `openspec/specs/arrest-records/spec.md` (restore, see tasks.md 3.6).
 
 Intake (intake repo, change `import-arrest-records`; see tasks.md section 2): the arrest tables and views, `police_beat`, beat placement in `sources/gov/irvingtx/arrests/enrichment.ts`, the agency annotation, and the transform test.

@@ -57,7 +57,7 @@
 - Modify `src/components/AgencyCivilCasesPage.astro` — take `otherJobRows`, shared last page, render both sections.
 - Modify `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/civil-cases/index.astro` and `.../civil-cases/page/[...page].astro` — pass `otherJobRows`, enumerate pages from both lists.
 - Modify `tests/e2e/civil-cases.spec.ts` — shared agency selection helper and new e2e tests.
-- Modify EGM.md contracts: `src/lib/data/EGM.md`, `src/lib/EGM.md`, `src/components/EGM.md`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/EGM.md`, `.../civil-cases/EGM.md`, `.../civil-cases/page/EGM.md`, `src/EGM.md` (line 20: the `[components/AgencyCivilCasesPage.astro:rows.length / PAGE_SIZE]` citation).
+- Modify EGM.md contracts: `src/lib/data/EGM.md`, `src/lib/EGM.md`, `src/components/EGM.md`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/_EGM.md`, `.../civil-cases/EGM.md`, `.../civil-cases/page/EGM.md`, `src/EGM.md` (line 20: the `[components/AgencyCivilCasesPage.astro:rows.length / PAGE_SIZE]` citation).
 - Modify `AGENTS.md` — the civil-case Agency bullet (task 4.6).
 
 ## Tasks
@@ -263,9 +263,9 @@
 - Modify: `src/EGM.md` (line 20: the `[components/AgencyCivilCasesPage.astro:rows.length / PAGE_SIZE]` citation)
 - Modify: `src/lib/data/EGM.md` (`agency-civil-case-rows.ts`, `agency-detail.ts` sections)
 - Modify: `src/components/EGM.md` (`AgencyCivilCasesPage`, new `AgencyStaffOtherJobCases`)
-- Modify: `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/EGM.md`
-- Modify: `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/civil-cases/EGM.md` (replace the invariant "A person's cases from other agencies are not listed." with the two-section rule)
-- Modify: `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/civil-cases/page/EGM.md`
+- Modify: `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/_EGM.md`
+- Modify: `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/civil-cases/_EGM.md` (replace the invariant "A person's cases from other agencies are not listed." with the two-section rule)
+- Modify: `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/civil-cases/page/_EGM.md`
 - Modify: `AGENTS.md`
 
 Other agents are editing EGM.md files in this worktree. Before editing each file, re-read it; edit only the lines about this change; do not reformat other sections.

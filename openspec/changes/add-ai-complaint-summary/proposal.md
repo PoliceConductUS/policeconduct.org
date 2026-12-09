@@ -51,4 +51,4 @@ Summaries and unavailability records arrive through intake corrections into exis
 Website files:
 
 - Create: `src/lib/data/ai-complaint-summary.ts`, `src/components/AiComplaintSummary.astro`, `src/components/ComplaintSummaryUnavailable.astro`, `scripts/ai-complaint-summary.test.mjs`, `scripts/ai-complaint-render.test.mjs`
-- Modify: `src/lib/data/civil-litigation-detail.ts`, `src/pages/civil-cases/[slug]/index.astro`, `src/styles/civic-ledger.css`, `scripts/validate-schema-contract.mjs`, `package.json`, `tests/e2e/civil-cases.spec.ts`, `src/components/EGM.md`, `src/lib/data/EGM.md`, `src/pages/civil-cases/[slug]/EGM.md`
+- Modify: `src/lib/data/civil-litigation-detail.ts`, `src/pages/civil-cases/[slug]/index.astro`, `src/styles/civic-ledger.css`, `scripts/validate-schema-contract.mjs`, `package.json`, `tests/e2e/civil-cases.spec.ts`, `src/components/EGM.md`, `src/lib/data/EGM.md`, `src/pages/civil-cases/[slug]/_EGM.md`

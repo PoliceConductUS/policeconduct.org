@@ -339,9 +339,9 @@ list on 2026-11-18; the spec applies it to every list.
   `agency-roster.ts`), `src/components/EGM.md` (`slice(0, 50)`, the roster
   component, and new entries for `AgencyRosterRow.astro`,
   `AgencyRosterPage.astro` and `CivicAgencyHierarchyContent.astro`),
-  `src/pages/civil-cases/EGM.md`, `src/pages/civil-cases/page/EGM.md`,
-  `src/pages/news/EGM.md`, `src/pages/news/page/EGM.md`,
-  `src/pages/federal/[slug]/personnel/EGM.md`, the agency personnel `EGM.md`
+  `src/pages/civil-cases/_EGM.md`, `src/pages/civil-cases/page/_EGM.md`,
+  `src/pages/news/_EGM.md`, `src/pages/news/page/_EGM.md`,
+  `src/pages/federal/[slug]/personnel/_EGM.md`, the agency personnel `EGM.md`
   (which also documents `roster.json.ts`), and the area civil-case route
   `EGM.md` files. Add an `EGM.md` for each new route folder.
 

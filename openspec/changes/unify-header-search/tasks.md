@@ -170,10 +170,10 @@ agency`, with no `page_path` join. Modify
       `coverage_search_no_results`. Pass: tests in 6.2.
 - [ ] 5.3 Update EGM.md files: `src/lib/client/EGM.md` (including the
       `search_results` de-duplication rule, line 128),
-      `src/pages/find-records/EGM.md`, `src/layouts/EGM.md`,
-      `src/components/EGM.md`, `src/pages/personnel/EGM.md`,
-      `src/pages/civil-cases/[slug]/EGM.md`,
-      `src/pages/civil-cases/[slug]/watch/EGM.md`, the report `watch/EGM.md`,
+      `src/pages/find-records/_EGM.md`, `src/layouts/EGM.md`,
+      `src/components/EGM.md`, `src/pages/personnel/_EGM.md`,
+      `src/pages/civil-cases/[slug]/_EGM.md`,
+      `src/pages/civil-cases/[slug]/watch/_EGM.md`, the report `watch/EGM.md`,
       `src/lib/data/EGM.md`, `scripts/EGM.md`, and the EGM.md beside each
       route file changed in 3.3-3.9. Pass: each documented field and rule
       matches the code.

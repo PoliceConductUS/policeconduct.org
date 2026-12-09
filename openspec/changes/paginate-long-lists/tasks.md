@@ -55,7 +55,7 @@
 
 ## 11. EGM contracts
 
-- [ ] 11.1 Update `src/EGM.md`, `src/lib/data/EGM.md` (including the old sort orders and a new entry for `agency-roster.ts`), `src/components/EGM.md` (including new entries for `AgencyRosterRow.astro`, `AgencyRosterPage.astro` and `CivicAgencyHierarchyContent.astro`), `src/pages/civil-cases/EGM.md`, `src/pages/civil-cases/page/EGM.md`, `src/pages/news/EGM.md`, `src/pages/news/page/EGM.md`, `src/pages/federal/[slug]/personnel/EGM.md`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/personnel/EGM.md` (also documenting `roster.json.ts`) and the three area civil-case route `EGM.md` files to the new behavior. Pass: no contract states 25 per page, `limit 200`, `slice(0, 50)` or Astro `paginate`.
+- [ ] 11.1 Update `src/EGM.md`, `src/lib/data/EGM.md` (including the old sort orders and a new entry for `agency-roster.ts`), `src/components/EGM.md` (including new entries for `AgencyRosterRow.astro`, `AgencyRosterPage.astro` and `CivicAgencyHierarchyContent.astro`), `src/pages/civil-cases/_EGM.md`, `src/pages/civil-cases/page/_EGM.md`, `src/pages/news/_EGM.md`, `src/pages/news/page/_EGM.md`, `src/pages/federal/[slug]/personnel/_EGM.md`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/personnel/_EGM.md` (also documenting `roster.json.ts`) and the three area civil-case route `EGM.md` files to the new behavior. Pass: no contract states 25 per page, `limit 200`, `slice(0, 50)` or Astro `paginate`.
 - [ ] 11.2 Add an `EGM.md` for each new route folder. Pass: each new folder has one.
 
 ## 12. DESIGN.md and AGENTS.md
