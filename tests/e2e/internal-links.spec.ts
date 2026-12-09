@@ -72,6 +72,27 @@ const samples: [string, string][] = [
      order by ap.personnel_count, topic.path limit 1`,
   ],
   [
+    "agency page with cases from staff members' other jobs",
+    `select ap.path from public.site_agency_page ap
+     where exists (
+       select 1 from public.site_agency_staff_other_civil_case other
+       where other.agency_id = ap.agency_id
+     )
+     order by ap.personnel_count, ap.agency_id limit 1`,
+  ],
+  [
+    "agency civil-cases page with cases from staff members' other jobs",
+    `select topic.path from public.page_path topic
+     join public.site_agency_page ap on ap.agency_id = topic.entity_id
+     where topic.page_type = 'topic' and topic.entity_kind = 'Agency'
+       and topic.status = 'published' and topic.path like '%/civil-cases/'
+       and exists (
+         select 1 from public.site_agency_staff_other_civil_case other
+         where other.agency_id = ap.agency_id
+       )
+     order by ap.personnel_count, topic.path limit 1`,
+  ],
+  [
     "person page",
     `select page.path from public.page_path page
      join public.page_path topic on topic.entity_kind = 'Personnel'

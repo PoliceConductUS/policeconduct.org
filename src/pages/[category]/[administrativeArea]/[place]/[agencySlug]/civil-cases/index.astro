@@ -17,4 +17,5 @@ const data = await loadAgencyDetailByRouteParams(Astro.params);
   currentPage={1}
   data={data}
   rows={buildAgencyCivilCaseRows(data)}
+  otherJobRows={data.staffOtherJobCivilCases}
 />

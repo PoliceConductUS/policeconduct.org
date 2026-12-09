@@ -1,4 +1,4 @@
-import { expect, test } from "./page-fixture";
+import { expect, test, type Locator, type Page } from "./page-fixture";
 
 test.describe("civil cases", () => {
   test("lists civil cases sorted by filing date", async ({ page }) => {
@@ -353,4 +353,367 @@ test("agency and place civil-case counts use only that agency's personnel links"
   await expect(page.locator(".list-count")).toContainText(
     `${agency.place_count.toLocaleString("en-US")} cases`,
   );
+});
+
+// Cases from staff members' other jobs (openspec agency-staff-other-job-cases).
+// The oracle reads the base tables, not the intake view the site reads: a case
+// belongs to agency A's other-jobs list when it is linked to an assignment at
+// another agency of a person who has an assignment at A, and to no assignment
+// at A. Agencies and cases are picked at run time; no row id is written here.
+const otherJobsSql = `
+  with own_cases as (
+    select distinct ap.agency_id, ccp.civil_case_id
+    from public.civil_case_personnel ccp
+    join public.agency_personnel ap on ap.id = ccp.agency_personnel_id
+  ),
+  other_links as (
+    select distinct staff.agency_id, ccp.civil_case_id, job.personnel_id,
+      job.agency_id as case_agency_id
+    from public.agency_personnel staff
+    join public.agency_personnel job
+      on job.personnel_id = staff.personnel_id
+     and job.agency_id <> staff.agency_id
+    join public.civil_case_personnel ccp on ccp.agency_personnel_id = job.id
+    where not exists (
+      select 1 from own_cases own
+      where own.agency_id = staff.agency_id
+        and own.civil_case_id = ccp.civil_case_id
+    )
+  ),
+  other_cases as (
+    select distinct agency_id, civil_case_id from other_links
+  ),
+  agencies as (
+    select a.id as agency_id, page.path,
+      (select count(*) from own_cases o where o.agency_id = a.id)::int
+        as own_count,
+      (select count(*) from other_cases o where o.agency_id = a.id)::int
+        as other_count
+    from public.agency a
+    join public.page_path page
+      on page.page_type = 'agency' and page.entity_kind = 'Agency'
+     and page.entity_id = a.id and page.status = 'published'
+  )
+`;
+
+type OtherJobsAgency = {
+  path: string;
+  own_count: number;
+  other_count: number;
+  // The published page_path path of each other-jobs case that has one.
+  other_case_paths: string[];
+  // The published page_path path of each own case that has one.
+  own_case_paths: string[];
+};
+
+const selectOtherJobsAgency = async (where: string) => {
+  const { Client } = await import("pg");
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    const { rows } = await client.query<OtherJobsAgency>(`
+      ${otherJobsSql}
+      select agencies.path, agencies.own_count, agencies.other_count,
+        coalesce((
+          select array_agg(case_page.path order by case_page.path)
+          from other_cases o
+          join public.page_path case_page
+            on case_page.page_type = 'civil_case'
+           and case_page.entity_kind = 'CivilCase'
+           and case_page.entity_id = o.civil_case_id
+           and case_page.status = 'published'
+          where o.agency_id = agencies.agency_id
+        ), '{}') as other_case_paths,
+        coalesce((
+          select array_agg(case_page.path order by case_page.path)
+          from own_cases o
+          join public.page_path case_page
+            on case_page.page_type = 'civil_case'
+           and case_page.entity_kind = 'CivilCase'
+           and case_page.entity_id = o.civil_case_id
+           and case_page.status = 'published'
+          where o.agency_id = agencies.agency_id
+        ), '{}') as own_case_paths
+      from agencies
+      where ${where}
+      order by agencies.agency_id
+      limit 1
+    `);
+    expect(rows.length, where).toBeGreaterThan(0);
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+};
+
+const OTHER_JOBS_HEADING = "Cases from staff members' other jobs";
+const OTHER_JOBS_EXPLANATION =
+  "These cases are tied to a staff member's job at another agency, not to this agency.";
+const OWN_CASES_HEADING = "Cases tied to this agency's personnel records";
+const BANNED_CLAIMS =
+  /verif|confirm|fact.?check|accura|at fault|misconduct|party|defendant|sued/i;
+const caseCountText = (count: number) =>
+  `${count.toLocaleString("en-US")} case${count === 1 ? "" : "s"}`;
+
+const expectNoCombinedTotal = async (page: Page, agency: OtherJobsAgency) => {
+  const total = agency.own_count + agency.other_count;
+  if (total === agency.own_count || total === agency.other_count) return;
+  await expect(page.locator("body")).not.toContainText(
+    new RegExp(`\\b${total.toLocaleString("en-US")} (civil )?cases?\\b`),
+  );
+};
+
+const expectNeutralSectionCopy = async (region: Locator) => {
+  const copy = [
+    await region.locator("h2").innerText(),
+    await region.locator(".civic-section-head p").innerText(),
+    await region.locator("p.civic-limit-note").innerText(),
+  ].join(" ");
+  expect(copy).not.toMatch(BANNED_CLAIMS);
+};
+
+const otherJobsHrefsOn = async (page: Page, path: string) => {
+  const response = await page.goto(path);
+  expect(response?.status(), path).toBe(200);
+  const region = page.getByRole("region", {
+    name: OTHER_JOBS_HEADING,
+    exact: true,
+  });
+  return {
+    region,
+    rows: await region.locator("tbody tr").count(),
+    hrefs: await region
+      .locator("a.row-link")
+      .evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href") || ""),
+      ),
+  };
+};
+
+test.describe("cases from staff members' other jobs", () => {
+  test("agency page lists cases from staff members' other jobs separately", async ({
+    page,
+  }) => {
+    const agency = await selectOtherJobsAgency(
+      "agencies.own_count > 0 and agencies.other_count > 0",
+    );
+    await page.goto(agency.path);
+
+    // The Civil Cases tile still shows only the agency's own cases.
+    await expect(
+      page
+        .getByRole("region", { name: /record totals$/ })
+        .locator(".stat-cell")
+        .filter({ has: page.getByText("Civil Cases", { exact: true }) })
+        .locator(".ledger-value"),
+    ).toHaveText(agency.own_count.toLocaleString("en-US"));
+
+    const region = page.getByRole("region", {
+      name: OTHER_JOBS_HEADING,
+      exact: true,
+    });
+    await expect(region).toBeVisible();
+    await expect(region).toContainText(OTHER_JOBS_EXPLANATION);
+    await expect(region.locator("p.civic-limit-note")).toHaveText(
+      caseCountText(agency.other_count),
+    );
+    await expect(region.locator(".recent-list > *")).toHaveCount(
+      Math.min(agency.other_count, 6),
+    );
+    const expected = new Set(agency.other_case_paths);
+    const hrefs = await region
+      .locator(".recent-list > a")
+      .evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href") || ""),
+      );
+    for (const href of hrefs) {
+      expect(expected.has(href), href).toBe(true);
+    }
+    await expect(
+      region.getByRole("link", {
+        name: "View all cases from staff members' other jobs",
+      }),
+    ).toHaveAttribute(
+      "href",
+      `${agency.path}civil-cases/#staff-other-job-cases`,
+    );
+    await expectNoCombinedTotal(page, agency);
+    await expectNeutralSectionCopy(region);
+  });
+
+  test("agency page with no other-jobs cases shows no other-jobs block", async ({
+    page,
+  }) => {
+    const agency = await selectOtherJobsAgency(
+      "agencies.own_count > 0 and agencies.other_count = 0",
+    );
+    await page.goto(agency.path);
+    await expect(
+      page.getByRole("region", { name: OTHER_JOBS_HEADING, exact: true }),
+    ).toHaveCount(0);
+  });
+
+  test("agency civil-cases page lists other-jobs cases in their own table", async ({
+    page,
+  }) => {
+    const agency = await selectOtherJobsAgency(
+      "agencies.own_count > 0 and agencies.other_count > 0",
+    );
+    const lastPage = Math.max(
+      Math.ceil(agency.own_count / 50),
+      Math.ceil(agency.other_count / 50),
+    );
+    const otherHrefs: string[] = [];
+    const ownHrefs: string[] = [];
+    let otherRows = 0;
+    for (let pageNumber = 1; pageNumber <= lastPage; pageNumber += 1) {
+      const path =
+        pageNumber === 1
+          ? `${agency.path}civil-cases/`
+          : `${agency.path}civil-cases/page/${pageNumber}/`;
+      const other = await otherJobsHrefsOn(page, path);
+      otherHrefs.push(...other.hrefs);
+      otherRows += other.rows;
+      ownHrefs.push(
+        ...(await page
+          .getByRole("region", { name: OWN_CASES_HEADING, exact: true })
+          .locator("a.row-link")
+          .evaluateAll((links) =>
+            links.map((link) => link.getAttribute("href") || ""),
+          )),
+      );
+      if (pageNumber === 1) {
+        await expect(
+          page.getByText(
+            `${agency.own_count.toLocaleString("en-US")} civil cases tied to this agency's personnel records.`,
+          ),
+        ).toBeVisible();
+        const region = other.region;
+        await expect(region).toContainText(OTHER_JOBS_EXPLANATION);
+        await expect(region.locator("p.civic-limit-note")).toHaveText(
+          caseCountText(agency.other_count),
+        );
+        await expectNoCombinedTotal(page, agency);
+        await expectNeutralSectionCopy(region);
+      }
+    }
+    expect(otherRows).toBe(agency.other_count);
+    expect([...otherHrefs].sort()).toEqual(agency.other_case_paths);
+    expect([...ownHrefs].sort()).toEqual(agency.own_case_paths);
+    const own = new Set(ownHrefs);
+    for (const href of otherHrefs) {
+      expect(own.has(href), href).toBe(false);
+    }
+  });
+
+  test("a shared case appears once and names every linked staff member", async ({
+    page,
+  }) => {
+    const { Client } = await import("pg");
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    let rows: {
+      agency_path: string;
+      case_path: string;
+      person_name: string;
+      case_agency_name: string;
+    }[];
+    try {
+      // A published case linked, through other jobs, to two or more people
+      // who have an assignment at one published agency.
+      rows = (
+        await client.query(`
+          ${otherJobsSql},
+          shared as (
+            select l.agency_id, l.civil_case_id
+            from other_links l
+            group by l.agency_id, l.civil_case_id
+            having count(distinct l.personnel_id) >= 2
+          ),
+          chosen as (
+            select s.agency_id, s.civil_case_id, agencies.path as agency_path,
+              case_page.path as case_path
+            from shared s
+            join agencies on agencies.agency_id = s.agency_id
+            join public.page_path case_page
+              on case_page.page_type = 'civil_case'
+             and case_page.entity_kind = 'CivilCase'
+             and case_page.entity_id = s.civil_case_id
+             and case_page.status = 'published'
+            order by s.agency_id, s.civil_case_id
+            limit 1
+          )
+          select chosen.agency_path, chosen.case_path,
+            concat_ws(' ', p.first_name, p.last_name) as person_name,
+            case_agency.name as case_agency_name
+          from chosen
+          join other_links l
+            on l.agency_id = chosen.agency_id
+           and l.civil_case_id = chosen.civil_case_id
+          join public.personnel p on p.id = l.personnel_id
+          join public.agency case_agency on case_agency.id = l.case_agency_id
+          order by person_name, case_agency_name
+        `)
+      ).rows;
+    } finally {
+      await client.end();
+    }
+    expect(rows.length).toBeGreaterThan(1);
+    const { agency_path, case_path } = rows[0];
+    const other = await otherJobsHrefsOn(page, `${agency_path}civil-cases/`);
+    expect(other.hrefs.filter((href) => href === case_path)).toHaveLength(1);
+    const row = other.region
+      .locator("tbody tr")
+      .filter({ has: page.locator(`a.row-link[href="${case_path}"]`) });
+    for (const link of rows) {
+      await expect(row).toContainText(link.person_name);
+      await expect(row).toContainText(link.case_agency_name);
+    }
+  });
+
+  test("agency with only other-jobs cases has a civil-cases page", async ({
+    page,
+  }) => {
+    const agency = await selectOtherJobsAgency(
+      "agencies.own_count = 0 and agencies.other_count > 0",
+    );
+    const other = await otherJobsHrefsOn(page, `${agency.path}civil-cases/`);
+    await expect(
+      page.getByText("0 civil cases tied to this agency's personnel records."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: OWN_CASES_HEADING, exact: true }),
+    ).toHaveCount(0);
+    expect(other.rows).toBe(Math.min(agency.other_count, 50));
+    const expected = new Set(agency.other_case_paths);
+    for (const href of other.hrefs) {
+      expect(expected.has(href), href).toBe(true);
+    }
+    await expectNoCombinedTotal(page, agency);
+  });
+
+  test("later pages follow the longer list", async ({ page }) => {
+    // The data holds an agency whose own list runs past the other-jobs list.
+    const agency = await selectOtherJobsAgency(
+      `agencies.other_count > 0
+       and ceil(agencies.own_count / 50.0) > ceil(agencies.other_count / 50.0)`,
+    );
+    const last = Math.ceil(agency.own_count / 50);
+    const other = await otherJobsHrefsOn(
+      page,
+      `${agency.path}civil-cases/page/${last}/`,
+    );
+    expect(other.rows).toBe(0);
+    await expect(other.region).toContainText("No more cases in this list.");
+    await expect(other.region.locator("table")).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("region", { name: OWN_CASES_HEADING, exact: true })
+        .locator("tbody tr"),
+    ).toHaveCount(agency.own_count - 50 * (last - 1));
+    const beyond = await page.goto(
+      `${agency.path}civil-cases/page/${last + 1}/`,
+    );
+    expect(beyond?.status()).toBe(404);
+  });
 });

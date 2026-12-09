@@ -25,8 +25,31 @@ const rows = [
   { id: "a", slug: "a", title: "Reached Case", caseUrl: "/civil-cases/a/", personnel: [], personnelNames: [] },
   { id: "b", slug: "b", title: "Unreached Case", caseUrl: null, personnel: [], personnelNames: [] },
 ];
+const otherJobRows = [
+  {
+    id: "c", slug: "c", title: "Reached Other Job Case", cause_number: null,
+    filed_date: "2020-01-01", date_terminated: null, court: null, outcome: null,
+    caseUrl: "/civil-cases/c/",
+    staff: [
+      {
+        id: "p-1", name: "Reached Staffer", href: "/personnel/reached-staffer/",
+        caseAgencies: [{ id: "x-1", name: "Reached Other Agency", href: "/example/place/reached-other-agency/" }],
+      },
+      {
+        id: "p-2", name: "Unreached Staffer", href: null,
+        caseAgencies: [{ id: "x-2", name: "Unreached Other Agency", href: null }],
+      },
+    ],
+  },
+  {
+    id: "d", slug: "d", title: "Unreached Other Job Case", cause_number: null,
+    filed_date: "2019-01-01", date_terminated: null, court: null, outcome: null,
+    caseUrl: null,
+    staff: [{ id: "p-1", name: "Reached Staffer", href: "/personnel/reached-staffer/", caseAgencies: [{ id: "x-1", name: "Reached Other Agency", href: "/example/place/reached-other-agency/" }] }],
+  },
+];
 ---
-<AgencyCivilCasesPage currentPage={1} data={${agencyData}} rows={rows} />
+<AgencyCivilCasesPage currentPage={1} data={${agencyData}} rows={rows} otherJobRows={otherJobRows} />
 `,
   "agency-reports": `---
 import AgencyReportsPage from "#src/components/AgencyReportsPage.astro";
@@ -188,6 +211,24 @@ test("unreached related rows render as text and rosters list one entry per perso
     );
     assert.match(cases, /Unreached Case/);
     assert.doesNotMatch(cases, /<a [^>]*>\s*Unreached Case\s*<\/a>/);
+    for (const [href, name] of [
+      ["/civil-cases/c/", "Reached Other Job Case"],
+      ["/personnel/reached-staffer/", "Reached Staffer"],
+      ["/example/place/reached-other-agency/", "Reached Other Agency"],
+    ]) {
+      assert.match(
+        cases,
+        new RegExp(`<a [^>]*href="${href}"[^>]*>\\s*${name}\\s*</a>`),
+      );
+    }
+    for (const name of [
+      "Unreached Other Job Case",
+      "Unreached Staffer",
+      "Unreached Other Agency",
+    ]) {
+      assert.match(cases, new RegExp(name));
+      assert.doesNotMatch(cases, new RegExp(`<a [^>]*>\\s*${name}\\s*</a>`));
+    }
 
     const reports = await html("agency-reports");
     assert.match(

@@ -1,6 +1,9 @@
 ---
 import AgencyCivilCasesPage from "#src/components/AgencyCivilCasesPage.astro";
-import { buildAgencyCivilCaseRows } from "#src/lib/data/agency-civil-case-rows.js";
+import {
+  buildAgencyCivilCaseRows,
+  lastAgencyCivilCasesPage,
+} from "#src/lib/data/agency-civil-case-rows.js";
 import { timeBuildStep } from "#src/lib/build-timing.js";
 import {
   loadAgencyDetailByRouteParams,
@@ -9,7 +12,7 @@ import {
 import { PAGE_SIZE } from "#src/lib/pagination.js";
 
 // Enumerates params only. The render reloads the agency by its route params
-// and pages its civil cases.
+// and pages both of its civil-case lists.
 export async function getStaticPaths() {
   return timeBuildStep(
     "agency civil case pagination static paths",
@@ -22,8 +25,13 @@ export async function getStaticPaths() {
 
       for (const agencyPath of agencyPaths) {
         const data = await loadAgencyDetailByRouteParams(agencyPath.params);
-        const lastPage = Math.ceil(
-          buildAgencyCivilCaseRows(data).length / PAGE_SIZE,
+        // Page N shows page N of each list; the longer list sets the last.
+        const lastPage = lastAgencyCivilCasesPage(
+          [
+            buildAgencyCivilCaseRows(data).length,
+            data.staffOtherJobCivilCases.length,
+          ],
+          PAGE_SIZE,
         );
         for (let pageNumber = 2; pageNumber <= lastPage; pageNumber += 1) {
           pages.push({
@@ -48,4 +56,5 @@ const data = await loadAgencyDetailByRouteParams(Astro.params);
   currentPage={currentPage}
   data={data}
   rows={buildAgencyCivilCaseRows(data)}
+  otherJobRows={data.staffOtherJobCivilCases}
 />

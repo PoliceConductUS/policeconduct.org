@@ -227,6 +227,10 @@ const sortRecent = (items: RecentItem[]) =>
   [...items].sort((left, right) => right.sortDate - left.sortDate).slice(0, 6);
 const recentReports = sortRecent(recentReportItems);
 const recentCases = sortRecent(recentCaseItems);
+// Cases tied to staff members' jobs at other agencies: a separate block with
+// its own count, never added to the Civil Cases tile. The rows arrive ordered.
+const staffOtherJobCases = data.staffOtherJobCivilCases.slice(0, 6);
+const staffOtherJobCount = counts.staffOtherJobCivilCases;
 
 const contactEmails = contactEmailsForDisplay(data.agency.contact_email);
 
@@ -538,6 +542,65 @@ const structuredData = {
           ),
         )}
       </div>
+    </section>
+  ) : null}
+
+  {staffOtherJobCount > 0 ? (
+    <section class="civic-section" aria-labelledby="staff-other-job-cases">
+      <div class="civic-section-head">
+        <div>
+          <h2 id="staff-other-job-cases">
+            Cases from staff members' other jobs
+          </h2>
+          <p>
+            These cases are tied to a staff member's job at another agency, not
+            to this agency.
+          </p>
+        </div>
+      </div>
+      <p class="civic-limit-note">
+        {`${formatCount(staffOtherJobCount)} case${staffOtherJobCount === 1 ? "" : "s"}`}
+      </p>
+      <div class="recent-list">
+        {staffOtherJobCases.map((row) => {
+          const meta = [
+            "Civil case",
+            row.court || null,
+            `Filed ${formatDate(row.filed_date)}`,
+            row.outcome || null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const staff = row.staff
+            .map(
+              (person) =>
+                `${person.name} — while at ${person.caseAgencies
+                  .map((agency) => agency.name)
+                  .join(", ")}`,
+            )
+            .join("; ");
+          return row.caseUrl ? (
+            <a href={row.caseUrl}>
+              <span class="recent-list-title">{row.title}</span>
+              <span class="recent-list-meta">{meta}</span>
+              <span class="recent-list-meta">{staff}</span>
+            </a>
+          ) : (
+            <div class="recent-list-text">
+              <span class="recent-list-title">{row.title}</span>
+              <span class="recent-list-meta">{meta}</span>
+              <span class="recent-list-meta">{staff}</span>
+            </div>
+          );
+        })}
+      </div>
+      {data.topicPaths.civilCases ? (
+        <p>
+          <a href={`${data.topicPaths.civilCases}#staff-other-job-cases`}>
+            View all cases from staff members' other jobs →
+          </a>
+        </p>
+      ) : null}
     </section>
   ) : null}
 
