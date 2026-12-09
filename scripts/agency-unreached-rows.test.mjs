@@ -324,3 +324,50 @@ test("unreached related rows render as text and rosters list one entry per perso
     await rm(fixture, { recursive: true, force: true });
   }
 });
+
+// A federal agency's personnel/, civil-cases/ and reports/ cards link only to
+// the topic pages that have a published page_path row (topicPaths); the
+// others show their count as text.
+const federalAgencyPage = `---
+import CivicAgencyHierarchyPage from "#src/components/CivicAgencyHierarchyPage.astro";
+import { buildFederalAgencyDetailIndexModel } from "#src/lib/data/federal-agencies.js";
+const federalAgency = {
+  branchCount: 0, branches: [], civilCaseCount: 0, civilCaseIds: [],
+  currentPersonnelCount: 1, id: "fa-1", name: "Example Federal Agency",
+  path: "/federal/example/", personnelCount: 3, reportCount: 0,
+  slug: "example", topicPaths: { personnel: "/federal/example/personnel/" },
+};
+---
+<CivicAgencyHierarchyPage model={buildFederalAgencyDetailIndexModel(federalAgency)} site={Astro.site} />
+`;
+
+test("federal agency topic cards link only to published topic pages", async () => {
+  process.env.DATABASE_URL ||= "postgres://fixture:fixture@127.0.0.1:1/fixture";
+  await mkdir(path.join(root, ".cache"), { recursive: true });
+  const fixture = await mkdtemp(path.join(root, ".cache/federal-topics-"));
+  try {
+    await mkdir(path.join(fixture, "src/pages/federal-agency"), {
+      recursive: true,
+    });
+    await writeFile(
+      path.join(fixture, "src/pages/federal-agency/index.astro"),
+      federalAgencyPage,
+    );
+    await build({
+      root: fixture,
+      configFile: false,
+      site: "https://www.policeconduct.org",
+      build: { inlineStylesheets: "never" },
+      vite: { resolve: { alias: { "#src": path.join(root, "src") } } },
+    });
+    const html = await readFile(
+      path.join(fixture, "dist/federal-agency/index.html"),
+      "utf8",
+    );
+    assert.match(html, /<a [^>]*href="\/federal\/example\/personnel\/"/);
+    assert.doesNotMatch(html, /href="\/federal\/example\/civil-cases\/"/);
+    assert.doesNotMatch(html, /href="\/federal\/example\/reports\/"/);
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
+});

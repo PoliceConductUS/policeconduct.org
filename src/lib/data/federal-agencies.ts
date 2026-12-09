@@ -46,8 +46,14 @@ export type FederalAgencyBranch = {
   state?: string | null;
 };
 
+// The topics whose route /federal/{slug}/{topic}/ has a page_path topic row.
+export type FederalAgencyListTopicKind =
+  "personnel" | "reports" | "civil-cases";
+
 export type FederalAgencyDetail = FederalAgencySummary & {
   branches: FederalAgencyBranch[];
+  /** Each topic's published page_path path; absent when not published. */
+  topicPaths: Partial<Record<FederalAgencyListTopicKind, string>>;
 };
 
 export type FederalAgencyIndexColumn = {
@@ -353,10 +359,9 @@ const topicMetricsFor = (
   ];
 };
 
-// The personnel count is the distinct people with an assignment at any of the
-// agency's offices, the length of the personnel list the agency page shows.
-// site_federal_agency_count.current_personnel_count is an unlinked subcount,
-// shown beside the total and never linked.
+// personnel_count is intake's distinct personnel with an agency_personnel row at
+// any of the agency's offices. current_personnel_count is an unlinked
+// subcount, shown beside the total and never linked.
 const loadFederalAgencySummaryRows = async (slug: string | null) => {
   const rows = await withDb(async (client) => {
     return (
@@ -371,13 +376,7 @@ const loadFederalAgencySummaryRows = async (slug: string | null) => {
             fp.report_count,
             fp.civil_case_count,
             fp.current_personnel_count,
-            (
-              select count(distinct assignment.personnel_id)
-              from public.site_federal_branch branch
-              join public.site_assignment assignment
-                on assignment.agency_id = branch.agency_id
-              where branch.federal_agency_id = fp.federal_agency_id
-            )::int as personnel_count,
+            fp.personnel_count,
             coalesce(
               (
                 select array_agg(distinct scope.civil_case_id)
@@ -437,8 +436,8 @@ export const loadFederalAgencyDetailBySlug = async (slug: string) => {
   const [totals] = await loadFederalAgencySummaryRows(slug);
   if (!totals) return null;
 
-  const rows = await withDb(async (client) => {
-    return (
+  const { rows, topicPages } = await withDb(async (client) => ({
+    rows: (
       await client.query(
         `
           select
@@ -460,8 +459,20 @@ export const loadFederalAgencyDetailBySlug = async (slug: string) => {
         `,
         [totals.id],
       )
-    ).rows;
-  });
+    ).rows,
+    // The agency's published topic pages (personnel/, reports/, civil-cases/).
+    topicPages: (
+      await client.query<{ path: string }>(
+        `select topic.path
+         from public.page_path topic
+         where topic.page_type = 'topic'
+           and topic.entity_kind = 'FederalAgency'
+           and topic.entity_id = $1
+           and topic.status = 'published'`,
+        [totals.id],
+      )
+    ).rows,
+  }));
 
   const branches: FederalAgencyBranch[] = rows.map(
     (branch: {
@@ -489,11 +500,67 @@ export const loadFederalAgencyDetailBySlug = async (slug: string) => {
     }),
   );
 
+  // Each topic link is the topic's published page_path path, keyed by the
+  // segment after the agency path.
+  const topicPaths: FederalAgencyDetail["topicPaths"] = Object.fromEntries(
+    topicPages.map(({ path }) => [path.slice(totals.path.length, -1), path]),
+  );
+
   return {
     ...totals,
     branchCount: branches.length,
     branches,
+    topicPaths,
   } satisfies FederalAgencyDetail;
+};
+
+// A federal agency topic route is built exactly when its own page_path row
+// (page_type 'topic') is published.
+export const loadFederalAgencyStaticPathsForTopic = async (
+  kind: FederalAgencyListTopicKind,
+) => {
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{ path: string }>(
+          `select agency.path
+           from public.page_path agency
+           join public.page_path topic
+             on topic.page_type = 'topic'
+            and topic.entity_kind = 'FederalAgency'
+            and topic.entity_id = agency.entity_id
+            and topic.status = 'published'
+            and topic.path = agency.path || $1 || '/'
+           where agency.page_type = 'federal_agency'
+             and agency.entity_kind = 'FederalAgency'
+             and agency.status = 'published'
+           order by agency.path`,
+          [kind],
+        )
+      ).rows,
+  );
+  return rows.map(({ path }) => {
+    const parts = path.split("/").filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== "federal") {
+      throw new Error(`Federal agency page path ${path} is malformed.`);
+    }
+    return { params: { slug: parts[1] } };
+  });
+};
+
+// Reloads a federal agency topic page by its exact stored page_path path.
+export const loadFederalAgencyTopicPage = async (
+  slug: string,
+  kind: FederalAgencyListTopicKind,
+) => {
+  const path = `/federal/${slug}/${kind}/`;
+  const federalAgency = await loadFederalAgencyDetailBySlug(slug);
+  if (!federalAgency || federalAgency.topicPaths[kind] !== path) {
+    throw new Error(
+      `Federal agency topic route ${path} has no published page_path row.`,
+    );
+  }
+  return federalAgency;
 };
 
 export const buildFederalCivicIndex = (
@@ -693,6 +760,11 @@ export const buildFederalAgencyIndexModel = (
   };
 };
 
+// A topic card links only to a published topic page; otherwise its count is
+// text.
+const topicLink = (path: string | undefined) =>
+  path ? { href: path, actionLabel: "View details" } : {};
+
 export const buildFederalAgencyDetailIndexModel = (
   federalAgency: FederalAgencyDetail,
 ): FederalAgencyIndexModel => ({
@@ -722,24 +794,21 @@ export const buildFederalAgencyDetailIndexModel = (
     {
       ...metricVisuals.personnel,
       detail: `People linked to these agencies; ${formatCount(federalAgency.currentPersonnelCount)} current`,
-      href: `${federalAgency.path}personnel/`,
-      actionLabel: "View details",
+      ...topicLink(federalAgency.topicPaths.personnel),
       key: "personnel",
       value: formatCount(federalAgency.personnelCount),
     },
     {
       ...metricVisuals.civilCases,
       detail: "Cases that name these agencies' personnel",
-      href: `${federalAgency.path}civil-cases/`,
-      actionLabel: "View details",
+      ...topicLink(federalAgency.topicPaths["civil-cases"]),
       key: "civilCases",
       value: formatCount(federalAgency.civilCaseCount),
     },
     {
       ...metricVisuals.reports,
       detail: "Reports that name these agencies' personnel",
-      href: `${federalAgency.path}reports/`,
-      actionLabel: "View details",
+      ...topicLink(federalAgency.topicPaths.reports),
       key: "reports",
       value: formatCount(federalAgency.reportCount),
     },

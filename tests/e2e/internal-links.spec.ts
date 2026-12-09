@@ -151,6 +151,13 @@ const samples: [string, string][] = [
      where page_type = 'federal_agency' and status = 'published'
      order by path limit 1`,
   ],
+  [
+    "federal agency topic page",
+    `select path from public.page_path
+     where page_type = 'topic' and entity_kind = 'FederalAgency'
+       and status = 'published'
+     order by path limit 1`,
+  ],
 ];
 
 for (const [kind, sql] of samples) {
@@ -165,3 +172,62 @@ for (const path of ["/personnel/", "/federal/", "/civil-cases/"]) {
     await expectInternalLinksResolve(page, request, path);
   });
 }
+
+// Every federal agency page links its personnel/, reports/ and civil-cases/
+// topics exactly when the topic's page_path row is published, each link
+// answers 200, and a topic without a published row is not built.
+test("every federal agency topic link resolves", async ({ page, request }) => {
+  test.setTimeout(300_000);
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{ path: string; topics: string[] }>(
+          `select agency.path,
+                  coalesce(
+                    array_agg(topic.path order by topic.path)
+                      filter (where topic.path is not null),
+                    '{}'
+                  ) as topics
+           from public.page_path agency
+           left join public.page_path topic
+             on topic.page_type = 'topic'
+            and topic.entity_kind = 'FederalAgency'
+            and topic.entity_id = agency.entity_id
+            and topic.status = 'published'
+           where agency.page_type = 'federal_agency'
+             and agency.status = 'published'
+           group by agency.path
+           order by agency.path`,
+        )
+      ).rows,
+  );
+  expect(rows.length, "published federal agency pages").toBeGreaterThan(0);
+  for (const { path, topics } of rows) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(200);
+    const topicHrefs = await page
+      .locator('a[href^="/federal/"]')
+      .evaluateAll(
+        (links, agencyPath) => [
+          ...new Set(
+            links
+              .map((link) => link.getAttribute("href")!.split(/[?#]/)[0])
+              .filter((href) =>
+                ["personnel/", "reports/", "civil-cases/"].some(
+                  (topic) => href === `${agencyPath}${topic}`,
+                ),
+              ),
+          ),
+        ],
+        path,
+      );
+    expect(topicHrefs.sort(), `${path} topic links`).toEqual(topics);
+    for (const topic of ["personnel/", "reports/", "civil-cases/"]) {
+      const topicPath = `${path}${topic}`;
+      const result = await request.get(topicPath, { maxRedirects: 0 });
+      expect(result.status(), topicPath).toBe(
+        topics.includes(topicPath) ? 200 : 404,
+      );
+    }
+  }
+});
