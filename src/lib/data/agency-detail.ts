@@ -173,10 +173,13 @@ const loadAgencyRows = async (agencyId: string) =>
             ap.created_at,
             ap.updated_at,
             ap.path as canonical_path,
+            ap.place_path as required_place_path,
             place_page.path as location_path,
             ap.area_name as administrative_area,
+            ap.area_path as required_area_path,
             area_page.path as administrative_area_path,
             ap.state_name as state_display_name,
+            ap.state_path as required_state_path,
             state_page.path as state_path,
             ap.personnel_count,
             ap.current_personnel_count,
@@ -441,6 +444,23 @@ const buildAgencyDetail = async (agencyId: string) => {
   const categoryLabel = requireAgencyText(
     data.agency.state_display_name,
     "state display_name",
+    agencyRequiredId,
+  );
+  // Every agency has a state, area and place path; a missing one fails. The
+  // link is the published location page_path path, or undefined (text).
+  requireAgencyText(
+    data.agency.required_state_path,
+    "state path",
+    agencyRequiredId,
+  );
+  requireAgencyText(
+    data.agency.required_area_path,
+    "administrative_area path",
+    agencyRequiredId,
+  );
+  requireAgencyText(
+    data.agency.required_place_path,
+    "place path",
     agencyRequiredId,
   );
   // The page_path path of a published location page, or undefined.
