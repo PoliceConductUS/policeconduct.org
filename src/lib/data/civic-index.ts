@@ -92,7 +92,8 @@ export type CivicStatCell = {
 };
 
 export type CivicJumpCell = {
-  browse: { href: string | null; label: string };
+  // The browse-all link, or null when no list page is published.
+  browse: { href: string; label: string } | null;
   count: string;
   label: string;
   options: { href: string; label: string }[];
@@ -452,11 +453,13 @@ const buildJumpCell = ({
   singular,
   plural,
 }: JumpCellInput): CivicJumpCell => ({
-  browse: {
-    // The list route exists only where intake publishes its location_list row.
-    href: listPath,
-    label: `Browse all ${formatMetricValue(rows.length)} ${plural.toLowerCase()} →`,
-  },
+  // The list route exists only where intake publishes its location_list row.
+  browse: listPath
+    ? {
+        href: listPath,
+        label: `Browse all ${formatMetricValue(rows.length)} ${plural.toLowerCase()} →`,
+      }
+    : null,
   count: formatMetricValue(rows.length),
   label: plural,
   options: rows.map((row) => ({ href: row.href, label: row.label })),

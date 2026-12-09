@@ -65,6 +65,9 @@ test.beforeAll(() => {
 test("federal listing includes every root federal agency", async ({ page }) => {
   await page.goto("/federal/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Federal");
+  // No federal agency list page is built, so no browse-all line shows.
+  await expect(page.locator(".jump-browse")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("Browse all");
   await expect(page.locator("[data-jump-select] option")).toHaveCount(
     parents.length + 1,
   );

@@ -81,8 +81,7 @@ const statColumns = model.statCells.length + 1;
       jumpOptions={model.jumpCell.options}
       placeholder={model.jumpCell.placeholder}
       selectLabel={model.jumpCell.selectLabel}
-      browseHref={model.jumpCell.browse.href}
-      browseLabel={model.jumpCell.browse.label}
+      browse={model.jumpCell.browse}
     />
     {model.statCells.map((cell) => (
       <StatCell

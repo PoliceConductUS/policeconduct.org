@@ -553,10 +553,7 @@ export const buildFederalCivicIndex = (
     jumpCell: {
       // No /federal/agencies/ route is built; the agencies are listed on
       // this page.
-      browse: {
-        href: null,
-        label: `Browse all ${rows.length} agencies →`,
-      },
+      browse: null,
       count: count(rows.length),
       label: metricLabels.agencies,
       options: rows.map((row) => ({ href: row.href, label: row.label })),
