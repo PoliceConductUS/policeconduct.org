@@ -16,22 +16,22 @@ package) and `../dependency-runtime.test.mjs`.
 ## Interface
 
 - CommonJS module whose single export is the runtime global `DOMException`
-  class. [index.cjs:module.exports = globalThis.DOMException]
+  class. `[index.cjs:module.exports = globalThis.DOMException]`
 - Package manifest: name `node-domexception`, version `3.0.0`, `private`, entry
-  point `index.cjs`. [package.json:"main": "index.cjs"]
+  point `index.cjs`. `[package.json:"main": "index.cjs"]`
 
 ## Invariants
 
 - The package name must stay `node-domexception`; the override in
-  `../package.json` resolves by that name. [package.json:"name": "node-domexception"]
+  `../package.json` resolves by that name. `[package.json:"name": "node-domexception"]`
 - The manifest declares `engines.node` `>=22`. The module has no fallback: it
-  exports whatever `globalThis.DOMException` is on the running Node.js. [package.json:"node": ">=22"] [index.cjs:module.exports = globalThis.DOMException]
+  exports whatever `globalThis.DOMException` is on the running Node.js. `[package.json:"node": ">=22"]` `[index.cjs:module.exports = globalThis.DOMException]`
 - The export must be identical to `globalThis.DOMException` (the same object, not
-  a subclass or copy). [index.cjs:globalThis.DOMException]
+  a subclass or copy). `[index.cjs:globalThis.DOMException]`
 
 ## Side Effects
 
-- None. The module reads one global and performs no I/O. [index.cjs:module.exports = globalThis.DOMException]
+- None. The module reads one global and performs no I/O. `[index.cjs:module.exports = globalThis.DOMException]`
 
 ## Verification
 
