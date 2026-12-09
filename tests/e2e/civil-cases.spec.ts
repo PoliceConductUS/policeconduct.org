@@ -717,3 +717,50 @@ test.describe("cases from staff members' other jobs", () => {
     expect(beyond?.status()).toBe(404);
   });
 });
+
+// Each own case whose civil_case page_path row is published renders as a link
+// to that path, on the agency civil-cases pages and in the agency page's
+// "Recent civil cases". The oracle reads civil_case_personnel, agency_personnel
+// and page_path, not the views the site reads.
+test("agency pages link each published own case to its page_path", async ({
+  page,
+}) => {
+  const agency = await selectOtherJobsAgency(
+    "agencies.own_count > 50 and agencies.own_count > agencies.other_count",
+  );
+  expect(agency.own_case_paths.length).toBeGreaterThan(0);
+  const lastPage = Math.ceil(agency.own_count / 50);
+  const linked: string[] = [];
+  for (let pageNumber = 1; pageNumber <= lastPage; pageNumber += 1) {
+    await page.goto(
+      pageNumber === 1
+        ? `${agency.path}civil-cases/`
+        : `${agency.path}civil-cases/page/${pageNumber}/`,
+    );
+    linked.push(
+      ...(await page
+        .getByRole("region", { name: OWN_CASES_HEADING, exact: true })
+        .locator("tbody a.row-link")
+        .evaluateAll((links) =>
+          links.map((link) => link.getAttribute("href") || ""),
+        )),
+    );
+  }
+  expect([...linked].sort()).toEqual(agency.own_case_paths);
+
+  await page.goto(agency.path);
+  const recent = await page
+    .locator("section.civic-section")
+    .filter({
+      has: page.getByRole("heading", { name: "Recent civil cases" }),
+    })
+    .locator(".recent-list > a")
+    .evaluateAll((links) =>
+      links.map((link) => link.getAttribute("href") || ""),
+    );
+  expect(recent).toHaveLength(Math.min(6, agency.own_case_paths.length));
+  const published = new Set(agency.own_case_paths);
+  for (const href of recent) {
+    expect(published.has(href), href).toBe(true);
+  }
+});
