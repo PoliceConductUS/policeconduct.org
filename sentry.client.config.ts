@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/astro";
+import { isReleaseHost } from "./src/lib/client/release-host.js";
 
 const dsn = import.meta.env.PUBLIC_SENTRY_DSN.trim();
 const environment = import.meta.env.PUBLIC_SENTRY_ENVIRONMENT.trim();
@@ -36,100 +37,104 @@ declare global {
   }
 }
 
-Sentry.init({
-  beforeSend(event) {
-    const url = event.request?.url;
+// Release hosts serve production builds for review, so they report no browser
+// errors. Without the feedback object, "Report a site issue" opens its href.
+if (!isReleaseHost(window.location.hostname)) {
+  Sentry.init({
+    beforeSend(event) {
+      const url = event.request?.url;
 
-    if (typeof url === "string") {
-      const protocol = new URL(url).protocol;
+      if (typeof url === "string") {
+        const protocol = new URL(url).protocol;
 
-      if (protocol === "chrome-extension:" || protocol === "moz-extension:") {
-        return null;
+        if (protocol === "chrome-extension:" || protocol === "moz-extension:") {
+          return null;
+        }
       }
-    }
 
-    return event;
-  },
-  dsn,
-  environment,
-  ...(release ? { release } : {}),
-  integrations: [
-    Sentry.consoleLoggingIntegration({
-      levels: ["log", "warn", "error"],
-    }),
-    Sentry.browserProfilingIntegration(),
-  ],
-  profileLifecycle: "trace",
-  profileSessionSampleRate: isProduction ? 0.1 : 1.0,
-  replaysOnErrorSampleRate: 1.0,
-  replaysSessionSampleRate: isProduction ? 0.02 : 0.1,
-  tracesSampleRate: isProduction ? 0.1 : 1.0,
-});
+      return event;
+    },
+    dsn,
+    environment,
+    ...(release ? { release } : {}),
+    integrations: [
+      Sentry.consoleLoggingIntegration({
+        levels: ["log", "warn", "error"],
+      }),
+      Sentry.browserProfilingIntegration(),
+    ],
+    profileLifecycle: "trace",
+    profileSessionSampleRate: isProduction ? 0.1 : 1.0,
+    replaysOnErrorSampleRate: 1.0,
+    replaysSessionSampleRate: isProduction ? 0.02 : 0.1,
+    tracesSampleRate: isProduction ? 0.1 : 1.0,
+  });
 
-const whenIdle = (callback: () => void) =>
-  typeof window.requestIdleCallback === "function"
-    ? window.requestIdleCallback(callback)
-    : setTimeout(callback, 1);
+  const whenIdle = (callback: () => void) =>
+    typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(callback)
+      : setTimeout(callback, 1);
 
-if (document.readyState === "complete") {
-  whenIdle(loadReplay);
-} else {
-  window.addEventListener("load", () => whenIdle(loadReplay), { once: true });
+  if (document.readyState === "complete") {
+    whenIdle(loadReplay);
+  } else {
+    window.addEventListener("load", () => whenIdle(loadReplay), { once: true });
+  }
+
+  window.__IPC_SENTRY_FEEDBACK__ = {
+    async open(options) {
+      if (!feedbackDialog) {
+        const feedback = await loadFeedback();
+        feedbackDialog = await feedback.createForm({
+          isEmailRequired: false,
+          isNameRequired: false,
+          messagePlaceholder:
+            "Describe what happened, what you expected, and what page you were on.",
+          showBranding: false,
+          tags: {
+            feedback_source: "site_link",
+          },
+          useSentryUser: {
+            email: "never",
+            name: "never",
+          },
+        });
+      }
+
+      feedbackDialog.appendToDom();
+      feedbackDialog.open();
+
+      const root = feedbackDialog.el as Element;
+
+      if (options?.message) {
+        const messageField = root?.querySelector(
+          'textarea[name="message"]',
+        ) as HTMLTextAreaElement | null;
+
+        if (messageField && !messageField.value.trim()) {
+          messageField.value = options.message;
+        }
+      }
+
+      if (options?.name) {
+        const nameField = root?.querySelector(
+          'input[name="name"]',
+        ) as HTMLInputElement | null;
+
+        if (nameField && !nameField.value.trim()) {
+          nameField.value = options.name;
+        }
+      }
+
+      if (options?.email) {
+        const emailField = root?.querySelector(
+          'input[name="email"]',
+        ) as HTMLInputElement | null;
+
+        if (emailField && !emailField.value.trim()) {
+          emailField.value = options.email;
+        }
+      }
+    },
+  };
 }
-
-window.__IPC_SENTRY_FEEDBACK__ = {
-  async open(options) {
-    if (!feedbackDialog) {
-      const feedback = await loadFeedback();
-      feedbackDialog = await feedback.createForm({
-        isEmailRequired: false,
-        isNameRequired: false,
-        messagePlaceholder:
-          "Describe what happened, what you expected, and what page you were on.",
-        showBranding: false,
-        tags: {
-          feedback_source: "site_link",
-        },
-        useSentryUser: {
-          email: "never",
-          name: "never",
-        },
-      });
-    }
-
-    feedbackDialog.appendToDom();
-    feedbackDialog.open();
-
-    const root = feedbackDialog.el as Element;
-
-    if (options?.message) {
-      const messageField = root?.querySelector(
-        'textarea[name="message"]',
-      ) as HTMLTextAreaElement | null;
-
-      if (messageField && !messageField.value.trim()) {
-        messageField.value = options.message;
-      }
-    }
-
-    if (options?.name) {
-      const nameField = root?.querySelector(
-        'input[name="name"]',
-      ) as HTMLInputElement | null;
-
-      if (nameField && !nameField.value.trim()) {
-        nameField.value = options.name;
-      }
-    }
-
-    if (options?.email) {
-      const emailField = root?.querySelector(
-        'input[name="email"]',
-      ) as HTMLInputElement | null;
-
-      if (emailField && !emailField.value.trim()) {
-        emailField.value = options.email;
-      }
-    }
-  },
-};

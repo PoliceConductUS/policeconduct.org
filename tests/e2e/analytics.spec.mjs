@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { createIndex, close } from "pagefind";
+import { forwardHost } from "./helpers/forward-host.mjs";
+
+const RELEASE_ORIGIN = "https://abc1234.release.policeconduct.org";
 
 // Serve this checkout behind production URLs. Every external request is
 // intercepted: these tests cannot reach Google or submit an actual form.
@@ -32,6 +35,17 @@ async function visitSite(page, baseURL, url, options = {}) {
       },
     };
   });
+  const forwarded = [
+    "https://policeconduct.org",
+    "https://www.policeconduct.org",
+    "https://preview.example.org",
+    RELEASE_ORIGIN,
+    baseURL,
+  ].map((origin) => new URL(origin).hostname);
+  for (const hostname of forwarded) {
+    await forwardHost(page, baseURL, `https://${hostname}`);
+  }
+  // Registered last, so it runs first and falls back to forwardHost.
   await page.route("**/*", async (route) => {
     const request = route.request();
     const requested = new URL(request.url());
@@ -63,20 +77,8 @@ async function visitSite(page, baseURL, url, options = {}) {
       });
       return;
     }
-    if (
-      requested.hostname === "policeconduct.org" ||
-      requested.hostname === "www.policeconduct.org" ||
-      requested.hostname === "preview.example.org" ||
-      requested.origin === new URL(baseURL).origin
-    ) {
-      // The dev server resets an idle keep-alive connection that is reused
-      // while it renders a slow page for the other worker. maxRetries resends
-      // only after that reset (ECONNRESET), never after an HTTP error.
-      const response = await page.request.fetch(
-        new URL(requested.pathname + requested.search, baseURL).href,
-        { method: request.method(), maxRetries: 3 },
-      );
-      await route.fulfill({ response });
+    if (forwarded.includes(requested.hostname)) {
+      await route.fallback();
       return;
     }
     await route.abort();
@@ -135,6 +137,7 @@ for (const origin of [
   "http://www.policeconduct.org",
   "https://preview.example.org",
   "https://policeconduct.org:444",
+  RELEASE_ORIGIN,
   "local",
 ]) {
   test(`does not collect or load Google on ${origin}`, async ({

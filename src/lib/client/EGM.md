@@ -2,7 +2,7 @@
 
 ## Overview
 
-Browser-side modules shipped to the reader's browser. `site.js` is a side-effect script that wires site-wide behaviour (beta banner, header scroll state, click analytics, copy link, entity menu, jump forms, masthead search). `analytics.js` and `analytics-consent.js` own Google Analytics loading, event sending and the consent dialog. `forms.ts` owns the shared client submit flow for JSON forms (validation, reCAPTCHA Enterprise token, `POST` to the forms API, inline success and error states). Nothing in this directory reads the database or the file system.
+Browser-side modules shipped to the reader's browser. `site.js` is a side-effect script that wires site-wide behaviour (beta banner, header scroll state, click analytics, copy link, entity menu, jump forms, masthead search). `analytics.js` and `analytics-consent.js` own Google Analytics loading, event sending and the consent dialog. `forms.ts` owns the shared client submit flow for JSON forms (validation, reCAPTCHA Enterprise token, `POST` to the forms API, inline success and error states). `release-host.js` tells a release host from every other host, so `sentry.client.config.ts` at the repository root can leave Sentry off there. Nothing in this directory reads the database or the file system.
 
 ## Interface
 
@@ -54,6 +54,12 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Global `window.__IPC_ANALYTICS__` is `{ track: trackAnalytics }`, set on every host. `[analytics.js:__IPC_ANALYTICS__]`
 - Global `window.gtag` is defined on production only, pushes its `arguments` object onto `window.dataLayer`, and re-checks the production condition on each call. `[analytics.js:function gtag()]`
 - Nothing else is exported; `MEASUREMENT_ID`, `ATTRIBUTION_PARAMETERS`, `URL_PARAMETERS`, `isProduction`, `sanitizeUrl` and `pageContext` are module-private. `[analytics.js:ATTRIBUTION_PARAMETERS]`
+
+### `release-host.js`
+
+- `isReleaseHost(hostname)` returns true when the lower-cased hostname is one folder label (1 to 63 lowercase letters, digits and internal hyphens) followed by `.release.policeconduct.org`, and false for every other host, including bare `release.policeconduct.org`. `[release-host.js:RELEASE_HOST_RE]`
+- `sentry.client.config.ts` calls it with `window.location.hostname`. On a release host it skips `Sentry.init`, the replay loader and `window.__IPC_SENTRY_FEEDBACK__`, so the page sends no Sentry request and "Report a site issue" opens `/about/contact/`. Every other host keeps Sentry. `[sentry.client.config.ts:isReleaseHost(window.location.hostname)]`
+- Google Analytics needs no release-host check: the production gate in `analytics.js` already accepts only the apex and `www`. `[analytics.js:www.policeconduct.org]`
 
 ### `analytics-consent.js`
 
@@ -218,5 +224,5 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 
 ## Verification
 
-- Run: `npm run test:client` (its `scripts/copy-link.test.mjs` reads `site.js`; its `scripts/google-analytics.test.mjs` reads `analytics.js` and `analytics-consent.js`)
-- Run: `npm run test:e2e` (`tests/e2e/recaptcha.spec.ts` covers `forms.ts`; `tests/e2e/forms-submit.spec.mjs` and `tests/e2e/report-new.spec.ts` cover the submit flow against a routed `/api/forms/submit`; `tests/e2e/site-search.spec.ts` covers the masthead search in `site.js`; `tests/e2e/analytics.spec.mjs` covers the analytics events)
+- Run: `npm run test:client` (its `scripts/copy-link.test.mjs` reads `site.js`; its `scripts/google-analytics.test.mjs` reads `analytics.js` and `analytics-consent.js`; its `scripts/release-host.test.mjs` imports `release-host.js`)
+- Run: `npm run test:e2e` (`tests/e2e/recaptcha.spec.ts` covers `forms.ts`; `tests/e2e/forms-submit.spec.mjs` and `tests/e2e/report-new.spec.ts` cover the submit flow against a routed `/api/forms/submit`; `tests/e2e/site-search.spec.ts` covers the masthead search in `site.js`; `tests/e2e/analytics.spec.mjs` covers the analytics events and a release host that loads no Google tag; `tests/e2e/forms-submit.spec.mjs` checks that a release host sends no Sentry request and that `www` keeps Sentry)

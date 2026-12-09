@@ -1,4 +1,5 @@
 import { test, expect } from "./page-fixture";
+import { forwardHost } from "./helpers/forward-host.mjs";
 
 const verificationInstructions =
   "We received your submission. Check your email and open the link within 15 minutes to confirm your email address. Please contact hello@policeconduct.org if you need help.";
@@ -401,5 +402,79 @@ test.describe("form submissions", () => {
     expect(calls[0]).toMatchObject({
       message: "Issue reported from: /about/contact/",
     });
+  });
+
+  test("feedback › release host has no Sentry", async ({ page, baseURL }) => {
+    const releaseOrigin = "https://abc1234.release.policeconduct.org";
+    const sentryRequests = [];
+    await installRecaptchaMock(page);
+    await forwardHost(page, baseURL, releaseOrigin);
+    // Registered last, so it runs first: record Sentry, answer the form API,
+    // and keep every other external request off the network.
+    await page.route("**/*", async (route) => {
+      const requested = new URL(route.request().url());
+      if (
+        requested.pathname.includes("/envelope/") ||
+        requested.hostname.endsWith(".sentry.io")
+      ) {
+        sentryRequests.push(requested.href);
+        await route.abort();
+        return;
+      }
+      if (requested.origin === releaseOrigin) {
+        if (requested.pathname === "/api/forms/submit") {
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Mocked submission failure." }),
+          });
+          return;
+        }
+        await route.fallback();
+        return;
+      }
+      await route.abort();
+    });
+
+    await page.goto(`${releaseOrigin}/`);
+    expect(
+      await page.evaluate(() => typeof window.__IPC_SENTRY_FEEDBACK__),
+    ).toBe("undefined");
+
+    // Two footer links carry this name; the last is the one below the address.
+    await page
+      .getByRole("link", { name: "Report a site issue" })
+      .last()
+      .click();
+    await expect(page).toHaveURL(`${releaseOrigin}/about/contact/`);
+
+    const formLocator = page.locator('form[name="contact"]');
+    await expect(formLocator).toBeVisible();
+    await fillRequiredFields(formLocator, "contact");
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url() === `${releaseOrigin}/api/forms/submit` &&
+          response.request().method() === "POST",
+      ),
+      formLocator.locator('button[type="submit"]').press("Enter"),
+    ]);
+    await expect(formLocator.locator("[data-form-submit-error]")).toBeVisible();
+
+    expect(sentryRequests).toEqual([]);
+  });
+
+  test("feedback › www keeps Sentry", async ({ page, baseURL }) => {
+    const wwwOrigin = "https://www.policeconduct.org";
+    await forwardHost(page, baseURL, wwwOrigin);
+    await page.route(
+      (url) => url.hostname !== new URL(wwwOrigin).hostname,
+      (route) => route.abort(),
+    );
+
+    await page.goto(`${wwwOrigin}/`);
+    await expect
+      .poll(() => page.evaluate(() => typeof window.__IPC_SENTRY_FEEDBACK__))
+      .toBe("object");
   });
 });
