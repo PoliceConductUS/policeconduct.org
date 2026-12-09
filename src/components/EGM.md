@@ -29,19 +29,28 @@ of this directory.
 ### Whole-page components
 
 - `AgencyCivilCasesPage`: props `currentPage`, `data` (the `AgencyTopicPage`
-  data) and `rows: CivilCaseRow[]`; shows one page of `rows`, `PAGE_SIZE`
-  (50) rows per page; a case title links only when the row has a `caseUrl`. `[AgencyCivilCasesPage.astro:PAGE_SIZE]`
+  data), `rows: CivilCaseRow[]` and `otherJobRows: StaffOtherJobCaseRow[]`;
+  page N shows page N of each list, `PAGE_SIZE` (50) rows per list, and the
+  last page is `lastAgencyCivilCasesPage` of the two list lengths, so it
+  follows the longer list. `[AgencyCivilCasesPage.astro:otherJobRows: StaffOtherJobCaseRow[];]`
+  `[AgencyCivilCasesPage.astro:const lastPage = lastAgencyCivilCasesPage(]`
+  `[AgencyCivilCasesPage.astro:otherJobRows.slice(pageStart, pageStart + PAGE_SIZE)]`
 - `AgencyReportsPage`: props `currentPage`, `data` (the `AgencyTopicPage` data
   plus `reportedReports`), `lastPage`, `pageReports`; each report needs `title`
-  and may have a `canonicalPath` or `url`. `[AgencyReportsPage.astro:pageReports]`
+  and has an optional `url` that can be `null`.
+  `[AgencyReportsPage.astro:url?: string | null;]`
 - `AgencyTopicPage`: props optional `currentPage` (default 1), `data`
   (`agencyName`, `agencyPath`, `administrativeArea`, `administrativeAreaPath`,
   `categoryLabel`, `categoryPath`, `placeLabel`, `placePath`), `description`,
-  `topicLabel`, `topicSlug`; renders a default slot. The page path is
+  `topicLabel`, `topicSlug`; renders a default slot. `administrativeAreaPath`,
+  `categoryPath` and `placePath` are optional; they are undefined when that
+  location page is not published.
+  `[AgencyTopicPage.astro:Location page paths are undefined when the page is not published.]`
+  The page path is
   `${data.agencyPath}${topicSlug}/` on page 1 and adds `page/${currentPage}/`
   after it; the structured data uses that path.
   `[AgencyTopicPage.astro:topicSlug]`
-  `[AgencyTopicPage.astro:currentPage > 1 ? `${topicPath}page/${currentPage}/` : topicPath;]`
+  ``[AgencyTopicPage.astro:currentPage > 1 ? `${topicPath}page/${currentPage}/` : topicPath;]``
 - `CivicAgencyHierarchyPage`: props `model: FederalAgencyIndexModel` and
   `site: URL | undefined`; renders a default slot.
   `[CivicAgencyHierarchyPage.astro:FederalAgencyIndexModel]`
@@ -108,8 +117,10 @@ of this directory.
   (`label`, optional `variant` `"strip"` or `"topic"`, `value`, `meta`, `gloss`,
   `href`, `actionLabel`, `empty`, `currency`, `role`, `helpCollectHref`,
   `helpCollectLabel`) and `DrillProps` (`drill: true`, `childCount`,
-  `childLabel`, `jumpOptions`, `placeholder`, `selectLabel`, `browseHref`,
-  `browseLabel`, optional `id`). `[StatCell.astro:type Props = MetricProps | DrillProps]`
+  `childLabel`, `jumpOptions`, `placeholder`, `selectLabel`, `browse`
+  (`{ href, label }` or `null`), optional `id`).
+  `[StatCell.astro:type Props = MetricProps | DrillProps]`
+  `[StatCell.astro:browse: { href: string; label: string } | null;]`
 - `StatStrip`: props `ariaLabel`, optional `drillFirst` (default `false`),
   optional `columns` (`"four-plus-jump"`, `"three-plus-jump"`, `"five"`,
   `"four"`); default slot. `[StatStrip.astro:drillFirst = false]`
@@ -117,11 +128,11 @@ of this directory.
 ### Agency, personnel and record components
 
 - `AgencyPersonnelList`: props `employees` (one item per person, each with
-  optional `entry`, nested `assignments`,
-  `officer`, `reportCount`, and required `disciplineCount` and
-  `personnelDisciplineCount`) and `counts` (`personnel`, `currentPersonnel`,
+  nested `assignments` (`title`, `start_date`, `end_date`), optional `officer`
+  (`first_name`, `last_name`, `path`), optional `reportCount`, and required
+  `disciplineCount` and `personnelDisciplineCount`) and `counts` (`personnel`, `currentPersonnel`,
   `formerPersonnel`, `uncertainPersonnel`); renders the whole agency roster
-  grouped by first letter. `[AgencyPersonnelList.astro:EmployeeLike]`
+  grouped by first letter. `[AgencyPersonnelList.astro:assignments: AssignmentLike[];]`
   `[AgencyPersonnelList.astro:type StaffCounts]`
 - `ArrestBeatMap`: props `data: BeatMap`, `agencyName`, `firstMonth`,
   `lastMonth`, `source`; it labels the counts as agency arrests.
@@ -134,6 +145,9 @@ of this directory.
 - `PersonnelArrestProfiles`: prop `profiles: ArrestProfileRecord[]`; named
   slot `introduction`; renders one table per present entry of `dimensions`.
   `[PersonnelArrestProfiles.astro:slot name="introduction"]`
+- `PersonnelArrestProfiles` links each profile's agency name to
+  `profile.agency.href` when it is set and shows the name as text otherwise.
+  `[PersonnelArrestProfiles.astro:profile.agency.href ? (]`
 - `PersonnelAssignments`: props `assignmentHistory` (each with `id`, optional
   `title`, `license_id`, `start_date`, `end_date`, and an `agency` with `id`,
   `name` and `page_path`), `annotations` (the active `AgencyPersonnel`
@@ -156,6 +170,9 @@ of this directory.
 
 ### Report, civil case and data-note components
 
+- `AgencyStaffOtherJobCases`: props `count` (the length of the whole list)
+  and `rows: StaffOtherJobCaseRow[]` (this page's slice, empty when the list
+  ended on an earlier page). `[AgencyStaffOtherJobCases.astro:rows: StaffOtherJobCaseRow[];]`
 - `AiComplaintSummary`: prop `summary: AiComplaintSummary`.
   `[AiComplaintSummary.astro:summary: AiComplaintSummary]`
 - `CivicScopedRowsTable`: prop `records: CivicTopicRecords`; renders a table
@@ -178,8 +195,9 @@ of this directory.
   `[DataAnnotationIndex.astro:view.filterParts]`
 - `DataAnnotations`: props `annotations: unknown` and optional `field`; labels
   entries of type `warning`, `error` and `correction` as "Warning", "Data
-  error" and "Correction". `[DataAnnotations.astro:parseAnnotations]`
-  `[annotation-values.js:annotationNoteLabel]`
+  error" and "Correction"; any other type is labeled "Correction".
+  `[DataAnnotations.astro:parseAnnotations]`
+  `[../lib/data/annotation-values.js:export function annotationNoteLabel(entry)]`
 - `RecordDataNotes`: prop `recordPath`; shows the data notes whose
   `record_url` equals `recordPath`. `[RecordDataNotes.astro:recordPath]`
 - `ReportDisclaimer`: no props; fixed text linking to
@@ -213,22 +231,53 @@ of this directory.
 
 ### Composition, slots and rendered output
 
-- `AgencyCivilCasesPage` wraps `AgencyTopicPage` with `topicSlug="civil-cases"`,
-  renders columns Case, Cause number, Court, Filed (formatted in UTC) and
-  Outcome inside `TableScroll`, and adds `Pagination` when there is more than
-  one page. `[AgencyCivilCasesPage.astro:topicSlug="civil-cases"]`
+- `AgencyCivilCasesPage` wraps `AgencyTopicPage` with `topicSlug="civil-cases"`
+  and renders two sections. The first, "Cases tied to this agency's personnel
+  records", renders only when `rows` is not empty and shows columns Case,
+  Cause number, Court, Filed (formatted in UTC) and Outcome inside
+  `TableScroll`. `[AgencyCivilCasesPage.astro:topicSlug="civil-cases"]`
+  `[AgencyCivilCasesPage.astro:Cases tied to this agency's personnel records]`
   `[AgencyCivilCasesPage.astro:timeZone: "UTC"]`
+- The second section is `AgencyStaffOtherJobCases`, rendered only when
+  `otherJobRows` is not empty, with `count` set to the length of
+  `otherJobRows` and `rows` set to this page's slice.
+  `[AgencyCivilCasesPage.astro:count={otherJobRows.length}]`
+- `AgencyCivilCasesPage` renders one `Pagination` for both sections when the
+  last page is above 1. `[AgencyCivilCasesPage.astro:{lastPage > 1 ? (]`
+- In each section, a case title links to `caseUrl` when it is set and is text
+  otherwise; when a list has rows but none on the current page, the section
+  shows "No more cases in this list."
+  `[AgencyCivilCasesPage.astro:row.caseUrl ? (]`
+  `[AgencyCivilCasesPage.astro:No more cases in this list.]`
+  `[AgencyStaffOtherJobCases.astro:No more cases in this list.]`
 - `AgencyCivilCasesPage` describes the page with the total count of `rows` as
-  civil cases tied to the agency's personnel records.
+  civil cases tied to the agency's personnel records; the count excludes
+  `otherJobRows`.
   `[AgencyCivilCasesPage.astro:civil cases tied to this agency's personnel records.]`
+- `AgencyStaffOtherJobCases` renders the section "Cases from staff members'
+  other jobs", a line stating these cases are tied to a staff member's job at
+  another agency, not to this agency, and `count` as "N case" or "N cases".
+  `[AgencyStaffOtherJobCases.astro:Cases from staff members' other jobs]`
+  `[AgencyStaffOtherJobCases.astro:count === 1 ? "" : "s"]`
+- `AgencyStaffOtherJobCases` renders columns Case, Cause number, Court, Filed
+  (`formatShortDate`), Outcome and Staff members inside `TableScroll`; each
+  staff entry shows the person's name, " — while at ", and the case agencies
+  separated by commas; a person or agency name links when its `href` is set
+  and is text otherwise.
+  `[AgencyStaffOtherJobCases.astro:<th scope="col">Staff members</th>]`
+  `[AgencyStaffOtherJobCases.astro:{" — while at "}]`
+  `[AgencyStaffOtherJobCases.astro:agency.href ? (]`
 - `AgencyReportsPage` wraps `AgencyTopicPage` with `topicSlug="reports"`, lists
   `pageReports` with a `formatShortDate` incident date when the report has
   one, and adds `Pagination`
   when `lastPage > 1`. `[AgencyReportsPage.astro:topicSlug="reports"]`
 - `AgencyTopicPage` passes a six-item breadcrumb trail (Home, category,
-  administrative area, place, agency, topic) to `PageShell`; the category and
-  administrative-area links are the stored parent `location_path` paths, and
-  the agency name is shown as stored. `[AgencyTopicPage.astro:data.categoryPath]`
+  administrative area, place, agency, topic) to `PageShell`; the category,
+  administrative-area and place items take their `href` from `categoryPath`,
+  `administrativeAreaPath` and `placePath`, so an item has no link when its
+  path is undefined, and the agency name is shown as stored.
+  `[AgencyTopicPage.astro:{ label: data.categoryLabel, href: data.categoryPath },]`
+  `[AgencyTopicPage.astro:{ label: data.placeLabel, href: data.placePath },]`
 - `CivicAgencyHierarchyPage` composes `HelpCollectDataButton` and a filter
   input in the `actions` slot, `MetricGrid` (five columns),
   `DataPanel` with `SampleMeasurementChart`, and a row
@@ -253,8 +302,10 @@ of this directory.
   otherwise it renders one empty topic `StatCell` with a help-collect link from
   `buildHelpCollectHref`. `[CivicScopedOverviewPage.astro:hasRows]`
 - `CivicScopedRowsTable` renders columns Case, Court, Filed and Agencies
-  inside `TableScroll`.
+  inside `TableScroll`; a case title or agency name links when its `href` is
+  set and is text otherwise.
   `[CivicScopedRowsTable.astro:<th scope="col">Agencies</th>]`
+  `[CivicScopedRowsTable.astro:{agency.href ? (]`
 - `ReportArchivePage` puts `HelpCollectDataButton` in the `actions` slot,
   renders `MetricGrid` with four columns, two sample charts, and one link per
   report with its `incidentDate` and optional `address`.
@@ -283,9 +334,12 @@ of this directory.
   and a link to `/data-and-methods/`, followed by any `more` items.
   `[EntityActionBar.astro:data-copy-link-status]`
 - `StatCell` drill shape renders a GET `<form data-jump-form>` whose action is
-  `browseHref`, a `<select data-jump-select>` of `jumpOptions`, a
-  `data-jump-status` live region and a browse link; the select id defaults to
-  `civic-jump`. `[StatCell.astro:data-jump-form]`
+  `browse.href` (no action when `browse` is `null`), a
+  `<select data-jump-select>` of `jumpOptions`, a `data-jump-status` live
+  region, and a browse link only when `browse` is not `null`; the select id
+  defaults to `civic-jump`. `[StatCell.astro:data-jump-form]`
+  `[StatCell.astro:action={props.browse?.href}]`
+  `[StatCell.astro:{props.browse ? (]`
 - `AiComplaintSummary` splits `summary.summary` into paragraphs on blank lines
   and links to `summary.source.sourcePage`.
   `[AiComplaintSummary.astro:summary.source.sourcePage]`
@@ -301,11 +355,9 @@ of this directory.
   download link to `${annotationHref(base, view.filterParts)}data.csv`, a table
   of `view.rows` (Record, Field and value, Note, Source), and page links when
   `view.pageCount > 1`. `[DataAnnotationIndex.astro:Download all matching notes (CSV)]`
-- `DataAnnotations` shows each entry's label, message, source namespace and
-  record id, and optional supporting evidence as JSON; the reported value (and
-  the replacement value for corrections) appears only when
-  `annotationDisplay` sets `showValues`. `[DataAnnotations.astro:Supporting evidence]`
-  `[DataAnnotations.astro:display.showValues]`
+- `DataAnnotations` renders one list item per entry with the entry's label
+  and the `message` from `annotationDisplay`; it shows no value, source or
+  evidence. `[DataAnnotations.astro:{annotationDisplay(entry).message}]`
 - `RecordDataNotes` passes `field`, `value`, `type`, `message`,
   `source_namespace`, `source_record_id` (plus `replacement_value` for
   corrections and `evidence` when defined) to `DataAnnotations`.
@@ -324,10 +376,12 @@ of this directory.
   count, latest date) and discipline record cards whose person's name links
   to `record.personnelPath` and is plain text when it is `null`.
   `[LicensingAuthorityRecords.astro:record.personnelPath]`
-- `PersonnelDiscipline` renders one card per record with the authority link,
-  effective date, case number, linked agencies, allegation, and a details
+- `PersonnelDiscipline` renders one card per record with the authority
+  (a link when `record.authority.href` is set, text otherwise), effective
+  date, case number, linked agency names as text, allegation, and a details
   block (end date, rule violation, finding, chief's action, penalty, source
   document). `[PersonnelDiscipline.astro:data-personnel-discipline-id]`
+  `[PersonnelDiscipline.astro:record.authority.href ? (]`
 - `PersonnelEducation` renders one card per record (name, completion date,
   credits, sponsor, instructor) under controls that start `hidden`.
   `[PersonnelEducation.astro:data-education-controls hidden]`
@@ -371,8 +425,9 @@ of this directory.
 - `CivicAgencyHierarchyPage` shows a row's label as text, with no link and no
   View link, when the row's `href` is `null`.
   `[CivicAgencyHierarchyPage.astro:row.href ? (]`
-- `AgencyReportsPage` shows a report's title as text, with no link, when it has
-  neither `canonicalPath` nor `url`. `[AgencyReportsPage.astro:recent-list-text]`
+- `AgencyReportsPage` shows a report's title as text, with no link, when its
+  `url` is missing or `null`. `[AgencyReportsPage.astro:report.url ?? null]`
+  `[AgencyReportsPage.astro:recent-list-text]`
 - `Pagination` throws when `basePath` does not end with `/`.
   `[Pagination.astro:Pagination basePath must end with '/']`
 - `Pagination` links page 1 to `basePath` itself and later pages to
@@ -384,8 +439,10 @@ of this directory.
 - `PersonnelAssignments` links an agency name only when
   `entry.agency.page_path` is not null, and uses that path as the link.
   `[PersonnelAssignments.astro:entry.agency.page_path ? (]`
-- `AgencyPersonnelList` shows each row's stored title and its stored start and
-  end years, with no per-row status label. Its summary line shows the
+- `AgencyPersonnelList` shows one meta line per assignment with its stored
+  title and its stored start and end years, with no per-row status label; the
+  report count is on the first line.
+  `[AgencyPersonnelList.astro:index === 0 ? reports : null]` Its summary line shows the
   `counts` prop as given: the total and the current, former and (when above
   zero) uncertain counts of distinct people, which come from the intake view
   `site_agency_count` through `loadAgencyDetail`. It computes no count. It sorts rows
@@ -395,9 +452,11 @@ of this directory.
   `[AgencyPersonnelList.astro:civicIndexCollator.compare(a.sortKey, b.sortKey)]`
 - `AgencyPersonnelList` always renders the "With discipline actions" checkbox;
   it filters on `personnelDisciplineCount`, while the per-row discipline link
-  uses `disciplineCount` and appears only for linked rows.
+  uses `disciplineCount`, appears only for linked rows, and sits on the last
+  meta line. A row links to `officer.path`.
   `[AgencyPersonnelList.astro:data-discipline-count={row.personnelDisciplineCount}]`
-  `[AgencyPersonnelList.astro:row.disciplineCount > 0 && row.href]`
+  `[AgencyPersonnelList.astro:index === row.metaLines.length - 1 &&]`
+  `[AgencyPersonnelList.astro:href: employee.officer?.path || null,]`
 - `AgencyPersonnelList` shows the search and jump tools only when the
   roster has 15 or more rows. `[AgencyPersonnelList.astro:showTools = total >= 15]`
 - `Breadcrumb` adds a `Home` item when the trail does not start with it, marks

@@ -52,6 +52,8 @@ of this directory.
 - Footer: organization social links, five link columns (About, Data and
   methods, Partner, Support, Legal notices), a "Your privacy choices" button
   (`data-privacy-settings`, rendered `hidden`), a data-removal request link,
+  a "Do Not Sell or Share My Personal Information" link to
+  `/legal-notice/data-subject-access-request/?action=opt-out`,
   the site-wide information notice, a notice that connections between records
   are computer-generated and may be incorrect, the organization name and
   address, the build commit, and `AnalyticsConsent`. The About column also
@@ -61,6 +63,9 @@ of this directory.
   `[SiteLayout.astro:Federal Tax ID (EIN): {ORG_EIN}]`
   `[SiteLayout.astro:All rights reserved.]`
   `[SiteLayout.astro:computer-generated and may be incorrect]`
+  `[SiteLayout.astro:/legal-notice/data-subject-access-request/?action=opt-out]`
+- The footer opens with a visually hidden "Site links" heading.
+  `[SiteLayout.astro:<h2 class="visually-hidden">Site links</h2>]`
 - The `<html>` element carries `data-release-id`.
   `[SiteLayout.astro:data-release-id={releaseId}]`
 - A skip link targets `#main`. `[SiteLayout.astro:skip-link]`

@@ -17,7 +17,7 @@ Citations use the form `[path:text]`, where the path is relative to this directo
 ## Global Invariants
 
 - Database access goes through `withDb` in `lib/db.js`, which needs `DATABASE_URL`. `[lib/db.js:withDb]` `[lib/db.js:DATABASE_URL]`
-- List pages use the shared page size of 50, including each agency's civil-case list. The site-wide civil-case list uses its own page size of 25. `[lib/pagination.ts:PAGE_SIZE = 50]` `[lib/data/civil-cases.ts:CIVIL_CASES_PAGE_SIZE = 25]` `[components/AgencyCivilCasesPage.astro:rows.length / PAGE_SIZE]`
+- List pages use the shared page size of 50, including each agency's civil-case list. The site-wide civil-case list uses its own page size of 25. `[lib/pagination.ts:PAGE_SIZE = 50]` `[lib/data/civil-cases.ts:CIVIL_CASES_PAGE_SIZE = 25]` `[components/AgencyCivilCasesPage.astro:rows.slice(pageStart, pageStart + PAGE_SIZE)]`
 - `PageShell` renders inside `SiteLayout`, so a page that uses `PageShell` gets the document head, masthead and footer from one place. `[layouts/PageShell.astro:import SiteLayout]`
 
 ## Global Side Effects
