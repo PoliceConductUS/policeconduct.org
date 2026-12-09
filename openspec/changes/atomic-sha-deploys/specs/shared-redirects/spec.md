@@ -2,19 +2,13 @@
 
 ### Requirement: Redirect semantics are shared across environments
 
-Every host either distribution serves (the canonical host, the apex through its 301 to the canonical host, release hosts, and `pr-<N>.preview.<domain>` hosts) SHALL use the same redirect mechanism. Redirects SHALL be redirect files: empty S3 objects in the site bucket of the distribution (the production site bucket for releases, the preview site bucket for previews), in the folder `redirect/<commit>/` of the build they belong to, each at `redirect/` followed by the exact key the router requests from the release folder for the old path, each carrying its target in the S3 metadata header `x-amz-meta-redirect-location`. Each distribution SHALL serve them through an origin group whose primary origin is its site bucket and whose failover origin is the same bucket with `origin_path = "/redirect"`, failing over on 403 and 404. A viewer-response CloudFront Function SHALL turn a response that carries that header into a 301. Redirects SHALL NOT be stored as KVS keys, the router SHALL NOT look up redirects, and there SHALL be no wildcard redirects.
+Every host either distribution serves (the canonical host, the apex through its 301 to the canonical host, release hosts, and `pr-<N>.preview.<domain>` hosts) SHALL use the same redirect mechanism. Redirects SHALL NOT be stored as KVS keys, the router SHALL NOT look up redirects, and there SHALL be no wildcard redirects.
 
 #### Scenario: A mapped legacy URL is requested
 
 - **WHEN** a request path has no object in the served release folder and has a redirect file in that release's `redirect/<commit>/` folder
 - **THEN** the response is HTTP 301 to the stored target on the same host, preserving query parameters
 - **AND** the response does not carry `x-amz-meta-redirect-location`
-
-#### Scenario: Missing key answers 403
-
-- **WHEN** the primary origin answers 403 for a missing object, because the site bucket grants CloudFront no `s3:ListBucket`
-- **THEN** CloudFront retries the same rewritten path on the failover origin
-- **AND** returns the normal 404 page when the failover object is missing too
 
 #### Scenario: A current page is requested
 
@@ -25,17 +19,6 @@ Every host either distribution serves (the canonical host, the apex through its 
 
 - **WHEN** a request path matched a `/*` entry of the old redirect map (for example under `/videos/`) and has no redirect file
 - **THEN** the response is the normal 404
-
-#### Scenario: A release host is requested
-
-- **WHEN** a release host serves release `<commit>` and the path has a redirect file in `redirect/<commit>/`
-- **THEN** that release's own redirect file answers with a 301
-
-#### Scenario: A preview host is requested
-
-- **WHEN** a request on `pr-<N>.preview.<domain>` has no object in the build `current:pr-<N>` names and has a redirect file in `redirect/<release-id>/` of the preview site bucket
-- **THEN** the response is HTTP 301 to the stored target, preserving query parameters
-- **AND** it carries `X-Robots-Tag: noindex, nofollow`
 
 #### Scenario: A preview host has no redirect file for the path
 
@@ -63,6 +46,31 @@ Every host either distribution serves (the canonical host, the apex through its 
 **Migration**: The first redirect build carries the exact collection and pagination entries of the live `/_redirect-map.json`, re-pointed to current paths. The pagination wildcards are dropped; old page numbers that no sitemap listed return 404.
 
 ## ADDED Requirements
+
+### Requirement: Redirects are redirect files in their build's folder
+
+Redirects SHALL be redirect files: empty S3 objects in the site bucket of the distribution (the production site bucket for releases, the preview site bucket for previews), in the folder `redirect/<commit>/` of the build they belong to, each at `redirect/` followed by the exact key the router requests from the release folder for the old path, each carrying its target in the S3 metadata header `x-amz-meta-redirect-location`.
+
+#### Scenario: A release host is requested
+
+- **WHEN** a release host serves release `<commit>` and the path has a redirect file in `redirect/<commit>/`
+- **THEN** that release's own redirect file answers with a 301
+
+#### Scenario: A preview host is requested
+
+- **WHEN** a request on `pr-<N>.preview.<domain>` has no object in the build its host label names and has a redirect file in `redirect/<release-id>/` of the preview site bucket
+- **THEN** the response is HTTP 301 to the stored target, preserving query parameters
+- **AND** it carries `X-Robots-Tag: noindex, nofollow`
+
+### Requirement: Each distribution serves redirect files through an origin group
+
+Each distribution SHALL serve redirect files through an origin group whose primary origin is its site bucket and whose failover origin is the same bucket with `origin_path = "/redirect"`, failing over on 403 and 404. A viewer-response CloudFront Function SHALL turn a response that carries that header into a 301.
+
+#### Scenario: Missing key answers 403
+
+- **WHEN** the primary origin answers 403 for a missing object, because the site bucket grants CloudFront no `s3:ListBucket`
+- **THEN** CloudFront retries the same rewritten path on the failover origin
+- **AND** returns the normal 404 page when the failover object is missing too
 
 ### Requirement: The redirect build writes only its own folder
 
@@ -179,7 +187,7 @@ Each page rendered from an intake page view SHALL name its record, by the kind a
 
 ### Requirement: Every prior URL has an explicit disposition
 
-The coverage check (`npm run validate:redirects -- <commit> [--preview]`) SHALL check the redirect build's output for one target. It SHALL require every `www` sitemap path to be a target route, to have exactly one redirect to a terminal target route, to have a page row with status `aged_out` in `.release/page-path.json`, or to have no target with a nonempty recorded reason. `.release/page-path.json` is the array of `{ path, status }` rows (`published` or `aged_out`) that the build's refresh of intake's `page_path` writes. A path matches a row by its exact `path`, never by prefix. A path ending in `page/<n>/` or `watch/<segment>/` matches the row of its page URL, which is the path with that one suffix removed. It SHALL require the redirect files under `redirect/<commit>/` in the target's site bucket to equal the redirect set. The redirect build SHALL run it as its last step.
+The coverage check (`npm run validate:redirects -- <commit> [--preview]`) SHALL check the redirect build's output for one target. It SHALL require every `www` sitemap path to be a target route, to have exactly one redirect to a terminal target route, to have a page row with status `aged_out` in `.release/page-path.json`, or to have no target with a nonempty recorded reason. The redirect build SHALL run it as its last step.
 
 #### Scenario: Personnel not populated by intake
 
@@ -187,25 +195,10 @@ The coverage check (`npm run validate:redirects -- <commit> [--preview]`) SHALL 
 - **THEN** the coverage check passes for that URL and counts it as absent (404) with its recorded reason
 - **AND** no return date or permanent-removal status is inferred
 
-#### Scenario: Removed page whose row is aged out
-
-- **WHEN** a missing `www` sitemap path, or its page URL, has a row with status `aged_out` in `.release/page-path.json`
-- **THEN** the coverage check passes for that path without a redirect
-
 #### Scenario: Removed page whose row is published
 
 - **WHEN** a missing `www` sitemap path has a row with status `published` and no route, redirect or recorded reason
 - **THEN** the coverage check fails, naming the path
-
-#### Scenario: Later page of a built list
-
-- **WHEN** a missing `www` sitemap path is `<list>page/<n>/` and `<list>` is a route in the target
-- **THEN** the coverage check passes for that path
-
-#### Scenario: Page list missing or malformed
-
-- **WHEN** `.release/page-path.json` is missing, is not an array, or holds an entry that lacks a string `path`, or whose status is neither `published` nor `aged_out`
-- **THEN** the coverage check fails
 
 #### Scenario: Many failures
 
@@ -223,12 +216,35 @@ The coverage check (`npm run validate:redirects -- <commit> [--preview]`) SHALL 
 - **WHEN** a `www` sitemap path is still unresolved at the end of the redirect build
 - **THEN** the coverage check fails, naming the path and `npm run redirects:build -- <commit>`
 
-#### Scenario: Incomplete upload
-
-- **WHEN** the keys under `redirect/<commit>/` differ from the redirect set in the redirect build's output
-- **THEN** the coverage check fails
-
 #### Scenario: Invalid redirect
 
 - **WHEN** a redirect has a target that is not a target route or is itself a redirect source, or the redirect build's output is missing or malformed
+- **THEN** the coverage check fails
+
+### Requirement: The coverage check matches paths to page rows exactly
+
+The coverage check SHALL read `.release/page-path.json` as the array of `{ path, status }` rows (`published` or `aged_out`) that the build's refresh of intake's `page_path` writes. A path SHALL match a row by its exact `path`, never by prefix. A path ending in `page/<n>/` or `watch/<segment>/` SHALL match the row of its page URL, which is the path with that one suffix removed.
+
+#### Scenario: Removed page whose row is aged out
+
+- **WHEN** a missing `www` sitemap path, or its page URL, has a row with status `aged_out` in `.release/page-path.json`
+- **THEN** the coverage check passes for that path without a redirect
+
+#### Scenario: Later page of a built list
+
+- **WHEN** a missing `www` sitemap path is `<list>page/<n>/` and `<list>` is a route in the target
+- **THEN** the coverage check passes for that path
+
+#### Scenario: Page list missing or malformed
+
+- **WHEN** `.release/page-path.json` is missing, is not an array, or holds an entry that lacks a string `path`, or whose status is neither `published` nor `aged_out`
+- **THEN** the coverage check fails
+
+### Requirement: The coverage check compares the uploaded redirect files
+
+The coverage check SHALL require the redirect files under `redirect/<commit>/` in the target's site bucket to equal the redirect set.
+
+#### Scenario: Incomplete upload
+
+- **WHEN** the keys under `redirect/<commit>/` differ from the redirect set in the redirect build's output
 - **THEN** the coverage check fails

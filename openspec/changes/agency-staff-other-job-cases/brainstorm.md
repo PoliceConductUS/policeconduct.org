@@ -13,7 +13,7 @@ The agreed design adds a second, separate view on the agency page and on the age
 - **Approach**: Count and list every case tied to any assignment of anyone who has worked at the agency, as the site did before PR #58.
 - **Pros**: One list; nothing new to design.
 - **Cons**: Credits the agency with cases it was not part of; the number reads as the agency's own record.
-- **Why not chosen**: It credits the agency with cases tied to other agencies' assignments, which breaks the agency count rule in `openspec/specs/civil-case-content` ("Civil case counts follow personnel assignments") and makes the number read as the agency's own record.
+- **Why not chosen**: It credits the agency with cases tied to other agencies' assignments, which breaks the agency count rule in `openspec/specs/civil-case-content` ("Agency civil case counts include only the agency's own assignments") and makes the number read as the agency's own record.
 
 ### Option B: Show nothing beyond the agency's own cases
 

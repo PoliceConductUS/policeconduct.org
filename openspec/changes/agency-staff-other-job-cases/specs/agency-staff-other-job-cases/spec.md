@@ -1,19 +1,18 @@
+## Purpose
+
+Show, on agency pages, the civil cases tied to staff members' jobs at other agencies in their own labeled section and count, apart from the agency's own civil cases.
+
 ## ADDED Requirements
 
 ### Requirement: Agency pages show cases from staff members' other jobs separately
 
-An agency profile page SHALL show, in a section separate from the agency's own civil cases, the distinct civil cases that are tied through `public.civil_case_personnel` to an `agency_personnel` row at a different agency, for people who have at least one `agency_personnel` row at this agency. A case that is linked to any `agency_personnel` row at this agency MUST NOT appear in this section. The cases SHALL come from intake's view `site_agency_staff_other_civil_case`; the site SHALL NOT hold its own rule for them.
+An agency profile page SHALL show, in a section separate from the agency's own civil cases, the distinct civil cases that are tied through `public.civil_case_personnel` to an `agency_personnel` row at a different agency, for people who have at least one `agency_personnel` row at this agency. The cases SHALL come from intake's view `site_agency_staff_other_civil_case`; the site SHALL NOT hold its own rule for them.
 
 #### Scenario: A staff member has a case from an earlier job
 
 - **WHEN** a person with an assignment at Agency A has a civil case tied to their assignment at Agency B, and no assignment at Agency A is linked to that case
 - **THEN** Agency A's page lists that case in the "Cases from staff members' other jobs" section
 - **AND** Agency A's own civil-case list does not include it
-
-#### Scenario: A case is also tied to this agency
-
-- **WHEN** a civil case is linked both to an assignment at Agency A and to the same or another person's assignment at Agency B
-- **THEN** the case appears only in Agency A's own civil-case list, not in the other-jobs section
 
 #### Scenario: Profile block with no other-jobs cases
 
@@ -25,6 +24,15 @@ An agency profile page SHALL show, in a section separate from the agency's own c
 - **WHEN** Agency A has 1 or more other-jobs cases
 - **THEN** the block shows at most 6 rows, the same limit as "Recent civil cases"
 - **AND** below the rows a "View all cases from staff members' other jobs" link goes to the other-jobs section of the agency civil-cases page
+
+### Requirement: Cases tied to this agency stay out of the other-jobs section
+
+A case that is linked to any `agency_personnel` row at this agency MUST NOT appear in the other-jobs section.
+
+#### Scenario: A case is also tied to this agency
+
+- **WHEN** a civil case is linked both to an assignment at Agency A and to the same or another person's assignment at Agency B
+- **THEN** the case appears only in Agency A's own civil-case list, not in the other-jobs section
 
 ### Requirement: The other-jobs count is separate from the agency's own count
 
@@ -78,15 +86,23 @@ The section SHALL use the heading "Cases from staff members' other jobs" and a s
 
 ### Requirement: The agency civil-cases page includes the other-jobs list
 
-The agency civil-cases page SHALL list the agency's own cases first, under the heading "Cases tied to this agency's personnel records", and then the other-jobs cases in a separate table with its own heading and count, using the agency civil-case list's page size. The page SHALL exist when intake's `site_topic_page` view has a `civil-cases` row for the agency, which it has when either list has rows, and pages after the first SHALL be built up to the last page of the longer list. The other-jobs section SHALL carry an in-page anchor that the profile's "View all" link targets.
+The agency civil-cases page SHALL list the agency's own cases first, under the heading "Cases tied to this agency's personnel records", and then the other-jobs cases in a separate table with its own heading and count, using the agency civil-case list's page size. The other-jobs section SHALL carry an in-page anchor that the profile's "View all" link targets.
 
 #### Scenario: Agency with only other-jobs cases
 
 - **WHEN** Agency A has no own cases and 4 other-jobs cases
-- **THEN** Agency A has a civil-cases page
-- **AND** the page states "0 civil cases tied to this agency's personnel records."
+- **THEN** the page states "0 civil cases tied to this agency's personnel records."
 - **AND** no own-cases table is shown
 - **AND** the other-jobs table lists the 4 cases
+
+### Requirement: The agency civil-cases page is built when either list has rows
+
+The agency civil-cases page SHALL exist when intake's `site_topic_page` view has a `civil-cases` row for the agency, which it has when either list has rows, and pages after the first SHALL be built up to the last page of the longer list.
+
+#### Scenario: Agency with only other-jobs cases has a page
+
+- **WHEN** Agency A has no own cases and 4 other-jobs cases
+- **THEN** Agency A has a civil-cases page
 
 ### Requirement: One page control serves both civil-case lists
 

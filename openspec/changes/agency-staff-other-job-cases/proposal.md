@@ -26,7 +26,7 @@ Cases tied to a staff member's job at another agency no longer appear on the age
 
 ### Modified Capabilities
 
-- `civil-case-content`: "Civil case counts follow personnel assignments" now limits the own-assignment rule to the agency's count, tile and own list, and allows one separate "Cases from staff members' other jobs" section that never adds to that count.
+- `civil-case-content`: "Agency civil case counts include only the agency's own assignments" now limits the own-assignment rule to the agency's count, tile and own list, and allows one separate "Cases from staff members' other jobs" section that never adds to that count.
 
 ## Impact
 
