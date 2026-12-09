@@ -75,7 +75,11 @@ test("roster summary shows the staff counts it is given", async ({ page }) => {
       employees: [
         {
           entry: {},
-          officer: { first_name: "Jane", last_name: "Doe", slug: "jane-doe" },
+          officer: {
+            first_name: "Jane",
+            last_name: "Doe",
+            path: "/personnel/jane-doe/",
+          },
           disciplineCount: 0,
           personnelDisciplineCount: 0,
         },
@@ -110,19 +114,31 @@ test("roster links agency-specific discipline counts and omits zero counts", asy
       employees: [
         {
           entry: {},
-          officer: { first_name: "Jane", last_name: "Doe", slug: "jane-doe" },
+          officer: {
+            first_name: "Jane",
+            last_name: "Doe",
+            path: "/personnel/jane-doe/",
+          },
           disciplineCount: 2,
           personnelDisciplineCount: 3,
         },
         {
           entry: {},
-          officer: { first_name: "John", last_name: "Doe", slug: "john-doe" },
+          officer: {
+            first_name: "John",
+            last_name: "Doe",
+            path: "/personnel/john-doe/",
+          },
           disciplineCount: 1,
           personnelDisciplineCount: 2,
         },
         {
           entry: {},
-          officer: { first_name: "Sam", last_name: "Doe", slug: "sam-doe" },
+          officer: {
+            first_name: "Sam",
+            last_name: "Doe",
+            path: "/personnel/sam-doe/",
+          },
           disciplineCount: 0,
           personnelDisciplineCount: 1,
         },
@@ -152,19 +168,31 @@ test("discipline filter includes personnel without agency-linked records and res
       employees: [
         {
           entry: {},
-          officer: { first_name: "Jane", last_name: "Doe", slug: "jane-doe" },
+          officer: {
+            first_name: "Jane",
+            last_name: "Doe",
+            path: "/personnel/jane-doe/",
+          },
           disciplineCount: 2,
           personnelDisciplineCount: 3,
         },
         {
           entry: {},
-          officer: { first_name: "Alex", last_name: "Roe", slug: "alex-roe" },
+          officer: {
+            first_name: "Alex",
+            last_name: "Roe",
+            path: "/personnel/alex-roe/",
+          },
           disciplineCount: 0,
           personnelDisciplineCount: 1,
         },
         {
           entry: {},
-          officer: { first_name: "Sam", last_name: "Smith", slug: "sam-smith" },
+          officer: {
+            first_name: "Sam",
+            last_name: "Smith",
+            path: "/personnel/sam-smith/",
+          },
           disciplineCount: 0,
           personnelDisciplineCount: 0,
         },
@@ -195,7 +223,7 @@ test("discipline filter combines with the name filter", async ({ page }) => {
         officer: {
           first_name: `Person ${index}`,
           last_name: "Officer",
-          slug: `person-${index}`,
+          path: `/personnel/person-${index}/`,
         },
         disciplineCount: index === 0 ? 1 : 0,
         personnelDisciplineCount: index < 2 ? 1 : 0,

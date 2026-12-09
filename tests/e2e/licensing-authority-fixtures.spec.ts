@@ -97,7 +97,7 @@ test("record summaries and direct discipline retain dates across timezones and s
         {
           id: "discipline-fixture",
           personnelName: "Taylor Example",
-          personnelSlug: "taylor-example",
+          personnelPath: "/personnel/taylor-example/",
           action: "Reprimand",
           effectiveDate: "2025-01-02",
           expirationDate: "2026-01-02",
@@ -160,7 +160,7 @@ test("details and source start collapsed while the summary and allegation remain
         {
           id: "detailed",
           personnelName: "Taylor Example",
-          personnelSlug: "taylor-example",
+          personnelPath: "/personnel/taylor-example/",
           action: "Reprimand",
           effectiveDate: "2025-01-02",
           expirationDate: "2026-01-02",
