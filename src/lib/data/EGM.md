@@ -436,7 +436,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - A linked reports cell has the action label `View reports →` and a linked civil cases cell `View civil cases →`; the personnel and agencies cells are never linked. [civic-index.ts:View civil cases →]
 - The jump cell's `browse` link is the payload's `listPath`, labeled `Browse all {count} {plural} →`; with no `listPath` it is `null`. [civic-index.ts:browse: listPath]
 - The agencies cell has the meta `Statewide` for a state and `Countywide` otherwise. [civic-index.ts:Countywide]
-- An agency map point's `meta` is the agency's `address`. [civic-index.ts:meta: agency.address!]
+- An agency map point has `meta` set to the agency's `address` only when the address is set; with no address the point has no `meta`. [civic-index.ts:...(agency.address ? { meta: agency.address } : {})]
 - Every model has `jurisdictionLabel: "Police conduct"`. [civic-index.ts:jurisdictionLabel: "Police conduct"]
 
 ### civic-scoped-routes.ts

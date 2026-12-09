@@ -288,7 +288,7 @@ const buildAgencyMapPoints = (
       label: agency.name,
       lat: agency.mapPoint!.lat,
       lng: agency.mapPoint!.lng,
-      meta: agency.address!,
+      ...(agency.address ? { meta: agency.address } : {}),
     }));
 
 const getCoverageCount = (

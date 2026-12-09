@@ -53,7 +53,6 @@ export const loadAgencyFinderResults = async (): Promise<
         "location administrative_area",
         id,
       ),
-      administrativeAreaSlug: null,
       city: agency.city || null,
       zipCode: agency.postal_code || null,
       canonicalPath: requireText(agency.path, "canonicalPath", id),
