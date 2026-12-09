@@ -161,6 +161,10 @@ of this directory.
   and never generates one. `[PersonnelDeceasedNotice.astro:message: string | null]`
 - `PersonnelDiscipline`: prop `records: DisciplineRecord[]`.
   `[PersonnelDiscipline.astro:DisciplineRecord]`
+- `PersonnelLicenseCards`: prop `licenses: License[]`; renders one card per
+  license with the id `license-{id}`. "Issued by" links to
+  `license.authority.href` when it is set and is plain text otherwise.
+  `[PersonnelLicenseCards.astro:license.authority.href ? (]`
 - `PersonnelEducation`: prop `records: EducationRecord[]`.
   `[PersonnelEducation.astro:EducationRecord]`
 - `UsaChoroplethMap`: props `stats` (`code`, `count`, optional `href`,
@@ -336,13 +340,14 @@ of this directory.
   and a link to `/data-and-methods/`, followed by any `more` items.
   `[EntityActionBar.astro:data-copy-link-status]`
 - `StatCell` drill shape renders a GET `<form data-jump-form>` whose action is
-  `browse.href`, only when `browse` is not `null` (with `browse` `null` the cell
-  renders no form and no select), a
-  `<select data-jump-select>` of `jumpOptions`, a `data-jump-status` live
-  region, and a browse link only when `browse` is not `null`; the select id
-  defaults to `civic-jump`. `[StatCell.astro:data-jump-form]`
-  `[StatCell.astro:action={props.browse.href}]`
-  `[StatCell.astro:{props.browse ? (]`
+  `browse.href` (no action when `browse` is `null`), rendered when `browse` is
+  not `null` or `jumpOptions` is not empty (with neither, no form and no
+  select), a `<select data-jump-select>` of `jumpOptions`, a
+  `data-jump-status` live region, and a browse link only when `browse` is not
+  `null`; the select id defaults to `civic-jump`.
+  `[StatCell.astro:data-jump-form]`
+  `[StatCell.astro:action={props.browse?.href}]`
+  `[StatCell.astro:{props.browse || props.jumpOptions.length > 0 ? (]`
 - `AiComplaintSummary` splits `summary.summary` into paragraphs on blank lines
   and links to `summary.source.sourcePage`.
   `[AiComplaintSummary.astro:summary.source.sourcePage]`
