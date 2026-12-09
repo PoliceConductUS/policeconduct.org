@@ -8,7 +8,7 @@ import type {
 } from "#src/lib/data/civic-index.js";
 
 const hasTopic = (location: LocationPagePayload, kind: CivicScopedTopicKind) =>
-  (location.topics as string[]).includes(kind);
+  kind in location.topicPaths;
 
 export const loadStateScopedPaths = async () => {
   const locations = await loadLocationBuildPayloads();

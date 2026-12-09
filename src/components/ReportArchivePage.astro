@@ -10,7 +10,7 @@ import { metricLabels, metricVisuals } from "#src/lib/metric-vocabulary.js";
 import { buildCollectionPage, getSiteUrl } from "#src/lib/structured-data.js";
 
 type Props = {
-  breadcrumbs: { label: string; href: string }[];
+  breadcrumbs: { label: string; href?: string }[];
   pagePath: string;
   reports: ReportSummary[];
   title: string;

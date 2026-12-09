@@ -27,7 +27,7 @@ const caseItems = pageCases.map((caseItem, index) => ({
   item: {
     "@type": "LegalCase",
     name: caseItem.title,
-    url: new URL(`/civil-cases/${caseItem.slug}/`, siteUrl).toString(),
+    url: new URL(caseItem.path, siteUrl).toString(),
     dateFiled: new Date(caseItem.filed_date).toISOString(),
     ...(caseItem.cause_number ? { identifier: caseItem.cause_number } : {}),
     ...(caseItem.court ? { court: caseItem.court } : {}),
@@ -88,7 +88,7 @@ const structuredData = {
           </div>
           <div class="profile-record-body">
             <h2 class="profile-record-title">
-              <a href={`/civil-cases/${caseItem.slug}/`}>{caseItem.title}</a>
+              <a href={caseItem.path}>{caseItem.title}</a>
             </h2>
             <div class="profile-record-detail">
               {caseItem.cause_number ? (

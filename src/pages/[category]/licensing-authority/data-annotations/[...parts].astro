@@ -41,11 +41,11 @@ const base = `${authority.statePath}licensing-authority/data-annotations/`;
   pagePath={annotationHref(base, view.parts)}
   canonicalUrl={annotationHref(base, view.parts)}
   breadcrumbs={[
-    { label: authority.stateName, href: authority.statePath },
     {
-      label: authority.name,
-      href: `${authority.statePath}licensing-authority/`,
+      label: authority.stateName,
+      href: authority.statePagePath ?? undefined,
     },
+    { label: authority.name, href: authority.path },
     { label: "Data notes", current: true },
   ]}
 >

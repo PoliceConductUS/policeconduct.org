@@ -7,6 +7,7 @@ const authority = {
   abbreviation: "SB",
   website: "https://example.org/",
   statePath: "/fixture/",
+  statePagePath: "/fixture/",
   stateName: "Fixture State",
   path: "/fixture/licensing-authority/",
 };

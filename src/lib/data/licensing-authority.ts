@@ -6,6 +6,8 @@ export type StateAuthority = {
   abbreviation: string | null;
   website: string | null;
   statePath: string;
+  /** The state's page_path path when its page is published, else null. */
+  statePagePath: string | null;
   stateName: string;
   path: string;
 };
@@ -51,14 +53,18 @@ export const requireStateAuthority = (
 const authoritySelect = `select authority.licensing_authority_id as id,
   authority.name, authority.abbreviation, authority.website,
   authority.state_path as "statePath", authority.state_name as "stateName",
-  page.path
+  page.path, state_page.path as "statePagePath"
   from public.site_licensing_authority_page authority
   join public.page_path page
     on page.entity_kind = 'LicensingAuthority'
    and page.entity_id = authority.licensing_authority_id
    and page.page_type = 'licensing_authority'
    and page.status = 'published'
-   and page.path = authority.path`;
+   and page.path = authority.path
+  left join public.page_path state_page
+    on state_page.path = authority.state_path
+   and state_page.page_type = 'location'
+   and state_page.status = 'published'`;
 
 export const loadStateAuthority = async (statePath: string) => {
   const rows = await withDb(

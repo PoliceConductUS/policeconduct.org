@@ -60,13 +60,20 @@ export type LocationPagePayload = {
   coverage: LocationCoveragePayload;
   displayName: string;
   level: "state" | "administrative_area" | "place";
+  /** The published location_list page_path path, or null. */
+  listPath: string | null;
   listPublished: boolean;
   mapBounds?: LocationMapBounds | null;
   parentPath?: string | null;
+  /** The parent location's path when its page is published, else null. */
+  parentPagePath: string | null;
   path: string;
   state: string;
   stateLabel: string;
-  topics: LocationTopic[];
+  /** The state's path when its page is published, else null. */
+  statePagePath: string | null;
+  /** Each published topic page's page_path path, by topic. */
+  topicPaths: Partial<Record<LocationTopic, string>>;
 };
 
 export type StateMapRow = {
@@ -121,7 +128,7 @@ type LocationRow = {
   current_personnel_count: number;
   display_name: string;
   level: LocationPagePayload["level"];
-  list_published: boolean;
+  list_path: string | null;
   map_latitude: number | null;
   map_longitude: number | null;
   map_max_latitude: number | null;
@@ -151,7 +158,7 @@ type AgencyRow = {
   slug: string;
 };
 
-type TopicRow = { scope_path: string; topic: LocationTopic };
+type TopicRow = { path: string; scope_path: string; topic: LocationTopic };
 
 const mapPointFor = (row: {
   map_latitude: number | null;
@@ -193,13 +200,21 @@ export const buildLocationPayloads = (
   agencyRows: AgencyRow[],
   topicRows: TopicRow[],
 ): LocationPagePayload[] => {
-  const topicsByScope = new Map<string, LocationTopic[]>();
+  const topicsByScope = new Map<
+    string,
+    Partial<Record<LocationTopic, string>>
+  >();
   for (const topic of topicRows) {
-    topicsByScope.set(topic.scope_path, [
-      ...(topicsByScope.get(topic.scope_path) ?? []),
-      topic.topic,
-    ]);
+    topicsByScope.set(topic.scope_path, {
+      ...topicsByScope.get(topic.scope_path),
+      [topic.topic]: topic.path,
+    });
   }
+  // Every row is a published location page, so a breadcrumb link to a parent
+  // or state is a path in this set.
+  const publishedLocationPaths = new Set(rows.map((row) => row.path));
+  const publishedOrNull = (path: string | null) =>
+    path !== null && publishedLocationPaths.has(path) ? path : null;
   const agenciesByPlace = new Map<string, LocationAgencyPayload[]>();
   for (const agency of agencyRows) {
     agenciesByPlace.set(agency.place_path, [
@@ -249,13 +264,16 @@ export const buildLocationPayloads = (
       coverage: coverageFor(row),
       displayName: row.display_name,
       level: row.level,
-      listPublished: row.list_published,
+      listPath: row.list_path,
+      listPublished: row.list_path !== null,
       mapBounds: mapBoundsFor(row),
       parentPath: row.parent_path,
+      parentPagePath: publishedOrNull(row.parent_path),
       path: row.path,
       state: row.state_segment,
       stateLabel: row.state_name,
-      topics: topicsByScope.get(row.path) ?? [],
+      statePagePath: publishedOrNull(`/${row.state_segment}/`),
+      topicPaths: topicsByScope.get(row.path) ?? {},
     };
     if (row.level === "state") {
       const children = childrenByParent.get(row.path) ?? [];
@@ -311,13 +329,13 @@ export const loadLocationBuildPayloads = async () => {
                  l.child_count, l.map_latitude, l.map_longitude,
                  l.map_min_latitude, l.map_min_longitude, l.map_max_latitude,
                  l.map_max_longitude,
-                 exists (
-                   select 1 from public.page_path list_path
+                 (
+                   select list_path.path from public.page_path list_path
                    where list_path.entity_kind = 'LocationPath'
                      and list_path.entity_id = l.location_path_id
                      and list_path.page_type = 'location_list'
                      and list_path.status = 'published'
-                 ) as list_published
+                 ) as list_path
           from public.site_location_page l
           join public.page_path location_path
             on location_path.entity_kind = 'LocationPath'
@@ -342,7 +360,7 @@ export const loadLocationBuildPayloads = async () => {
     const topics = (
       await client.query<TopicRow>(
         `
-          select t.scope_path, t.topic
+          select topic_path.path, t.scope_path, t.topic
           from public.site_topic_page t
           join public.page_path topic_path
             on topic_path.path = t.path
@@ -609,6 +627,30 @@ export const loadReportArchiveRows = async () => {
   });
 
   return reportArchiveCache;
+};
+
+let locationPagePathCache: Promise<Set<string>> | null = null;
+
+// The published page_path paths of location, location topic and report
+// archive pages: the pages a report archive breadcrumb may link to.
+export const loadPublishedLocationPagePaths = () => {
+  locationPagePathCache ??= withDb(
+    async (client) =>
+      new Set(
+        (
+          await client.query<{ path: string }>(
+            `select path from public.page_path
+           where entity_kind = 'LocationPath'
+             and page_type in ('location', 'topic', 'report_archive')
+             and status = 'published'`,
+          )
+        ).rows.map((row) => row.path),
+      ),
+  ).catch((error: unknown) => {
+    locationPagePathCache = null;
+    throw error;
+  });
+  return locationPagePathCache;
 };
 
 // One row per state that has an agency page: the states the home map links.

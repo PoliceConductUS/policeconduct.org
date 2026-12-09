@@ -551,8 +551,10 @@ export const buildFederalCivicIndex = (
     drilldownLabel: "Federal records",
     indexLabel: "Federal agencies",
     jumpCell: {
+      // No /federal/agencies/ route is built; the agencies are listed on
+      // this page.
       browse: {
-        href: `${pagePath}agencies/`,
+        href: null,
         label: `Browse all ${rows.length} agencies →`,
       },
       count: count(rows.length),

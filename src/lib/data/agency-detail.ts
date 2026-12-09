@@ -169,17 +169,29 @@ const loadAgencyRows = async (agencyId: string) =>
             ap.created_at,
             ap.updated_at,
             ap.path as canonical_path,
-            ap.place_path as location_path,
+            place_page.path as location_path,
             ap.area_name as administrative_area,
-            ap.area_path as administrative_area_path,
+            area_page.path as administrative_area_path,
             ap.state_name as state_display_name,
-            ap.state_path,
+            state_page.path as state_path,
             ap.personnel_count,
             ap.current_personnel_count,
             ap.former_personnel_count,
             ap.unknown_personnel_count,
             ap.discipline_count
           from public.site_agency_page ap
+          left join public.page_path place_page
+            on place_page.path = ap.place_path
+           and place_page.page_type = 'location'
+           and place_page.status = 'published'
+          left join public.page_path area_page
+            on area_page.path = ap.area_path
+           and area_page.page_type = 'location'
+           and area_page.status = 'published'
+          left join public.page_path state_page
+            on state_page.path = ap.state_path
+           and state_page.page_type = 'location'
+           and state_page.status = 'published'
           where ap.agency_id = $1
         `,
         [agencyId],
@@ -322,9 +334,22 @@ const loadAgencyRows = async (agencyId: string) =>
           )
         ).rows
       : [];
+    // The agency's published topic pages (personnel/, reports/, civil-cases/).
+    const topicPages = (
+      await client.query<{ path: string }>(
+        `select topic.path
+         from public.page_path topic
+         where topic.page_type = 'topic'
+           and topic.entity_kind = 'Agency'
+           and topic.entity_id = $1
+           and topic.status = 'published'`,
+        [agencyId],
+      )
+    ).rows;
     return {
       agency,
       agencyPhones,
+      topicPages,
       assignments,
       federalAgency,
       disciplineLinks,
@@ -359,37 +384,37 @@ const buildAgencyDetail = async (agencyId: string) => {
     "state display_name",
     agencyRequiredId,
   );
-  const categoryPath = requireAgencyText(
-    data.agency.state_path,
-    "state path",
-    agencyRequiredId,
-  );
+  // The page_path path of a published location page, or undefined.
+  const categoryPath: string | undefined = data.agency.state_path ?? undefined;
   const administrativeArea = requireAgencyText(
     data.agency.administrative_area,
     "administrative_area",
     agencyRequiredId,
   );
-  const administrativeAreaPath = requireAgencyText(
-    data.agency.administrative_area_path,
-    "administrative_area path",
-    agencyRequiredId,
-  );
+  // The page_path path of a published location page, or undefined.
+  const administrativeAreaPath: string | undefined =
+    data.agency.administrative_area_path ?? undefined;
   const placeLabel = requireAgencyText(
     data.agency.city,
     "city",
     agencyRequiredId,
   );
-  const placePath = requireAgencyText(
-    data.agency.location_path,
-    "location_path",
-    agencyRequiredId,
-  );
+  // The page_path path of a published location page, or undefined.
+  const placePath: string | undefined = data.agency.location_path ?? undefined;
   const canonicalAgencyPath = requireAgencyText(
     data.agency.canonical_path,
     "path",
     agencyRequiredId,
   );
   const agencyPath = canonicalAgencyPath;
+  // Each topic link is the topic's published page_path path, keyed by the
+  // segment after the agency path.
+  const topicPaths = new Map(
+    data.topicPages.map(({ path }: { path: string }) => [
+      path.slice(agencyPath.length, -1),
+      path,
+    ]),
+  );
 
   const disciplineLinksByPersonnelId = groupBy(
     data.disciplineLinks,
@@ -565,6 +590,11 @@ const buildAgencyDetail = async (agencyId: string) => {
     administrativeAreaPath,
     placeLabel,
     placePath,
+    topicPaths: {
+      personnel: topicPaths.get("personnel"),
+      reports: topicPaths.get("reports"),
+      civilCases: topicPaths.get("civil-cases"),
+    },
     counts: {
       civilCases: civilCases.length,
       reports: reportedReports.length,

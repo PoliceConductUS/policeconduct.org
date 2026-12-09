@@ -3,6 +3,7 @@ import PageShell from "#src/layouts/PageShell.astro";
 import { loadPersonnelSummaries } from "#src/lib/data/summaries.js";
 import { loadPersonnelCountsByStatePath } from "#src/lib/data/personnel.js";
 import { loadFederalAgencySummaries } from "#src/lib/data/federal-agencies.js";
+import { loadStateMapRows } from "#src/lib/data/build-payloads.js";
 import UsaChoroplethMap from "#src/components/UsaChoroplethMap.astro";
 import { US_STATE_TILES } from "#src/lib/geo/states.js";
 import {
@@ -14,13 +15,18 @@ import {
 const personnelRows = await loadPersonnelSummaries();
 const federalAgencies = await loadFederalAgencySummaries();
 const personnelCountsByStatePath = await loadPersonnelCountsByStatePath();
+// A state links to its state page only when that page is published: the
+// paths come from site_state_map, one row per published state page.
+const statePagePaths = new Map(
+  (await loadStateMapRows()).map((row) => [row.stateCode, row.path]),
+);
 const stateStats = US_STATE_TILES.map((state) => {
   const count =
     personnelCountsByStatePath.get(`/${state.code.toLowerCase()}/`) ?? 0;
   return {
     code: state.code,
     count,
-    href: `/${state.code.toLowerCase()}/`,
+    href: statePagePaths.get(state.code),
   };
 });
 const totalPersonnel = personnelRows.length;

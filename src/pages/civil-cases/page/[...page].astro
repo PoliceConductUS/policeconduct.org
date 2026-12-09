@@ -67,7 +67,7 @@ const pageDescription =
           </div>
           <div class="profile-record-body">
             <h2 class="profile-record-title">
-              <a href={`/civil-cases/${caseItem.slug}/`}>{caseItem.title}</a>
+              <a href={caseItem.path}>{caseItem.title}</a>
             </h2>
             <div class="profile-record-detail">
               {caseItem.cause_number ? (

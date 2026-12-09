@@ -120,8 +120,8 @@ const civilCasesWithPaths = data.civilCases.map((caseItem) => ({
 }));
 const reportItems = data.reports;
 // A topic link is shown only when the topic page has a published page_path row.
-const reportsTopicPublished = data.topics.includes("reports");
-const civilCasesTopicPublished = data.topics.includes("civil-cases");
+const reportsTopicPath = data.topicPaths.get("reports");
+const civilCasesTopicPath = data.topicPaths.get("civil-cases");
 
 const officerPath = `/personnel/${data.officer.slug}/`;
 const officerName = [
@@ -259,10 +259,10 @@ const personnelMetricCards: MetricCardItem[] = [
     value: unavailableValue,
   },
   {
-    ...(civilCasesTopicPublished
+    ...(civilCasesTopicPath
       ? {
           action: {
-            href: `${officerPath}civil-cases/`,
+            href: civilCasesTopicPath,
             kind: "link" as const,
             label: "View details",
           },
@@ -297,10 +297,10 @@ const personnelMetricCards: MetricCardItem[] = [
     value: arrestProfiles.length ? "Available" : unavailableValue,
   },
   {
-    ...(reportsTopicPublished
+    ...(reportsTopicPath
       ? {
           action: {
-            href: `${officerPath}reports/`,
+            href: reportsTopicPath,
             kind: "link" as const,
             label: "View details",
           },

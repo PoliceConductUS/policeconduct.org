@@ -5,6 +5,8 @@ export const CIVIL_CASES_PAGE_SIZE = 25;
 export type CivilCaseListItem = {
   id: string;
   slug: string;
+  /** The case's published page_path path. */
+  path: string;
   title: string;
   cause_number: string | null;
   court: string | null;
@@ -45,6 +47,7 @@ const toCivilCaseListItem = (
   return {
     id,
     slug: requireString(row, "slug", id),
+    path: requireString(row, "path", id),
     title: requireString(row, "title", id),
     cause_number:
       typeof row.cause_number === "string" && row.cause_number.trim()
@@ -71,6 +74,7 @@ export const loadCivilCaseList = async (): Promise<CivilCaseListItem[]> => {
         select
           v.civil_case_id as id,
           v.slug,
+          case_path.path,
           v.title,
           v.cause_number,
           v.court,

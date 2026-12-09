@@ -271,13 +271,25 @@ export const loadPersonnelPage = async (slug: string) =>
     const civilCases: PersonnelCivilCaseRow[] = (
       await client.query(personnelCivilCasesSql, [path])
     ).rows;
-    const topics: PersonnelTopicKind[] = (
-      await client.query(
-        `select topic from public.site_topic_page
-         where scope_path = $1 and scope_kind = 'personnel'`,
-        [path],
-      )
-    ).rows.map((row: { topic: PersonnelTopicKind }) => row.topic);
+    // Each topic link is the topic's published page_path path.
+    const topicPaths = new Map<PersonnelTopicKind, string>(
+      (
+        await client.query(
+          `select t.topic, topic_path.path
+           from public.site_topic_page t
+           join public.page_path topic_path
+             on topic_path.path = t.path
+            and topic_path.page_type = 'topic'
+            and topic_path.entity_kind = 'Personnel'
+            and topic_path.status = 'published'
+           where t.scope_path = $1 and t.scope_kind = 'personnel'`,
+          [path],
+        )
+      ).rows.map((row: { topic: PersonnelTopicKind; path: string }) => [
+        row.topic,
+        row.path,
+      ]),
+    );
     const assignmentAnnotations = agencyOfficers.length
       ? (
           await client.query(
@@ -293,7 +305,7 @@ export const loadPersonnelPage = async (slug: string) =>
       agencies,
       reports,
       civilCases,
-      topics,
+      topicPaths,
       assignmentAnnotations,
     };
   });
@@ -306,7 +318,7 @@ export const loadPersonnelTopicPage = async (
     const path = `/personnel/${slug}/`;
     const topicPage = (
       await client.query(
-        `select topic.path, topic.record_count
+        `select topic.path, topic.record_count, person.path as person_path
          from public.site_topic_page topic
          join public.page_path person
            on person.page_type = 'personnel'
@@ -346,6 +358,8 @@ export const loadPersonnelTopicPage = async (
         : [];
     return {
       officer,
+      // The person's published page_path path; the join above requires it.
+      personPath: topicPage.person_path as string,
       recordCount: Number(topicPage.record_count),
       reports,
       civilCases,

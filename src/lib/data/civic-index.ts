@@ -131,7 +131,7 @@ export type CivicIndexMapPoint = {
 };
 
 export type CivicIndexModel = {
-  breadcrumbs: { current?: boolean; href: string; label: string }[];
+  breadcrumbs: { current?: boolean; href?: string; label: string }[];
   columns: CivicIndexColumn[];
   coverage: CivicCoverageMetric[];
   description: string;
@@ -209,19 +209,13 @@ const requireAgencies = (location: LocationPagePayload) => {
   return location.agencies;
 };
 
-const requireParentPath = (location: LocationPagePayload) => {
-  if (!location.parentPath) {
-    throw new Error(
-      `Expected parentPath for ${location.level} page at ${location.path}.`,
-    );
-  }
+// Breadcrumb links to a parent or state page exist only when that page is
+// published; otherwise the label renders as text.
+const parentHref = (location: LocationPagePayload) =>
+  location.parentPagePath ?? undefined;
 
-  return location.parentPath;
-};
-
-const requireStatePath = (location: LocationPagePayload) => {
-  return `/${getStateSlug(location)}/`;
-};
+const stateHref = (location: LocationPagePayload) =>
+  location.statePagePath ?? undefined;
 
 const buildChildDetail = (child: LocationChildPayload, singular: string) =>
   formatCount(child.childCount, singular);
@@ -307,9 +301,6 @@ const getCoverageCount = (
   return coverageByKey.get(key) || 0;
 };
 
-const scopedDetailHref = (pagePath: string, slug: string) =>
-  `${pagePath}${slug}/`;
-
 const formatMetricValue = (value: number) => value.toLocaleString("en-US");
 
 const buildCoverageFromPayload = (
@@ -339,9 +330,8 @@ const buildCoverageFromPayload = (
 
 type StatCellsInput = {
   coverage: CivicCoverageMetric[];
-  pagePath: string;
   scope: Exclude<CivicIndexScope, "agency">;
-  topics: LocationTopic[];
+  topicPaths: Partial<Record<LocationTopic, string>>;
 };
 
 /**
@@ -350,9 +340,8 @@ type StatCellsInput = {
  */
 export const buildStatCells = ({
   coverage,
-  pagePath,
   scope,
-  topics,
+  topicPaths,
 }: StatCellsInput): CivicStatCell[] => {
   const agencies = getCoverageCount(coverage, "agencies");
   const personnel = getCoverageCount(coverage, "personnel");
@@ -383,9 +372,9 @@ export const buildStatCells = ({
     value: formatMetricValue(reports),
     meta: "Shared by the public",
     // A drill-down page exists only where intake publishes its topic page.
-    ...(topics.includes("reports")
+    ...(topicPaths.reports
       ? {
-          href: scopedDetailHref(pagePath, "reports"),
+          href: topicPaths.reports,
           actionLabel: "View reports →",
         }
       : {}),
@@ -397,9 +386,9 @@ export const buildStatCells = ({
     value: formatMetricValue(civilCases),
     meta: "Court records",
     role: "civil",
-    ...(topics.includes("civil-cases")
+    ...(topicPaths["civil-cases"]
       ? {
-          href: scopedDetailHref(pagePath, "civil-cases"),
+          href: topicPaths["civil-cases"],
           actionLabel: "View civil cases →",
         }
       : {}),
@@ -451,25 +440,21 @@ export const buildPendingTopics = (
 };
 
 type JumpCellInput = {
-  listPublished: boolean;
-  browseSlug: "counties" | "places" | "agencies";
-  pagePath: string;
+  listPath: string | null;
   rows: CivicIndexRow[];
   singular: string;
   plural: string;
 };
 
 const buildJumpCell = ({
-  listPublished,
-  browseSlug,
-  pagePath,
+  listPath,
   rows,
   singular,
   plural,
 }: JumpCellInput): CivicJumpCell => ({
   browse: {
     // The list route exists only where intake publishes its location_list row.
-    href: listPublished ? scopedDetailHref(pagePath, browseSlug) : null,
+    href: listPath,
     label: `Browse all ${formatMetricValue(rows.length)} ${plural.toLowerCase()} →`,
   },
   count: formatMetricValue(rows.length),
@@ -505,9 +490,7 @@ export const buildStateCivicIndex = async (
     drilldownLabel,
     indexLabel: `Counties within ${state.stateLabel}`,
     jumpCell: buildJumpCell({
-      listPublished: state.listPublished,
-      browseSlug: "counties",
-      pagePath: state.path,
+      listPath: state.listPath,
       rows,
       singular: "county",
       plural: areaPlural,
@@ -526,8 +509,7 @@ export const buildStateCivicIndex = async (
     rows,
     statCells: buildStatCells({
       coverage,
-      pagePath: state.path,
-      topics: state.topics,
+      topicPaths: state.topicPaths,
       scope: "state",
     }),
     title: `${state.stateLabel} Police Records | PoliceConduct.org`,
@@ -538,7 +520,6 @@ export const buildAdministrativeAreaCivicIndex = async (
   area: LocationPagePayload,
 ): Promise<CivicIndexModel> => {
   const children = requireChildren(area);
-  const parentPath = requireParentPath(area);
   const coverage = buildCoverageFromPayload(area);
   const rows = buildChildRows(children, "agencies", "agency");
   const drilldownLabel = `${area.administrativeArea} records`;
@@ -546,7 +527,7 @@ export const buildAdministrativeAreaCivicIndex = async (
   return {
     breadcrumbs: [
       { label: "Home", href: "/" },
-      { label: area.stateLabel, href: parentPath },
+      { label: area.stateLabel, href: parentHref(area) },
       { label: area.administrativeArea!, href: area.path, current: true },
     ],
     columns: [
@@ -561,9 +542,7 @@ export const buildAdministrativeAreaCivicIndex = async (
     drilldownLabel,
     indexLabel: `Places within ${area.administrativeArea}`,
     jumpCell: buildJumpCell({
-      listPublished: area.listPublished,
-      browseSlug: "places",
-      pagePath: area.path,
+      listPath: area.listPath,
       rows,
       singular: "place",
       plural: "Places",
@@ -586,8 +565,7 @@ export const buildAdministrativeAreaCivicIndex = async (
     rows,
     statCells: buildStatCells({
       coverage,
-      pagePath: area.path,
-      topics: area.topics,
+      topicPaths: area.topicPaths,
       scope: "administrative_area",
     }),
     title: `${area.administrativeArea}, ${area.stateLabel} Police Records | PoliceConduct.org`,
@@ -598,7 +576,6 @@ export const buildPlaceCivicIndex = async (
   place: LocationPagePayload,
 ): Promise<CivicIndexModel> => {
   const agencies = requireAgencies(place);
-  const parentPath = requireParentPath(place);
   const coverage = buildCoverageFromPayload(place);
   const rows = buildAgencyRows(agencies);
   const drilldownLabel = `${place.displayName} records`;
@@ -607,8 +584,8 @@ export const buildPlaceCivicIndex = async (
   return {
     breadcrumbs: [
       { label: "Home", href: "/" },
-      { label: place.stateLabel, href: requireStatePath(place) },
-      { label: place.administrativeArea!, href: parentPath },
+      { label: place.stateLabel, href: stateHref(place) },
+      { label: place.administrativeArea!, href: parentHref(place) },
       { label: place.displayName, href: place.path, current: true },
     ],
     columns: [
@@ -623,9 +600,7 @@ export const buildPlaceCivicIndex = async (
     drilldownLabel,
     indexLabel: `Agencies within ${place.displayName}`,
     jumpCell: buildJumpCell({
-      listPublished: place.listPublished,
-      browseSlug: "agencies",
-      pagePath: place.path,
+      listPath: place.listPath,
       rows,
       singular: "agency",
       plural: "Agencies",
@@ -644,8 +619,7 @@ export const buildPlaceCivicIndex = async (
     rows,
     statCells: buildStatCells({
       coverage,
-      pagePath: place.path,
-      topics: place.topics,
+      topicPaths: place.topicPaths,
       scope: "place",
     }),
     title: `${place.displayName}, ${place.administrativeArea}, ${stateCode} Police Records | PoliceConduct.org`,

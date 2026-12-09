@@ -187,7 +187,7 @@ const personnelCell =
         ]
           .filter(Boolean)
           .join(" · "),
-        href: `${agencyPath}personnel/`,
+        href: data.topicPaths.personnel,
       }
     : { helpCollectHref: volunteerHref };
 
@@ -435,7 +435,7 @@ const structuredData = {
       label="Reports"
       value={counts.reports > 0 ? formatCount(counts.reports) : null}
       meta="Shared by the public"
-      href={counts.reports > 0 ? `${agencyPath}reports/` : undefined}
+      href={data.topicPaths.reports}
       actionLabel="View reports →"
       helpCollectHref="/report/new/"
       helpCollectLabel="Share an experience →"
@@ -444,7 +444,7 @@ const structuredData = {
       label="Civil Cases"
       value={counts.civilCases > 0 ? formatCount(counts.civilCases) : null}
       meta="Court records"
-      href={counts.civilCases > 0 ? `${agencyPath}civil-cases/` : undefined}
+      href={data.topicPaths.civilCases}
       actionLabel="View civil cases →"
       role="civil"
       helpCollectHref={volunteerHref}
@@ -465,9 +465,13 @@ const structuredData = {
 
   {counts.discipline > 0 && (
     <p class="civic-limit-note">
-      <a href={`${agencyPath}personnel/`}>
-        {`${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`}
-      </a>
+      {data.topicPaths.personnel ? (
+        <a href={data.topicPaths.personnel}>
+          {`${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`}
+        </a>
+      ) : (
+        `${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`
+      )}
       {" linked to this agency’s personnel."}
     </p>
   )}

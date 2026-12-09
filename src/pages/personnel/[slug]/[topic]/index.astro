@@ -49,7 +49,7 @@ const metricCards = [
   breadcrumbs={[
     { label: "Home", href: "/" },
     { label: "Personnel", href: "/personnel/" },
-    { label: officerName, href: `/personnel/${slug}/` },
+    { label: officerName, href: data.personPath },
     { label: topicConfig.label, href: pagePath, current: true },
   ]}
   heading={pageTitle}

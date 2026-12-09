@@ -23,7 +23,10 @@ const pagePath = `${authority.statePath}licensing-authority/`;
   canonicalUrl={pagePath}
   heading={authority.name}
   breadcrumbs={[
-    { label: authority.stateName, href: authority.statePath },
+    {
+      label: authority.stateName,
+      href: authority.statePagePath ?? undefined,
+    },
     { label: "Licensing authority", current: true },
   ]}
 >

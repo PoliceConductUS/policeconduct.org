@@ -15,11 +15,12 @@ const {
     agencyName: string;
     agencyPath: string;
     administrativeArea: string;
-    administrativeAreaPath: string;
+    /** Location page paths are undefined when the page is not published. */
+    administrativeAreaPath?: string;
     categoryLabel: string;
-    categoryPath: string;
+    categoryPath?: string;
     placeLabel: string;
-    placePath: string;
+    placePath?: string;
   };
   description: string;
   topicLabel: string;

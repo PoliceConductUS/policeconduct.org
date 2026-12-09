@@ -19,12 +19,14 @@ const titleFor = (
     : `Reports for ${locationLabel}`;
 };
 
+// A breadcrumb links only to a published page; otherwise its label is text.
 const breadcrumbsFor = (
   report: ReportSummary,
   scope: ReportArchiveScope,
   parts: string[],
+  publishedPaths: Set<string>,
 ) => {
-  const items = [
+  const items: { label: string; href?: string }[] = [
     { label: "Home", href: "/" },
     { label: report.stateName, href: `/${report.state}/` },
   ];
@@ -56,7 +58,11 @@ const breadcrumbsFor = (
       href: `${reportsPath}${parts[0]}/${parts[1]}/`,
     });
   }
-  return items;
+  return items.map((item) =>
+    item.href === "/" || publishedPaths.has(item.href!)
+      ? item
+      : { label: item.label },
+  );
 };
 
 const scopeOf: Record<ReportArchiveRow["scopeLevel"], ReportArchiveScope> = {
@@ -85,6 +91,7 @@ export const buildReportArchiveStaticPaths = (
   archives: ReportArchiveRow[],
   reports: ReportSummary[],
   scope: ReportArchiveScope,
+  publishedPaths: Set<string>,
 ) => {
   const reportsByPath = new Map(
     reports.map((report) => [report.canonicalPath, report]),
@@ -113,7 +120,7 @@ export const buildReportArchiveStaticPaths = (
         params: paramsFor(first, scope, parts),
         props: {
           pagePath: archive.path,
-          breadcrumbs: breadcrumbsFor(first, scope, parts),
+          breadcrumbs: breadcrumbsFor(first, scope, parts, publishedPaths),
           reports: archiveReports,
           title: titleFor(first, scope, parts),
         },
