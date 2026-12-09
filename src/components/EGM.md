@@ -177,7 +177,9 @@ of this directory.
   `[AiComplaintSummary.astro:summary: AiComplaintSummary]`
 - `CivicScopedRowsTable`: prop `records: CivicTopicRecords`; renders a table
   only when `records.kind` is `civil-cases` and `records.rows` is not empty,
-  headed by `records.totalCount` cases.
+  headed by `records.totalCount` cases. The Filed column formats the date in
+  UTC, so a date-only value shows its own calendar day.
+  `[CivicScopedRowsTable.astro:timeZone: "UTC"]`
   `[CivicScopedRowsTable.astro:renderTable && !empty]`
   `[CivicScopedRowsTable.astro:records.totalCount.toLocaleString("en-US")]`
 - `ComplaintSummaryUnavailable`: prop
@@ -334,11 +336,12 @@ of this directory.
   and a link to `/data-and-methods/`, followed by any `more` items.
   `[EntityActionBar.astro:data-copy-link-status]`
 - `StatCell` drill shape renders a GET `<form data-jump-form>` whose action is
-  `browse.href` (no action when `browse` is `null`), a
+  `browse.href`, only when `browse` is not `null` (with `browse` `null` the cell
+  renders no form and no select), a
   `<select data-jump-select>` of `jumpOptions`, a `data-jump-status` live
   region, and a browse link only when `browse` is not `null`; the select id
   defaults to `civic-jump`. `[StatCell.astro:data-jump-form]`
-  `[StatCell.astro:action={props.browse?.href}]`
+  `[StatCell.astro:action={props.browse.href}]`
   `[StatCell.astro:{props.browse ? (]`
 - `AiComplaintSummary` splits `summary.summary` into paragraphs on blank lines
   and links to `summary.source.sourcePage`.
