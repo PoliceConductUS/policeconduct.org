@@ -24,8 +24,7 @@ const reportFixtureRows = [
   {
     state: "tx",
     slug: "fixture-report",
-    location_path: "/tx/county/place/",
-    incident_date: "2023-12-04",
+    path: "/tx/county/place/reports/2023/12/04/fixture-report/",
     videos: [
       { id: "original-report-link", url: "https://youtu.be/TKh6X74AEc0" },
     ],
@@ -88,10 +87,11 @@ const createFixture = async (
     })),
     [],
     [
-      ...cases,
+      ...cases.map((c) => ({ ...c, path: `/civil-cases/${c.slug}/` })),
       {
         state: "tx",
         slug: "case-slug",
+        path: "/civil-cases/case-slug/",
         videos: [
           { id: "original-case-link", url: "https://youtu.be/TKh6X74AEc0" },
         ],
@@ -110,19 +110,19 @@ const createFixture = async (
          "join\\\\s+public\\\\.page_path\\\\s+pp\\\\s+on\\\\s+pp\\\\.entity_kind\\\\s*=\\\\s*'" + kind
          + "'\\\\s+and\\\\s+pp\\\\.entity_id\\\\s*=\\\\s*" + alias + "\\\\.id\\\\s+and\\\\s+pp\\\\.page_type\\\\s*=\\\\s*'" + type + "'\\\\s+and\\\\s+pp\\\\.status\\\\s*=\\\\s*'published'").test(sql);
        if (/from public\\.agency a\\b/.test(sql) && /canonical_path/.test(sql)
-           && (!sql.includes("lp.location_path_id = a.location_path_id")
-           || !sql.includes("lp.path || a.slug || '/' as canonical_path")
-           || !joinsPublished("Agency", "agency", "a") || /pp\\.path|payload->/.test(sql))) {
-         throw new Error("Agency route identity must use the agency location join and stored slug; page_path only selects published rows.");
+           && (!sql.includes("pp.path as canonical_path")
+           || /a\\.slug \\|\\| '\\/'|payload->/.test(sql)
+           || !joinsPublished("Agency", "agency", "a"))) {
+         throw new Error("Agency redirect targets must be the published page_path path.");
        }
        if (/parent_federal_agency_id is not null/.test(sql) && !joinsPublished("Agency", "agency", "a")) {
          throw new Error("Federal-branch query must join page_path on entity_kind, entity_id, page_type agency and published status.");
        }
-       if (/from public\\.civil_cases c\\b/.test(sql) && !joinsPublished("CivilCase", "civil_case", "c")) {
-         throw new Error("Civil-case query must inner join published page_path.");
+       if (/from public\\.civil_cases c\\b/.test(sql) && (!joinsPublished("CivilCase", "civil_case", "c") || !sql.includes("pp.path"))) {
+         throw new Error("Civil-case targets must be the published page_path path.");
        }
-       if (/from public\\.reviews r\\b/.test(sql) && !joinsPublished("Review", "report", "r")) {
-         throw new Error("Report query must inner join published page_path.");
+       if (/from public\\.reviews r\\b/.test(sql) && (!joinsPublished("Review", "report", "r") || !sql.includes("pp.path"))) {
+         throw new Error("Report targets must be the published page_path path.");
        }
        return {rows: responses.shift()};
      }});`,

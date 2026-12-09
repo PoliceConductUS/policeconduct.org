@@ -30,29 +30,6 @@ const normalizePath = (value) => {
     : `${withLeadingSlash}/`;
 };
 
-const normalizeReportDate = (value) => {
-  if (!value) return "";
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return value;
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error(`Invalid report incident date: ${value}`);
-  }
-  return parsed.toISOString().slice(0, 10);
-};
-
-const buildReportPath = (report) => {
-  const date = normalizeReportDate(report.incident_date);
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) {
-    throw new Error(`Report ${report.slug} is missing a complete date.`);
-  }
-  return normalizePath(
-    `${report.location_path}reports/${match[1]}/${match[2]}/${match[3]}/${report.slug}/`,
-  );
-};
-
 const generatedRedirects = await withDb(async (client) => {
   const agencyRows = (
     await client.query(
@@ -60,7 +37,7 @@ const generatedRedirects = await withDb(async (client) => {
         select
           lower(split_part(lp.path, '/', 2)) as state,
           a.slug,
-          lp.path || a.slug || '/' as canonical_path
+          pp.path as canonical_path
         from public.agency a
         join public.location_path lp on lp.location_path_id = a.location_path_id
         join public.page_path pp on pp.entity_kind = 'Agency' and pp.entity_id = a.id and pp.page_type = 'agency' and pp.status = 'published'
@@ -74,7 +51,7 @@ const generatedRedirects = await withDb(async (client) => {
       `
         select
           a.slug,
-          lp.path || a.slug || '/' as canonical_path
+          pp.path as canonical_path
         from public.agency a
         join public.page_path pp
           on pp.entity_kind = 'Agency'
@@ -91,7 +68,7 @@ const generatedRedirects = await withDb(async (client) => {
   const civilCaseRows = (
     await client.query(
       `
-        select c.id, split_part(lp.path, '/', 2) as state, c.slug,
+        select c.id, split_part(lp.path, '/', 2) as state, c.slug, pp.path,
           (select coalesce(json_agg(json_build_object('id', l.id, 'url', l.url)), '[]'::json)
            from public.civil_case_links l where l.civil_case_id = c.id) as videos
         from public.civil_cases c
@@ -107,8 +84,7 @@ const generatedRedirects = await withDb(async (client) => {
   const reportRows = (
     await client.query(
       `
-        select split_part(lp.path, '/', 2) as state, lp.path as location_path,
-               r.slug, r.incident_date,
+        select split_part(lp.path, '/', 2) as state, r.slug, pp.path,
                (select coalesce(json_agg(json_build_object('id', l.id, 'url', l.url)), '[]'::json)
                 from public.review_links l where l.review_id = r.id) as videos
         from public.reviews r
@@ -160,9 +136,7 @@ const generatedRedirects = await withDb(async (client) => {
           from: normalizePath(
             `/civil-litigation/${civilCase.state}/${civilCase.slug}/watch/${video.id}/`,
           ),
-          to: normalizePath(
-            `/civil-cases/${civilCase.slug}/watch/${video.id}/`,
-          ),
+          to: normalizePath(`${civilCase.path}watch/${video.id}/`),
           status: 301,
           source: "civil_case_links.id and civil_cases.slug",
         })),
@@ -176,7 +150,7 @@ const generatedRedirects = await withDb(async (client) => {
             `/report/${report.slug}/watch/${video.id}/`,
           ].map((from) => ({
             from: normalizePath(from),
-            to: normalizePath(`${buildReportPath(report)}watch/${video.id}/`),
+            to: normalizePath(`${report.path}watch/${video.id}/`),
             status: 301,
             source: "review_links.id and reviews.slug",
           })),
@@ -192,7 +166,7 @@ const generatedRedirects = await withDb(async (client) => {
       ),
       to: normalizePath(agency.canonical_path),
       status: 301,
-      source: "agency.location_path_id and agency.slug",
+      source: "agency.slug and its published page_path path",
     })),
     ...federalBranchRows.map((agency) => ({
       from: normalizePath(`/law-enforcement-agency/federal/${agency.slug}/`),
@@ -204,19 +178,19 @@ const generatedRedirects = await withDb(async (client) => {
       from: normalizePath(
         `/civil-litigation/${civilCase.state}/${civilCase.slug}/`,
       ),
-      to: normalizePath(`/civil-cases/${civilCase.slug}/`),
+      to: normalizePath(civilCase.path),
       status: 301,
-      source: "civil_cases.slug",
+      source: "civil_cases.slug and its published page_path path",
     })),
     ...reportRows.map((report) => ({
       from: normalizePath(`/report/${report.state}/${report.slug}/`),
-      to: buildReportPath(report),
+      to: normalizePath(report.path),
       status: 301,
       source: "reviews.slug",
     })),
     ...reportRows.map((report) => ({
       from: normalizePath(`/report/${report.slug}/`),
-      to: buildReportPath(report),
+      to: normalizePath(report.path),
       status: 301,
       source: "reviews.slug",
     })),
