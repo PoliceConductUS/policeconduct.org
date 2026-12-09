@@ -693,6 +693,9 @@ test.describe("cases from staff members' other jobs", () => {
   });
 
   test("later pages follow the longer list", async ({ page }) => {
+    // The first request to civil-cases/page/N/ runs the route's
+    // getStaticPaths, which loads every agency with a civil-cases page.
+    test.setTimeout(300_000);
     // The data holds an agency whose own list runs past the other-jobs list.
     const agency = await selectOtherJobsAgency(
       `agencies.other_count > 0
@@ -725,6 +728,9 @@ test.describe("cases from staff members' other jobs", () => {
 test("agency pages link each published own case to its page_path", async ({
   page,
 }) => {
+  // The first request to civil-cases/page/N/ runs the route's
+  // getStaticPaths, which loads every agency with a civil-cases page.
+  test.setTimeout(300_000);
   const agency = await selectOtherJobsAgency(
     "agencies.own_count > 50 and agencies.own_count > agencies.other_count",
   );
