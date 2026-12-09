@@ -29,9 +29,33 @@ test.afterAll(async () => {
   else process.env.DATABASE_POOL_MAX = previousPoolMax;
 });
 
+// The agency and person discipline counts are read from these materialized
+// views. Refreshing them inside the rollback-only transaction makes the fixture
+// rows count; the rollback restores the published contents. A plain refresh
+// holds an exclusive lock on each view until the transaction ends.
+const refreshDisciplineProjections = () =>
+  withDb(async (connection) => {
+    for (const view of [
+      "site_personnel_page",
+      "site_agency_page",
+      "site_assignment",
+    ])
+      await connection.query(`refresh materialized view public.${view}`);
+  });
+
 test("direct discipline returns one full record with its exact authority and distinct linked agencies", async () => {
   await withDb((connection) => connection.query("begin"));
   try {
+    const {
+      rows: [baseline],
+    } = await withDb((connection) =>
+      connection.query<{ total: number }>(`
+        select count(*)::int as total from public.discipline
+        where personnel_id = (select personnel_id from public.agency_personnel
+          group by personnel_id having count(distinct agency_id) > 1
+          order by personnel_id limit 1)
+      `),
+    );
     await withDb((connection) =>
       connection.query(`
       insert into public.discipline (
@@ -133,6 +157,7 @@ test("direct discipline returns one full record with its exact authority and dis
       ),
     );
 
+    await refreshDisciplineProjections();
     const { loadAgencyDetail } =
       await import("../../src/lib/data/agency-detail");
     for (const agency of agencyRows) {
@@ -150,34 +175,14 @@ test("direct discipline returns one full record with its exact authority and dis
           [agency.id, fixture.personnel_id],
         ),
       );
-      // The agency total is the published site_agency_page projection, which a
-      // fixture row inside this transaction does not change.
-      const {
-        rows: [published],
-      } = await withDb((connection) =>
-        connection.query<{ discipline_count: number }>(
-          "select discipline_count from public.site_agency_page where agency_id = $1",
-          [agency.id],
-        ),
-      );
-      expect(detail.counts.discipline).toBe(published.discipline_count);
+      expect(detail.counts.discipline).toBe(expected.total);
       const entries = detail.employees.filter(
         (employee) => employee.entry.personnel_id === fixture.personnel_id,
       );
       expect(entries.length).toBeGreaterThan(0);
       for (const employee of entries) {
         expect(employee.disciplineCount).toBe(expected.personnel_total);
-        const {
-          rows: [assignment],
-        } = await withDb((connection) =>
-          connection.query<{ person_discipline_count: number }>(
-            "select person_discipline_count from public.site_assignment where agency_personnel_id = $1",
-            [employee.entry.id],
-          ),
-        );
-        expect(employee.personnelDisciplineCount).toBe(
-          assignment.person_discipline_count,
-        );
+        expect(employee.personnelDisciplineCount).toBe(baseline.total + 2);
       }
     }
 
@@ -220,6 +225,7 @@ test("direct discipline returns one full record with its exact authority and dis
         where id = 'test-discipline-repeated-assignment'
       `),
     );
+    await refreshDisciplineProjections();
     const elsewhereDetail = await loadAgencyDetail(unlinkedAgency.agency_id);
     const {
       rows: [remaining],
@@ -236,32 +242,12 @@ test("direct discipline returns one full record with its exact authority and dis
         [unlinkedAgency.agency_id, fixture.personnel_id],
       ),
     );
-    const {
-      rows: [elsewherePublished],
-    } = await withDb((connection) =>
-      connection.query<{ discipline_count: number }>(
-        "select discipline_count from public.site_agency_page where agency_id = $1",
-        [unlinkedAgency.agency_id],
-      ),
-    );
-    expect(elsewhereDetail.counts.discipline).toBe(
-      elsewherePublished.discipline_count,
-    );
+    expect(elsewhereDetail.counts.discipline).toBe(remaining.total);
     for (const employee of elsewhereDetail.employees.filter(
       (employee) => employee.entry.personnel_id === fixture.personnel_id,
     )) {
       expect(employee.disciplineCount).toBe(remaining.personnel_total);
-      const {
-        rows: [assignment],
-      } = await withDb((connection) =>
-        connection.query<{ person_discipline_count: number }>(
-          "select person_discipline_count from public.site_assignment where agency_personnel_id = $1",
-          [employee.entry.id],
-        ),
-      );
-      expect(employee.personnelDisciplineCount).toBe(
-        assignment.person_discipline_count,
-      );
+      expect(employee.personnelDisciplineCount).toBe(baseline.total + 2);
     }
   } finally {
     await withDb((connection) => connection.query("rollback"));
