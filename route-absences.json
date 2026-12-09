@@ -2278,5 +2278,533 @@
   {
     "path": "/wy/",
     "reason": "Empty state page excluded: the state has no agencies with a current personnel assignment, reports, or civil cases. The user approved excluding empty state pages."
+  },
+  {
+    "path": "/ak/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/al/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ar/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/az/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ca/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/co/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ct/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/de/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/fl/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ga/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/hi/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ia/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/id/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/il/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/in/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ks/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ky/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/la/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ma/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/md/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/me/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mi/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mn/jackson-county/alba-township/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mn/jackson-county/alba-township/reports/2022/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mn/jackson-county/alba-township/reports/2022/06/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mn/jackson-county/alba-township/reports/2022/06/21/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mn/ramsey-county/falcon-heights/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mo/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ms/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/mt/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/nc/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/nd/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ne/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/nh/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/nj/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/nm/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/nv/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ny/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/oh/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ok/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/or/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/pa/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ri/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/sc/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/sd/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tn/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/baylor-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/baylor-county/seymour/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/bee-county/beeville/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/bee-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/bexar-county/kirby/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/bexar-county/st-hedwig/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/brazoria-county/angleton/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/brazoria-county/sweeny/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/burnet-county/burnet/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/calhoun-county/port-lavaca/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/cass-county/atlanta/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/cass-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/childress-county/childress/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/childress-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/clay-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/clay-county/henrietta/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/collin-county/nevada/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/cottle-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/cottle-county/paducah/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/el-paso-county/anthony/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/fannin-county/bonham/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/fannin-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/fort-bend-county/sugar-land/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/galveston-county/clear-lake-shores/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/galveston-county/dickinson/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/gillespie-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/gillespie-county/fredericksburg/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/hall-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/hall-county/memphis/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/harris-county/el-lago/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/harris-county/galena-park/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/harris-county/nassau-bay/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/harris-county/south-houston/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/henderson-county/chandler/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/hidalgo-county/edcouch/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/hudspeth-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/hudspeth-county/sierra-blanca/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/jackson-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/jackson-county/edna/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/kleberg-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/kleberg-county/kingsville/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/knox-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/knox-county/munday/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/lavaca-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/lavaca-county/moulton/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/lavaca-county/yoakum/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/lee-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/lee-county/giddings/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/liberty-county/daisetta/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/lynn-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/lynn-county/tahoka/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/milam-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/milam-county/rockdale/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/montgomery-county/splendora/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/morris-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/morris-county/naples/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/polk-county/livingston/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/presidio-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/presidio-county/marfa/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/presidio-county/presidio/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/rains-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/rains-county/emory/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/roberts-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/roberts-county/miami/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/rockwall-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/rockwall-county/rockwall/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/runnels-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/runnels-county/winters/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/san-jacinto-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/san-jacinto-county/shepherd/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/san-patricio-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/san-patricio-county/sinton/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/tarrant-county/mansfield/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/travis-county/del-valle/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/upshur-county/gilmer/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/victoria-county/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/victoria-county/victoria/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/williamson-county/hutto/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/tx/wilson-county/stockdale/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/ut/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/va/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/vt/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/wa/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/wi/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/wv/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/wy/licensing-authority/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
   }
 ]
