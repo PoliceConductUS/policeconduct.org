@@ -1,4 +1,4 @@
-> **Superseding host-routing decision.** Follow [Deployment folder routing](../../../docs/deployment-folder-routing.md) for hostname-to-folder mapping, preview layout and cleanup. The work below must be reconciled with that contract before implementation. In particular, production alone uses `current`. Preview and release hosts use exact folders.
+> **Superseding host-routing decision.** Follow [Deployment folder routing](../../../docs/deployment-folder-routing.md) (the routing doc) for hostname-to-folder mapping, preview layout and cleanup. The work below must be reconciled with that contract before implementation. In particular, production alone uses `current`. Preview and release hosts use exact folders.
 
 ## Why
 
@@ -34,7 +34,7 @@ These terms are the owner's (Terms, `.egm-reviews/owner-decisions-round1.md`). D
 - It writes only redirect files: empty objects whose `x-amz-meta-redirect-location` header holds the target, in their own folder `redirect/<commit>/` in the target's site bucket (production for a release, preview for a preview), at `redirect/` plus the key the router requests. It never writes `<commit>/build/` (release build) or `<commit>/override/` (daily job).
 - CloudFront serves them through an origin group on each distribution. The primary origin is the site bucket, read as today. On a 403 or 404 it retries the same rewritten path on a second origin, the same bucket with `origin_path = "/redirect"`. The site buckets grant CloudFront no `s3:ListBucket`, so a missing key answers 403, not 404; both codes fail over. Both bucket policies allow reads of `redirect/*`. A new viewer-response CloudFront Function turns a response that carries `x-amz-meta-redirect-location` into a 301 with the query string kept, strips the header, and keeps the preview `noindex` header. Previews serve the redirects of their own preview redirect build.
 - `npm run deploy -- prod` runs the redirect build after the upload and before promotion. Before promoting an earlier release with `npm run deploy:promote`, run the redirect build for it. No approval gate.
-- Removed: KVS `r:` keys, the router's `mappedTarget` lookup and wildcard prefix list, `scripts/load-redirects.mjs`, `scripts/generate-redirect-map.mjs`, `scripts/workspace-redirects.mjs` and `dist/_redirect-map.json`. `route-absences.json` stays, as the list of redirect exclusions. The KVS keeps the `current*` pointers, `o:` override keys and the `release:` keys from `release-hosts`.
+- Removed: KVS `r:` keys, the router's `mappedTarget` lookup and wildcard prefix list, `scripts/load-redirects.mjs`, `scripts/generate-redirect-map.mjs`, `scripts/workspace-redirects.mjs` and `dist/_redirect-map.json`. `route-absences.json` stays, as the list of redirect exclusions. The KVS keeps the `current*` pointers and `o:` override keys.
 - Each page names its record (kind and id, from intake's page views) in its ld+json, so a later redirect build can read it from the old page.
 - Astro's own `redirects` setting is not used: for static output it writes an HTML page with a meta refresh and status 200, not an HTTP 301.
 
@@ -46,7 +46,7 @@ These terms are the owner's (Terms, `.egm-reviews/owner-decisions-round1.md`). D
 ### Keep every release; remove previews when the PR closes
 
 - From: `npm run deploy:delete` deletes a production release folder, its release data and its KVS keys. `cleanup-preview.mjs` deletes only the closed PR's pointer.
-- To: release folders are never deleted. When a PR closes, its `current:pr-<N>` pointer is deleted, then every folder in the preview site bucket and every `builds/<release-id>/` in the preview release data bucket that no `current*` pointer in the preview store names is deleted. That also removes the folders of the PR's earlier pushes and superseded `current:main` mirror copies (owner decision, 2026-11-22). The daily job publishes only to production, so the preview release data bucket holds no daily output. The removed preview's `o:` keys are removed by hand with `npm run deploy:delete -- <release-id>`, which then works on the preview store only.
+- To: release folders are never deleted. When a PR closes, its `current:pr-<N>` pointer is deleted, then every folder in the preview site bucket and every `builds/<release-id>/` in the preview release data bucket that no `current*` pointer in the preview store names is deleted. That also removes the folders of the PR's earlier pushes (owner decision, 2026-11-22). The routing doc supersedes this sweep: PR-close cleanup removes only the exact `pr-<N>/` prefix. The daily job publishes only to production, so the preview release data bucket holds no daily output. The removed preview's `o:` keys are removed by hand with `npm run deploy:delete -- <release-id>`, which then works on the preview store only.
 
 ### Overrides stay with their release
 
@@ -59,7 +59,7 @@ These terms are the owner's (Terms, `.egm-reviews/owner-decisions-round1.md`). D
 
 ## Non-Goals
 
-- Release hosts (`<commit>.release.policeconduct.org`) and redirecting bare `preview.` and `release.` hosts to `www`. `openspec/changes/release-hosts/` (PR #58) covers them and lands after this change. This change does not specify them.
+- Release-host forms origins, analytics and Sentry, certificate and DNS, and the removal of the bare preview host. `openspec/changes/release-hosts/` (PR #58) and the routing doc cover them; `release-hosts` lands after this change.
 - Incremental rendering. Removed for now.
 - Moving builds or deploys into CI. Builds and deploys run locally through `npm run deploy -- <environment>`. The CI publication items stay deferred until a change adds CI publication (see `fix-pr-checks`).
 - The intake database handoff. That is intake's work.

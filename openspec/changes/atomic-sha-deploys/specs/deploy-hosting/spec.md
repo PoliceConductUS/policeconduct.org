@@ -1,3 +1,7 @@
+## Purpose
+
+Define how each build reaches its hosts: the production commit folder and the preview host folders, promotion through the production `current` key, exact-folder routing for preview and release hosts, overrides that stay with their folder, crawl rules for non-production hosts, and the lifetime of releases and previews.
+
 ## ADDED Requirements
 
 ### Requirement: Builds have a production commit folder or a preview host folder
@@ -113,13 +117,13 @@ The apex and canonical host SHALL use the production `current` key when serving 
 
 ### Requirement: Overrides stay with their release
 
-An override SHALL serve only while its release is the one a pointer names. Promotion SHALL NOT copy overrides between releases.
+An override SHALL serve wherever its folder is served: on the apex and canonical host while `current` names its release, and on the preview or release host whose label names its folder. Promotion SHALL NOT copy overrides between releases.
 
 #### Scenario: New release promoted
 
 - **WHEN** a new release is promoted
-- **THEN** pages serve from its `build/` folder until the release API publishes overrides for it
-- **AND** the previous release's overrides no longer serve
+- **THEN** pages on the canonical host serve from its `build/` folder until the release API publishes overrides for it
+- **AND** the previous release's overrides no longer serve on the canonical host
 
 #### Scenario: Earlier release promoted again
 

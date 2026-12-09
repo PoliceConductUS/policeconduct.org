@@ -63,7 +63,7 @@ Use the [design](design.md), [acceptance scenarios](specs/release-page-updates/s
 Plan sections are numbered by build order, not task number: plan 8 covers tasks 5.x, plan 9 covers tasks 6.x, and plan 10 covers tasks 7.x.
 
 - [x] 6.1: `scripts/build-release.mjs`, `scripts/release-files.mjs` and `scripts/upload-release.sh` use the full commit and reject dirty or foreign uploads. Tested by `scripts/deploy-release-guard.test.mjs`.
-- [x] 6.2: `scripts/release-files.mjs` (main-only site uploads), `scripts/upload-release.sh` (`current:main`) and `scripts/promote.sh` (`/*` invalidation). Tested by `scripts/deploy-release-guard.test.mjs`, `scripts/manage-release.test.mjs` and `scripts/cloudfront-router.test.mjs`.
+- [x] 6.2: `scripts/release-files.mjs` (main-only site uploads), `scripts/upload-release.sh` (production resources only) and `scripts/promote.sh` (`/*` invalidation). Tested by `scripts/deploy-release-guard.test.mjs`, `scripts/manage-release.test.mjs` and `scripts/cloudfront-router.test.mjs`.
 - [ ] 6.3: validate the final `ddl-openspec` head as listed in tasks.md 6.3.
 - [ ] 6.4: finish the cutover in the order listed in tasks.md 6.4. The 2026-11-18 `bootstrap-policeconduct` apply from `main` already put the release-data buckets, release-api, `intake_news` role, the router that reads `current`, the `*/build/*`/`*/override/*`/`404.html` bucket policy and the `releaseId`-checking Forms API in production; `www` returned 200 through `current`.
 

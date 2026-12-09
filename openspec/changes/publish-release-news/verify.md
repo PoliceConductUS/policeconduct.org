@@ -11,7 +11,7 @@ Fill in each row at the final head (task 7.9). The sections below record earlier
 
 ## Deployment folders (6.1, 6.2)
 
-At the final head, run `node --test scripts/deploy-release-guard.test.mjs scripts/manage-release.test.mjs scripts/cloudfront-router.test.mjs`. Record the counts for clean-repo rejection, the full-commit folder, main-only site upload, `current:main` selection, invalidation on promotion and promotion of an explicit folder. Not yet recorded.
+At the final head, run `node --test scripts/deploy-release-guard.test.mjs scripts/manage-release.test.mjs scripts/cloudfront-router.test.mjs`. Record the counts for clean-repo rejection, the full-commit folder, main-only site upload, production-only deploy resources, invalidation on promotion and promotion of an explicit folder. Not yet recorded.
 
 ## Website
 
