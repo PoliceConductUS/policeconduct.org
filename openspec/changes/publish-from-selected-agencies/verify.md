@@ -65,7 +65,7 @@ The ten loader e2e specs from Task 11 Step 3 ran together: 90 passed, 0 failed.
 
 ## Warnings and dispositions
 
-- `validate:openspec` warnings (4): "Requirement text is very long (>500 characters)" in `agency-staff-other-job-cases` (2), `atomic-sha-deploys` shared-redirects delta (1) and one change reporting `requirements[2]`. None is in `publish-from-selected-agencies`, which validates clean. Open: they belong to other changes; splitting their requirements is a wording decision for their owners.
+- `validate:openspec` warnings (4): "Requirement text is very long (>500 characters)" in `agency-staff-other-job-cases` (2), `atomic-sha-deploys` shared-redirects delta (1) and spec `civil-case-content` (`requirements[2]`). None is in `publish-from-selected-agencies`, which validates clean. Open: they belong to other changes; splitting their requirements is a wording decision for their owners.
 - `validate:openspec` info (1): `release-hosts` `deploy-hosting` delta would be refused at archive because its target spec does not exist. Open: it belongs to `release-hosts` and matters at archive time.
 - Playwright dev-server output carries 11 `getStaticPaths()` "no matching static path" router warnings. Each comes from a test that requests a URL that must 404 (for example `/this-page-does-not-exist/`, `/ak/licensing-authority/`). Intended; no action.
 - Playwright dev-server output carries two `console.error` lines from the contact-form test that mocks a submission failure and a verification-email failure. Intended; no action.
