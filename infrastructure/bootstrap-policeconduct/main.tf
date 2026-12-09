@@ -37,11 +37,10 @@ locals {
   create_www_alias_records             = var.www_record_mode == "alias"
   create_www_cname_record              = var.www_record_mode == "cname"
   preview_wildcard_domain              = "*.preview.${var.domain_name}"
-  release_domain                       = "release.${var.domain_name}"
-  release_wildcard_domain              = "*.${local.release_domain}"
-  distribution_aliases                 = concat([var.domain_name, local.release_domain, local.release_wildcard_domain], local.include_www ? [local.www_domain] : [])
-  preview_distribution_aliases         = ["preview.${var.domain_name}", local.preview_wildcard_domain]
-  certificate_san_names                = concat([local.release_domain, local.release_wildcard_domain], local.include_www ? [local.www_domain] : [])
+  release_wildcard_domain              = "*.release.${var.domain_name}"
+  distribution_aliases                 = concat([var.domain_name], local.certificate_san_names)
+  preview_distribution_aliases         = [local.preview_wildcard_domain]
+  certificate_san_names                = concat([local.release_wildcard_domain], local.include_www ? [local.www_domain] : [])
   origin_id                            = "s3-${local.site_bucket_name}"
   preview_origin_id                    = "s3-${local.preview_bucket_name}"
   forms_api_origin_id                  = "forms-api-prod-url"
@@ -56,8 +55,7 @@ locals {
   manage_hosted_zone                   = local.provided_hosted_zone_id == null
   route53_zone_id                      = local.manage_hosted_zone ? aws_route53_zone.site[0].zone_id : local.provided_hosted_zone_id
   cloudfront_hosted_zone_id            = "Z2FDTNDATAQYW2"
-  # The bare release hostname and its wildcard share one ACM validation record.
-  acm_validation_domains = concat([var.domain_name, local.release_wildcard_domain], local.include_www ? [local.www_domain] : [])
+  acm_validation_domains               = local.distribution_aliases
   unmanaged_acm_validation_domains = [
     for domain in local.certificate_san_names : domain
     if !contains(local.acm_validation_domains, domain)
@@ -2779,21 +2777,6 @@ resource "aws_route53_record" "release_wildcard" {
   allow_overwrite = false
   zone_id         = local.route53_zone_id
   name            = local.release_wildcard_domain
-  type            = each.value
-
-  alias {
-    name                   = aws_cloudfront_distribution.site.domain_name
-    zone_id                = local.cloudfront_hosted_zone_id
-    evaluate_target_health = false
-  }
-}
-
-resource "aws_route53_record" "release_root" {
-  for_each = toset(["A", "AAAA"])
-
-  allow_overwrite = false
-  zone_id         = local.route53_zone_id
-  name            = local.release_domain
   type            = each.value
 
   alias {

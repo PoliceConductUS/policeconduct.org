@@ -2,7 +2,7 @@
 
 ### Requirement: The router serves the promoted release per host
 
-The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. The preview and release distributions SHALL map wildcard hostname labels directly to exact S3 folder names. The bare preview and release hostnames SHALL return 404 for page requests. Folder selection for preview and release hosts SHALL use zero KVS lookups.
+The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. The preview and release distributions SHALL map wildcard hostname labels directly to exact S3 folder names. Terraform SHALL publish only wildcard DNS and CloudFront aliases for preview and release hosting. Folder selection for preview and release hosts SHALL use zero KVS lookups.
 
 #### Scenario: Preview root
 
@@ -134,7 +134,7 @@ On a page whose host ends with `.release.policeconduct.org`, served from a relea
 
 ### Requirement: Release hosts have a certificate and DNS
 
-The production certificate and distribution SHALL include `release.<domain>` and `*.release.<domain>`. Route 53 SHALL hold `A` and `AAAA` alias records for both names that point at the production distribution. A change to the production certificate's names SHALL replace it create-before-destroy. The production certificate SHALL list no preview name.
+The production certificate and distribution SHALL include `*.release.<domain>`. Route 53 SHALL hold `A` and `AAAA` alias records for that wildcard that point at the production distribution. A change to the production certificate's names SHALL replace it create-before-destroy. The production certificate SHALL list no preview name.
 
 #### Scenario: Certificate replacement
 

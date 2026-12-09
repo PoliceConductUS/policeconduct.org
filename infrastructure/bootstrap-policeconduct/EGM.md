@@ -300,17 +300,17 @@ Edge and network:
   `Retry-After` header set from `rate_limit_retry_after_seconds`. [main.tf:value = tostring(var.rate_limit_retry_after_seconds)] [main.tf:RateLimitSitePerIp] [main.tf:RateLimitApiPerIp]
 - `aws_acm_certificate` and `aws_acm_certificate_validation`: `site`
   (`main.tf`) and `preview` (`preview-entrypoints.tf`). The `site` certificate
-  covers the apex and, when `www_record_mode` is not `none`, `www.`; it lists no
-  preview name. The `preview` certificate covers `preview.<domain>` and
-  `*.preview.<domain>`. [main.tf:resource "aws_acm_certificate" "site"] [preview-entrypoints.tf:resource "aws_acm_certificate" "preview"] [main.tf:local.include_www ? [local.www_domain] : []]
+  covers the apex, `*.release.<domain>`, and the optional `www` name. The existing
+  `preview` certificate covers `*.preview.<domain>`; keep its current primary name
+  to avoid a replacement. [main.tf:resource "aws_acm_certificate" "site"] [preview-entrypoints.tf:resource "aws_acm_certificate" "preview"] [main.tf:local.include_www ? [local.www_domain] : []]
 - `aws_route53_zone.site` (only when no zone id is supplied). [main.tf:resource "aws_route53_zone" "site"]
 - `aws_route53_record`: `apex_a`, `apex_aaaa`, `www_alias_a`, `www_alias_aaaa`,
-  `www_cname`, `preview_wildcard_a`, `preview_wildcard_aaaa`, `acm_validation`,
+  `www_cname`, `release_wildcard`, `preview_wildcard_a`, `preview_wildcard_aaaa`, `acm_validation`,
   `resend_domain_record`, `ses_domain_identity_verification`, `ses_domain_dkim`,
   `ses_mail_from_mx`, `ses_mail_from_spf`, `ses_dmarc`, `extra_standard`,
-  `extra_alias` (`main.tf`); `preview_root` and `preview_acm_validation`
+  `extra_alias` (`main.tf`); `preview_acm_validation`
   (`preview-entrypoints.tf`); `google_mail_dmarc`, `google_mail_dkim`,
-  `google_domain_verification` (`existing-dns.tf`). [main.tf:resource "aws_route53_record" "extra_standard"] [preview-entrypoints.tf:resource "aws_route53_record" "preview_root"] [existing-dns.tf:resource "aws_route53_record" "google_domain_verification"]
+  `google_domain_verification` (`existing-dns.tf`). [main.tf:resource "aws_route53_record" "extra_standard"] [existing-dns.tf:resource "aws_route53_record" "google_domain_verification"]
 - `aws_route53_record.preview_acm_validation` is the one validation record ACM
   gives `preview.<domain>` and `*.preview.<domain>`. A `moved` block carries it
   over from `acm_validation["*.preview.policeconduct.org"]`, where it lived while
@@ -510,9 +510,9 @@ calls it.
   `policeconduct.auto.tfvars` does not set it, so a `terraform apply` run
   outside `scripts/apply.sh` still gets the empty default unless the operator
   sets the variable. [main.tf:trimspace(var.submission_notifications_topic_arn)] [variables.tf:default only because this stack must still plan before the other one has] [scripts/apply.sh:resolve_submission_notifications_topic_arn]
-- Public DNS: publishes the apex, optional `www`, `preview.` and `*.preview.`
+- Public DNS: publishes the apex, optional `www`, `*.release.` and `*.preview.`
   records, ACM validation records, SES and email-provider records, the adopted
-  Google records and any `extra_dns_records`. [main.tf:preview_wildcard_domain] [preview-entrypoints.tf:preview_root]
+  Google records and any `extra_dns_records`. [main.tf:preview_wildcard_domain] [main.tf:release_wildcard_domain]
 - CloudFront Functions are created with `publish = true`, so a change to
   `functions/router.js` or `functions/noindex.js` goes live on apply. [main.tf:publish = true]
 - Email: creating an alert subscription makes SNS send a confirmation email to

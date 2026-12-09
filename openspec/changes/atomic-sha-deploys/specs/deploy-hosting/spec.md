@@ -87,7 +87,7 @@ Production promotion SHALL check the completed release, copy its `404.html` to t
 
 ### Requirement: The router serves the promoted release per host
 
-The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. The preview and release distributions SHALL map wildcard hostname labels directly to exact S3 folder names. The bare preview and release hostnames SHALL return 404 for page requests. Folder selection for preview and release hosts SHALL use zero KVS lookups.
+The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. The preview and release distributions SHALL map wildcard hostname labels directly to exact S3 folder names. Terraform SHALL publish only wildcard DNS and CloudFront aliases for preview and release hosting. Folder selection for preview and release hosts SHALL use zero KVS lookups.
 
 #### Scenario: Preview root
 

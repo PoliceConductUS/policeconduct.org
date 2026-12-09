@@ -2,7 +2,7 @@
 
 ## Decision
 
-Only production uses a selection key. Named preview and release pages derive their S3 folder directly from the leftmost hostname label. The bare preview and release hostnames return 404 for pages. The production deploy publishes to production resources.
+Only production uses a selection key. Named preview and release pages derive their S3 folder directly from the leftmost hostname label. Terraform publishes wildcard DNS and CloudFront aliases only. The existing preview certificate stays in place. The production deploy publishes to production resources.
 
 ## Review evidence and dispositions
 
@@ -21,4 +21,4 @@ The [design](../../../../../docs/deployment-folder-routing.md) records the final
 - Check which existing folders wildcard release DNS would expose.
 - Stage named previews and verify that overlapping legacy prefixes and redirect-store capacity are safe.
 - Review Terraform after provider validation and confirm the site certificate replacement and DNS plan.
-- Apply and check production, both bare hosts, `gfn.preview.policeconduct.org`, and a known release host.
+- Apply and check production, DNS absence for the bare hostnames, `gfn.preview.policeconduct.org`, and a known release host.

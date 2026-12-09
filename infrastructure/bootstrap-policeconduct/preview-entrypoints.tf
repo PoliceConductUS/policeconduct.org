@@ -1,5 +1,4 @@
-# Preview has its own certificate. The production certificate does not list a
-# preview name.
+# Keep the existing certificate for wildcard previews without replacing it.
 resource "aws_acm_certificate" "preview" {
   provider                  = aws.us_east_1
   domain_name               = "preview.${var.domain_name}"
@@ -44,19 +43,6 @@ resource "aws_acm_certificate_validation" "preview" {
   provider                = aws.us_east_1
   certificate_arn         = aws_acm_certificate.preview.arn
   validation_record_fqdns = [aws_route53_record.preview_acm_validation[local.preview_wildcard_domain].fqdn]
-}
-
-resource "aws_route53_record" "preview_root" {
-  for_each        = toset(["A", "AAAA"])
-  allow_overwrite = false
-  zone_id         = local.route53_zone_id
-  name            = "preview.${var.domain_name}"
-  type            = each.value
-  alias {
-    name                   = aws_cloudfront_distribution.preview.domain_name
-    zone_id                = local.cloudfront_hosted_zone_id
-    evaluate_target_health = false
-  }
 }
 
 # Small diagnostic pages requested for the bare preview and PR-13 route.
