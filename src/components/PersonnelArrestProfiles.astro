@@ -58,7 +58,11 @@ const rowsFor = (
     {profiles.map((profile) => (
       <article data-arrest-profile-id={profile.id}>
         <h3>
-          <a href={profile.agency.href}>{profile.agency.name}</a>
+          {profile.agency.href ? (
+            <a href={profile.agency.href}>{profile.agency.name}</a>
+          ) : (
+            profile.agency.name
+          )}
         </h3>
         <p>
           <strong>

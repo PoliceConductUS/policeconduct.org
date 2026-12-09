@@ -80,11 +80,12 @@ test("arrest profile loader retains exact assignment, source and all breakdowns"
   const {
     rows: [row],
   } =
-    await client.query(`select ap.*, personnel.id as personnel_id, a.name, lp.path || a.slug || '/' as href
+    await client.query(`select ap.*, personnel.id as personnel_id, a.name, page.path as href
     from public.arrest_profile ap join public.agency_personnel assignment on assignment.id = ap.agency_personnel_id
     join public.personnel personnel on personnel.id = assignment.personnel_id
     join public.agency a on a.id = assignment.agency_id
-    join public.location_path lp on lp.location_path_id = a.location_path_id
+    left join public.page_path page on page.page_type = 'agency' and page.entity_kind = 'Agency'
+      and page.entity_id = a.id and page.status = 'published'
     where personnel.slug = 'nicholas-carter-41fa56'`);
   const profiles = await loadArrestProfilesForPersonnel(row.personnel_id);
   expect(profiles).toHaveLength(1);

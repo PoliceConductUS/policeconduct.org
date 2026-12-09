@@ -1,10 +1,10 @@
 import { buildBeatMap, type BeatMap } from "./arrest-beats.js";
 import { withDb } from "#src/lib/db.js";
-import { requireAgencyCanonicalPath } from "./location-paths.js";
 
 export type ArrestProfileRecord = {
   id: string;
-  agency: { name: string; href: string };
+  /** The agency page path, or null when that page is not published. */
+  agency: { name: string; href: string | null };
   coverage: {
     agency: string;
     source: string;
@@ -33,12 +33,16 @@ export const loadArrestProfilesForPersonnel = async (
   profilesByPersonnel ??= withDb(async (client) => {
     const { rows } =
       await client.query(`select profile.*, assignment.personnel_id,
-      agency.id as agency_id, agency.name as agency_name, agency.slug, location.path as location_path,
+      agency.id as agency_id, agency.name as agency_name, agency_page.path as agency_path,
       profile.updated_at::text as updated_at
       from public.arrest_profile profile
       join public.agency_personnel assignment on assignment.id = profile.agency_personnel_id
       join public.agency agency on agency.id = assignment.agency_id
-      join public.location_path location on location.location_path_id = agency.location_path_id
+      left join public.page_path agency_page
+        on agency_page.page_type = 'agency'
+       and agency_page.entity_kind = 'Agency'
+       and agency_page.entity_id = agency.id
+       and agency_page.status = 'published'
       order by assignment.personnel_id, profile.coverage->>'firstMonth', profile.id`);
     const map = new Map<string, ArrestProfile[]>();
     for (const row of rows) {
@@ -48,7 +52,7 @@ export const loadArrestProfilesForPersonnel = async (
         assignmentId: row.agency_personnel_id,
         agency: {
           name: row.agency_name,
-          href: requireAgencyCanonicalPath(row),
+          href: row.agency_path,
         },
         coverage: row.coverage,
         breakdowns: row.breakdowns,
@@ -72,10 +76,14 @@ export const loadArrestProfilesForAgency = async (
   profilesByAgency ??= withDb(async (client) => {
     const { rows } =
       await client.query(`select profile.*, agency.name as agency_name,
-      agency.slug, location.path as location_path, profile.updated_at::text as updated_at
+      agency_page.path as agency_path, profile.updated_at::text as updated_at
       from public.agency_arrest_profile profile
       join public.agency agency on agency.id = profile.agency_id
-      join public.location_path location on location.location_path_id = agency.location_path_id
+      left join public.page_path agency_page
+        on agency_page.page_type = 'agency'
+       and agency_page.entity_kind = 'Agency'
+       and agency_page.entity_id = agency.id
+       and agency_page.status = 'published'
       order by profile.agency_id, profile.coverage->>'firstMonth', profile.id`);
     const map = new Map<string, AgencyArrestProfile[]>();
     for (const row of rows) {
@@ -92,7 +100,7 @@ export const loadArrestProfilesForAgency = async (
           : undefined,
         agency: {
           name: row.agency_name,
-          href: requireAgencyCanonicalPath(row),
+          href: row.agency_path,
         },
         coverage: row.coverage,
         breakdowns: row.breakdowns,

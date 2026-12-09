@@ -131,6 +131,20 @@ const records = [
 ---
 <PersonnelDiscipline records={records} />
 `,
+  "arrest-profiles": `---
+import PersonnelArrestProfiles from "#src/components/PersonnelArrestProfiles.astro";
+const base = {
+  coverage: { agency: "Agency", source: "Source", firstMonth: "2020-01", lastMonth: "2020-02", totalArrests: 1, chargeRows: 1, distinctChargeRecords: 1 },
+  breakdowns: { by_year: { "2020": 1 }, by_month: {}, by_iso_week: {}, by_day_of_week: {} },
+  updatedAt: "2026-01-01",
+};
+const profiles = [
+  { ...base, id: "p1", agency: { name: "Reached Agency", href: "/example/place/reached-agency/" } },
+  { ...base, id: "p2", agency: { name: "Unreached Agency", href: null } },
+];
+---
+<PersonnelArrestProfiles profiles={profiles} />
+`,
   "case-parties": `---
 import CivilCaseParties from "#src/components/CivilCaseParties.astro";
 const officers = [
@@ -257,6 +271,14 @@ test("unreached related rows render as text and rosters list one entry per perso
     );
     assert.match(parties, /<span>\s*Unreached Agency\s*<\/span>/);
     assert.doesNotMatch(parties, /<a [^>]*>\s*Unreached Agency\s*<\/a>/);
+
+    const arrests = await html("arrest-profiles");
+    assert.match(
+      arrests,
+      /<h3[^>]*>\s*<a [^>]*href="\/example\/place\/reached-agency\/"[^>]*>\s*Reached Agency\s*<\/a>/,
+    );
+    assert.match(arrests, /<h3[^>]*>\s*Unreached Agency\s*<\/h3>/);
+    assert.doesNotMatch(arrests, /<a [^>]*>\s*Unreached Agency\s*<\/a>/);
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }
