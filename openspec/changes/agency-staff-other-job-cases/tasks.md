@@ -25,4 +25,4 @@
 - [x] 4.5 e2e: the page past the shorter list shows the ended list's heading and "No more cases in this list."; the page past both lists is not built
 - [x] 4.6 Edit `AGENTS.md`, the civil-case Agency bullet under "Data + Routing Conventions": append "These cases may appear only in the separate 'Cases from staff members' other jobs' section, with its own count, never summed." (pass: the bullet and `openspec/specs/civil-case-content` after archive say the same thing)
 - [x] 4.7 Build the affected pages with `npx astro build` and run `npm run validate:no-inline-css` (pass: exit 0, no inline CSS); do not run `npm run build` or `build:site`
-- [ ] 4.8 Run `npm run validate` on the final head
+- [x] 4.8 Run `npm run validate` on the final head
