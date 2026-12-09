@@ -2806,5 +2806,121 @@
   {
     "path": "/wy/licensing-authority/",
     "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/bureau-of-alcohol-tobacco-firearms-and-explosives/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/bureau-of-alcohol-tobacco-firearms-and-explosives/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/drug-enforcement-administration/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/drug-enforcement-administration/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/federal-bureau-of-investigation/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/federal-bureau-of-investigation/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/federal-bureau-of-prisons/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/federal-bureau-of-prisons/personnel/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/federal-bureau-of-prisons/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/transportation-security-administration/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/transportation-security-administration/personnel/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/transportation-security-administration/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-coast-guard-uscg/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-coast-guard-uscg/personnel/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-coast-guard-uscg/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-customs-and-border-protection/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-customs-and-border-protection/personnel/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-customs-and-border-protection/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-immigration-and-customs-enforcement/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-immigration-and-customs-enforcement/personnel/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/u-s-immigration-and-customs-enforcement/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-marshals-service/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-marshals-service/personnel/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-marshals-service/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-park-police/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-park-police/personnel/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-park-police/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-secret-service/civil-cases/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
+  },
+  {
+    "path": "/federal/united-states-secret-service/reports/",
+    "reason": "Not reached from a selected agency (publish-from-selected-agencies)."
   }
 ]
