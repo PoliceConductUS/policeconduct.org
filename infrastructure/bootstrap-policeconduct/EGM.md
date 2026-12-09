@@ -244,6 +244,9 @@ Compute:
   `SUBMISSIONS_VERIFY_PREFIX`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
   `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`, `SUBMISSION_NOTIFICATION_RECIPIENTS`.
   The preview function also gets `NOTIFICATION_ENV_LABEL`. [main.tf:SUBMISSIONS_VERIFY_PREFIX] [main.tf:NOTIFICATION_ENV_LABEL]
+- `FORMS_ORIGIN_ENVIRONMENT` selects the allowed request origins: `production`
+  on `forms_api_prod` (apex, `www` and release hosts) and `preview` on
+  `forms_api_preview` (preview hosts). [main.tf:FORMS_ORIGIN_ENVIRONMENT]
 - `aws_lambda_function_url` and `aws_lambda_permission` for both forms
   functions (authorization type `NONE`). [main.tf:resource "aws_lambda_function_url" "forms_api_prod"] [main.tf:AllowPublicInvokeViaFunctionUrlPreview]
 - `aws_lambda_function.release_api`: timeout 30 s, environment `KVS_ARN`,

@@ -13,6 +13,8 @@ process.env.DRAFTS_BUCKET = "test-drafts-bucket";
 process.env.DRAFTS_KMS_KEY_ID = "test-drafts-kms-key";
 process.env.EMAIL_VERIFICATION_FROM_ADDRESS = "noreply@mail.policeconduct.org";
 process.env.EMAIL_VERIFICATION_HMAC_SECRET = "test-hmac-secret";
+// Tests run as the production forms API unless they set another environment.
+process.env.FORMS_ORIGIN_ENVIRONMENT = "production";
 
 const { __testables, handler } = await import("./index.mjs");
 
@@ -215,29 +217,157 @@ test("a rejected write never reaches S3", async () => {
   }
 });
 
-test("an allowed origin still reaches the submit handler", async () => {
-  for (const origin of [
-    "https://www.policeconduct.org",
-    "https://policeconduct.org",
-    "https://pr-42.preview.policeconduct.org",
-  ]) {
-    const response = await handler(
-      apiEvent({
-        method: "POST",
-        path: "/forms/submit",
-        origin,
-        // No formName: submitForm's own validation answers, which proves the
-        // origin gate passed without needing a live reCAPTCHA assessment.
-        body: { recaptchaToken: "bogus", data: {} },
-      }),
-    );
+async function withOriginEnvironment(value, run) {
+  const previous = process.env.FORMS_ORIGIN_ENVIRONMENT;
+  if (value === undefined) delete process.env.FORMS_ORIGIN_ENVIRONMENT;
+  else process.env.FORMS_ORIGIN_ENVIRONMENT = value;
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete process.env.FORMS_ORIGIN_ENVIRONMENT;
+    else process.env.FORMS_ORIGIN_ENVIRONMENT = previous;
+  }
+}
 
-    assert.equal(response.statusCode, 400, `${origin} should reach submitForm`);
-    assert.equal(
-      JSON.parse(response.body).error,
-      "Missing required formName.",
+const RELEASE_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+// Each origin is checked under the environment of the forms API that serves it.
+const ALLOWED = {
+  production: [
+    "https://policeconduct.org",
+    "https://www.policeconduct.org",
+    "https://abc1234.release.policeconduct.org",
+    `https://${RELEASE_SHA}.release.policeconduct.org`,
+    "https://gfn.release.policeconduct.org",
+    // Hostnames are case-insensitive, as WWW. already is.
+    "https://ABC1234.RELEASE.POLICECONDUCT.ORG",
+  ],
+  preview: [
+    "https://pr-42.preview.policeconduct.org",
+    "https://gfn.preview.policeconduct.org",
+  ],
+};
+
+// Origins both environments refuse, besides UNTRUSTED_ORIGINS.
+const REFUSED_EVERYWHERE = [
+  "https://release.policeconduct.org",
+  "https://preview.policeconduct.org",
+  "https://a.b.release.policeconduct.org",
+  "https://a.b.preview.policeconduct.org",
+  "https://-abc.release.policeconduct.org",
+  "https://abc-.preview.policeconduct.org",
+  `https://${"a".repeat(64)}.release.policeconduct.org`,
+  "https://abc1234.release.policeconduct.org.evil.example",
+  "https://pr-1.preview.policeconduct.org.evil.example",
+  "http://abc1234.release.policeconduct.org",
+  "http://pr-42.preview.policeconduct.org",
+];
+
+const REFUSED = {
+  production: [...REFUSED_EVERYWHERE, ...ALLOWED.preview, ...UNTRUSTED_ORIGINS],
+  preview: [...REFUSED_EVERYWHERE, ...ALLOWED.production, ...UNTRUSTED_ORIGINS],
+};
+
+async function assertOriginAllowed(origin) {
+  // The Lambda echoes the origin as the URL parser serializes it.
+  const echoed = new URL(origin).origin;
+  const preflight = await handler(
+    apiEvent({ method: "OPTIONS", path: "/forms/submit", origin }),
+  );
+  assert.equal(preflight.statusCode, 204, `${origin} preflight`);
+  assert.equal(
+    preflight.headers["access-control-allow-origin"],
+    echoed,
+    `${origin} preflight echoes the origin`,
+  );
+
+  const response = await handler(
+    apiEvent({
+      method: "POST",
+      path: "/forms/submit",
       origin,
-    );
+      // No formName: submitForm's own validation answers, which proves the
+      // origin gate passed without needing a live reCAPTCHA assessment.
+      body: { recaptchaToken: "bogus", data: {} },
+    }),
+  );
+  assert.equal(response.statusCode, 400, `${origin} should reach submitForm`);
+  assert.equal(
+    JSON.parse(response.body).error,
+    "Missing required formName.",
+    origin,
+  );
+  assert.equal(response.headers["access-control-allow-origin"], echoed);
+}
+
+async function assertOriginRefused(origin) {
+  const label = `origin=${origin ?? "(absent)"}`;
+  for (const method of ["OPTIONS", "POST"]) {
+    for (const path of WRITE_ROUTES) {
+      const response = await handler(
+        apiEvent({
+          method,
+          path,
+          origin,
+          body:
+            method === "POST"
+              ? { formName: "contact", recaptchaToken: "bogus", data: {} }
+              : undefined,
+        }),
+      );
+      assert.equal(response.statusCode, 403, `${method} ${path} ${label}`);
+      assert.equal(
+        JSON.parse(response.body).error,
+        "Origin not allowed.",
+        `${method} ${path} ${label}`,
+      );
+      assert.equal(
+        response.headers?.["access-control-allow-origin"],
+        undefined,
+        `${method} ${path} ${label} carries no CORS header`,
+      );
+    }
+  }
+}
+
+test("an allowed origin still reaches the submit handler in its own environment", async () => {
+  for (const [environment, origins] of Object.entries(ALLOWED)) {
+    await withOriginEnvironment(environment, async () => {
+      for (const origin of origins) await assertOriginAllowed(origin);
+    });
+  }
+});
+
+test("each forms API refuses every origin outside its own environment", async () => {
+  for (const [environment, origins] of Object.entries(REFUSED)) {
+    await withOriginEnvironment(environment, async () => {
+      for (const origin of origins) await assertOriginRefused(origin);
+    });
+  }
+});
+
+test("a missing or unknown FORMS_ORIGIN_ENVIRONMENT fails every request", async () => {
+  for (const value of [undefined, "", "prod", "Production"]) {
+    await withOriginEnvironment(value, async () => {
+      for (const event of [
+        apiEvent({
+          method: "OPTIONS",
+          path: "/forms/submit",
+          origin: "https://www.policeconduct.org",
+        }),
+        apiEvent({
+          method: "POST",
+          path: "/forms/submit",
+          origin: "https://www.policeconduct.org",
+          body: { recaptchaToken: "bogus", data: {} },
+        }),
+        apiEvent({ method: "GET", path: "/forms/draft" }),
+      ]) {
+        await assert.rejects(handler(event), {
+          message: "Missing or unknown FORMS_ORIGIN_ENVIRONMENT",
+        });
+      }
+    });
   }
 });
 
@@ -444,18 +574,22 @@ test("submissions retain the known release of the open form in its own environme
     ["prod-roster", "https://www.policeconduct.org", "missing-folder", 400],
   ]) {
     process.env.RELEASE_DATA_BUCKET = bucket;
-    const response = await handler(
-      apiEvent({
-        method: "POST",
-        path: "/api/forms/submit",
-        origin,
-        body: {
-          formName: "contact",
-          releaseId,
-          recaptchaToken: "test-token",
-          data: {},
-        },
-      }),
+    const response = await withOriginEnvironment(
+      bucket === "preview-roster" ? "preview" : "production",
+      () =>
+        handler(
+          apiEvent({
+            method: "POST",
+            path: "/api/forms/submit",
+            origin,
+            body: {
+              formName: "contact",
+              releaseId,
+              recaptchaToken: "test-token",
+              data: {},
+            },
+          }),
+        ),
     );
     assert.equal(response.statusCode, expected, response.body);
   }

@@ -125,7 +125,8 @@ Caller: operators directly. Covered by repo root
   `du`, `cut` and `mktemp` (unchecked). [deploy-forms-api.sh:jq not found]
 - Exit codes: 0 on success or completed dry run; 1 from `die` (wrong account,
   missing or malformed flag, missing topic, unknown function name, unreadable or
-  mismatched notification configuration, missing tool); otherwise the failing
+  mismatched notification configuration, wrong `FORMS_ORIGIN_ENVIRONMENT`,
+  missing tool); otherwise the failing
   subprocess status. [deploy-forms-api.sh:die()]
 - Output: progress lines on stdout (including the SHA-256 of `index.mjs`),
   warnings and fatal errors on stderr, and a closing block of manual
@@ -185,7 +186,10 @@ Caller: operators directly. Covered by repo root
   `SUBMISSION_NOTIFICATION_RECIPIENTS` and `NOTIFICATION_ENV_LABEL` (`preview`
   for the preview function, empty for prod) against the flags and aborts on any
   difference, before building or deploying anything. [deploy-forms-api.sh:reconcile bootstrap Terraform before deploying code]
-- Only those three environment fields are queried; live secret values are never
+- It also requires `FORMS_ORIGIN_ENVIRONMENT` to be `preview` on the preview
+  function and `production` on prod, and stops before any `publish-version`
+  otherwise, because the code throws on every request without it. [deploy-forms-api.sh:FORMS_ORIGIN_ENVIRONMENT differs for $fn; apply bootstrap Terraform before deploying code]
+- Only those four environment fields are queried; live secret values are never
   retrieved or printed. [deploy-forms-api.sh:Environment.Variables.{topic:SUBMISSION_NOTIFICATIONS_TOPIC_ARN]
 - Only `policeconduct-forms-api-preview` and `policeconduct-forms-api-prod` are
   valid targets. [deploy-forms-api.sh:readonly PREVIEW_FN]

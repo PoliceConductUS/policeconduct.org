@@ -93,17 +93,21 @@ else
 fi
 
 # Validate every target before publishing versions or updating either function.
-# Read only the notification fields; never retrieve or print live secret values.
+# Read only the notification and origin fields; never retrieve or print live
+# secret values.
 IFS=',' read -ra _fns <<< "$FUNCTIONS"
 for fn in "${_fns[@]}"; do
   case "$fn" in
-    "$PREVIEW_FN") expected_label="preview" ;;
-    "$PROD_FN") expected_label="" ;;
+    "$PREVIEW_FN") expected_label="preview"; expected_origin="preview" ;;
+    "$PROD_FN") expected_label=""; expected_origin="production" ;;
     *) die "unknown function '$fn'. Expected $PREVIEW_FN or $PROD_FN." ;;
   esac
   settings="$(aws lambda get-function-configuration --function-name "$fn" \
-    --query 'Environment.Variables.{topic:SUBMISSION_NOTIFICATIONS_TOPIC_ARN,recipients:SUBMISSION_NOTIFICATION_RECIPIENTS,label:NOTIFICATION_ENV_LABEL}' --output json)" ||
+    --query 'Environment.Variables.{topic:SUBMISSION_NOTIFICATIONS_TOPIC_ARN,recipients:SUBMISSION_NOTIFICATION_RECIPIENTS,label:NOTIFICATION_ENV_LABEL,origin:FORMS_ORIGIN_ENVIRONMENT}' --output json)" ||
     die "cannot read notification configuration for $fn"
+  # The code throws on every request without its own environment's origin rule.
+  jq -e --arg origin "$expected_origin" '.origin == $origin' <<< "$settings" >/dev/null ||
+    die "FORMS_ORIGIN_ENVIRONMENT differs for $fn; apply bootstrap Terraform before deploying code"
   jq -e --arg topic "$TOPIC_ARN" --arg recipients "$RECIPIENTS" --arg label "$expected_label" \
     '.topic == $topic and .recipients == $recipients and (.label // "") == $label' \
     <<< "$settings" >/dev/null ||

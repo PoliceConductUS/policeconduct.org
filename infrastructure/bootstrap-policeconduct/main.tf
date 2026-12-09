@@ -1267,6 +1267,7 @@ resource "aws_lambda_function" "forms_api_prod" {
       SUBMISSIONS_VERIFY_PREFIX            = "submissions/verify/"
       SENTRY_DSN                           = local.sentry_dsn_production == null ? "" : local.sentry_dsn_production
       SENTRY_ENVIRONMENT                   = "production"
+      FORMS_ORIGIN_ENVIRONMENT             = "production"
       SUBMISSION_NOTIFICATIONS_TOPIC_ARN   = trimspace(var.submission_notifications_topic_arn)
       SUBMISSION_NOTIFICATION_RECIPIENTS   = join(",", local.normalized_submission_notification_emails)
     }
@@ -1314,6 +1315,7 @@ resource "aws_lambda_function" "forms_api_preview" {
       SUBMISSIONS_VERIFY_PREFIX            = "submissions/verify/"
       SENTRY_DSN                           = local.sentry_dsn_preview == null ? "" : local.sentry_dsn_preview
       SENTRY_ENVIRONMENT                   = "preview"
+      FORMS_ORIGIN_ENVIRONMENT             = "preview"
       SUBMISSION_NOTIFICATIONS_TOPIC_ARN   = trimspace(var.submission_notifications_topic_arn)
       # Preview shares the topic so the pipe can be exercised end to end
       # without writing a synthetic DSAR into the production submissions store.

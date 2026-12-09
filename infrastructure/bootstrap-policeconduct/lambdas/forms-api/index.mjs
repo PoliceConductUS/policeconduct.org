@@ -54,7 +54,23 @@ const FORMS_WITH_EMAIL_VERIFICATION = new Map([
   ["videoNew", "submitterEmail"],
   ["videoEdit", "submitterEmail"],
 ]);
-const PREVIEW_ORIGIN_HOST_RE = /^pr-\d+\.preview\.policeconduct\.org$/;
+// One folder label, as the CloudFront router accepts it: 1-63 lowercase letters,
+// digits and internal hyphens.
+const FOLDER_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const RELEASE_ORIGIN_HOST_RE = new RegExp(
+  `^${FOLDER_LABEL}\\.release\\.policeconduct\\.org$`,
+);
+const PREVIEW_ORIGIN_HOST_RE = new RegExp(
+  `^${FOLDER_LABEL}\\.preview\\.policeconduct\\.org$`,
+);
+// Each forms API accepts only the hosts of the distribution that sends it /api/*.
+const ORIGIN_HOST_RULES = {
+  production: (hostname) =>
+    hostname === "policeconduct.org" ||
+    hostname === "www.policeconduct.org" ||
+    RELEASE_ORIGIN_HOST_RE.test(hostname),
+  preview: (hostname) => PREVIEW_ORIGIN_HOST_RE.test(hostname),
+};
 
 let recaptchaClientPromise;
 
@@ -276,7 +292,16 @@ function getRequestOrigin(event) {
   return normalizeOriginUrl(lowerCaseHeaders.origin);
 }
 
+function originHostRule() {
+  const environment = process.env.FORMS_ORIGIN_ENVIRONMENT;
+  if (!Object.hasOwn(ORIGIN_HOST_RULES, environment)) {
+    throw new Error("Missing or unknown FORMS_ORIGIN_ENVIRONMENT");
+  }
+  return ORIGIN_HOST_RULES[environment];
+}
+
 function isAllowedOrigin(origin) {
+  const allowsHost = originHostRule();
   if (!origin) {
     return false;
   }
@@ -285,14 +310,7 @@ function isAllowedOrigin(origin) {
     if (url.protocol !== "https:") {
       return false;
     }
-    const hostname = url.hostname.toLowerCase();
-    if (
-      hostname === "policeconduct.org" ||
-      hostname === "www.policeconduct.org"
-    ) {
-      return true;
-    }
-    return PREVIEW_ORIGIN_HOST_RE.test(hostname);
+    return allowsHost(url.hostname.toLowerCase());
   } catch (_error) {
     return false;
   }

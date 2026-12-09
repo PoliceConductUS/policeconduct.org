@@ -18,6 +18,10 @@ for (const scenario of [
   "read-failure",
   "unknown",
   "install-failure",
+  "origin-missing-preview",
+  "origin-missing-prod",
+  "origin-wrong-preview",
+  "origin-wrong-prod",
 ]) {
   test(`forms release configuration ownership: ${scenario}`, async () => {
     const dir = await mkdtemp(join(resolve(tmpdir()), "forms-release-"));
@@ -49,10 +53,14 @@ case "$1 $2" in
   'sns list-subscriptions-by-topic') echo '{"Subscriptions":[{"SubscriptionArn":"arn:fixture"}]}' ;;
   'lambda get-function-configuration')
     [[ "$SCENARIO" != read-failure ]] || exit 1
-    label=""; [[ "$*" != *preview* ]] || label=preview
+    label=""; origin='"production"'; fn=prod
+    if [[ "$*" == *preview* ]]; then label=preview; origin='"preview"'; fn=preview; fi
     recipients=staff@example.test
-    if [[ "$SCENARIO" == mismatch && "$*" == *prod* ]]; then recipients=other@example.test; fi
-    printf '{"topic":"arn:aws:sns:us-east-1:942370948729:fixture","recipients":"%s","label":"%s"}\n' "$recipients" "$label" ;;
+    if [[ "$SCENARIO" == mismatch && "$fn" == prod ]]; then recipients=other@example.test; fi
+    if [[ "$SCENARIO" == "origin-missing-$fn" ]]; then origin=null; fi
+    if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == prod ]]; then origin='"preview"'; fi
+    if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == preview ]]; then origin='"production"'; fi
+    printf '{"topic":"arn:aws:sns:us-east-1:942370948729:fixture","recipients":"%s","label":"%s","origin":%s}\n' "$recipients" "$label" "$origin" ;;
   'lambda publish-version') echo 1 ;;
   'lambda update-function-code'|'lambda wait') echo ok ;;
   *) exit 99 ;;
@@ -106,6 +114,17 @@ printf 'npm %s\\n' "$*" >> "$CALL_LOG"
       } else {
         assert.notEqual(result.status, 0);
         assert.doesNotMatch(calls, /publish-version|update-function-code/);
+      }
+      if (scenario.startsWith("origin-")) {
+        const fn = scenario.endsWith("-prod")
+          ? "policeconduct-forms-api-prod"
+          : "policeconduct-forms-api-preview";
+        assert.match(
+          result.stderr,
+          new RegExp(
+            `FORMS_ORIGIN_ENVIRONMENT differs for ${fn}; apply bootstrap Terraform before deploying code`,
+          ),
+        );
       }
     } finally {
       await rm(dir, { recursive: true, force: true });

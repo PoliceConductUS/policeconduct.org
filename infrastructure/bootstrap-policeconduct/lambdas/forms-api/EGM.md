@@ -81,9 +81,17 @@ requestId }`, decided before route matching. [index.mjs:method === "POST" && !al
 
 - Every JSON response carries `content-type: application/json` and
   `cache-control: no-store`. [index.mjs:"cache-control": "no-store"]
-- Allowed origins: `https` only, and the hostname must be `policeconduct.org`,
-  `www.policeconduct.org`, or match `PREVIEW_ORIGIN_HOST_RE`
-  (`pr-<digits>.preview.policeconduct.org`). The port is not checked. [index.mjs:function isAllowedOrigin] [index.mjs:PREVIEW_ORIGIN_HOST_RE]
+- Allowed origins depend on `FORMS_ORIGIN_ENVIRONMENT`, read on every call.
+  `https` only; the hostname is lower-cased and the port is not checked. [index.mjs:function isAllowedOrigin] [index.mjs:function originHostRule]
+  - `production`: `policeconduct.org`, `www.policeconduct.org`, or a host that
+    matches `RELEASE_ORIGIN_HOST_RE` (`<folder>.release.policeconduct.org`). [index.mjs:RELEASE_ORIGIN_HOST_RE]
+  - `preview`: a host that matches `PREVIEW_ORIGIN_HOST_RE`
+    (`<folder>.preview.policeconduct.org`). [index.mjs:PREVIEW_ORIGIN_HOST_RE]
+  - `<folder>` is one label of 1 to 63 lowercase letters, digits and internal
+    hyphens, the label the CloudFront router accepts. [index.mjs:const FOLDER_LABEL]
+  - Any other value, or none, throws an error that names
+    `FORMS_ORIGIN_ENVIRONMENT`, so a misconfigured Lambda fails every request
+    instead of accepting another environment's origins. [index.mjs:Missing or unknown FORMS_ORIGIN_ENVIRONMENT]
 - For an allowed origin the response adds `access-control-allow-origin` (the
   origin echoed), `access-control-allow-methods: GET, POST, OPTIONS`,
   `access-control-allow-headers: content-type`, `access-control-max-age: 86400`
