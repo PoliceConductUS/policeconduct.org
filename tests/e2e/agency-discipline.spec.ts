@@ -74,7 +74,7 @@ test("roster summary shows the staff counts it is given", async ({ page }) => {
       },
       employees: [
         {
-          entry: {},
+          assignments: [{}],
           officer: {
             first_name: "Jane",
             last_name: "Doe",
@@ -113,7 +113,7 @@ test("roster links agency-specific discipline counts and omits zero counts", asy
       counts,
       employees: [
         {
-          entry: {},
+          assignments: [{}],
           officer: {
             first_name: "Jane",
             last_name: "Doe",
@@ -123,7 +123,7 @@ test("roster links agency-specific discipline counts and omits zero counts", asy
           personnelDisciplineCount: 3,
         },
         {
-          entry: {},
+          assignments: [{}],
           officer: {
             first_name: "John",
             last_name: "Doe",
@@ -133,7 +133,7 @@ test("roster links agency-specific discipline counts and omits zero counts", asy
           personnelDisciplineCount: 2,
         },
         {
-          entry: {},
+          assignments: [{}],
           officer: {
             first_name: "Sam",
             last_name: "Doe",
@@ -167,7 +167,7 @@ test("discipline filter includes personnel without agency-linked records and res
       counts,
       employees: [
         {
-          entry: {},
+          assignments: [{}],
           officer: {
             first_name: "Jane",
             last_name: "Doe",
@@ -177,7 +177,7 @@ test("discipline filter includes personnel without agency-linked records and res
           personnelDisciplineCount: 3,
         },
         {
-          entry: {},
+          assignments: [{}],
           officer: {
             first_name: "Alex",
             last_name: "Roe",
@@ -187,7 +187,7 @@ test("discipline filter includes personnel without agency-linked records and res
           personnelDisciplineCount: 1,
         },
         {
-          entry: {},
+          assignments: [{}],
           officer: {
             first_name: "Sam",
             last_name: "Smith",
@@ -219,7 +219,7 @@ test("discipline filter combines with the name filter", async ({ page }) => {
     await renderComponent("AgencyPersonnelList", {
       counts,
       employees: Array.from({ length: 16 }, (_, index) => ({
-        entry: index === 1 ? { end_date: "2025-01-01" } : {},
+        assignments: [index === 1 ? { end_date: "2025-01-01" } : {}],
         officer: {
           first_name: `Person ${index}`,
           last_name: "Officer",

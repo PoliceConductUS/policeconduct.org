@@ -101,11 +101,6 @@ export type ReportSummaryPayload = {
   locationPath: string;
   longitude?: number | null;
   month: string;
-  personnel?: {
-    title?: string | null;
-    name: string;
-    slug?: string | null;
-  }[];
   slug: string;
   state: string;
   stateName: string;
@@ -405,40 +400,21 @@ export const loadReportSummaryBuildPayloads = async () => {
         year: string;
       }>(
         `
-          select review_id, slug, title, address, latitude, longitude, path,
-                 place_path, place_name, place_segment, place_level, area_name,
-                 area_segment, state_name, state_segment, incident_date::text,
-                 year, month, day
-          from public.site_report_page
-          order by incident_date desc, review_id
+          select r.review_id, r.slug, r.title, r.address, r.latitude,
+                 r.longitude, report_path.path, r.place_path, r.place_name,
+                 r.place_segment, r.place_level, r.area_name, r.area_segment,
+                 r.state_name, r.state_segment, r.incident_date::text,
+                 r.year, r.month, r.day
+          from public.site_report_page r
+          join public.page_path report_path
+            on report_path.page_type = 'report'
+           and report_path.entity_kind = 'Review'
+           and report_path.entity_id = r.review_id
+           and report_path.status = 'published'
+          order by r.incident_date desc, r.review_id
         `,
       )
     ).rows;
-    const people = (
-      await client.query<{
-        assignment_title: string | null;
-        full_name: string;
-        personnel_slug: string;
-        review_id: string;
-      }>(
-        `
-          select review_id, personnel_slug, full_name, assignment_title
-          from public.site_report_personnel
-          order by review_id, full_name, personnel_id
-        `,
-      )
-    ).rows;
-    const peopleByReview = new Map<string, ReportSummaryPayload["personnel"]>();
-    for (const person of people) {
-      peopleByReview.set(person.review_id, [
-        ...(peopleByReview.get(person.review_id) ?? []),
-        {
-          name: person.full_name,
-          slug: person.personnel_slug,
-          title: person.assignment_title,
-        },
-      ]);
-    }
     return reports.map((report): ReportSummaryPayload => {
       if (report.place_level !== "place") {
         throw new Error(
@@ -457,7 +433,6 @@ export const loadReportSummaryBuildPayloads = async () => {
         locationPath: report.place_path,
         longitude: report.longitude,
         month: report.month,
-        personnel: peopleByReview.get(report.review_id) ?? [],
         placeName: report.place_name,
         placeSlug: report.place_segment,
         slug: report.slug,

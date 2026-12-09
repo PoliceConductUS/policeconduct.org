@@ -5,7 +5,6 @@ import Pagination from "#src/components/Pagination.astro";
 import { formatShortDate } from "#src/lib/format.js";
 
 type AgencyReportSummary = {
-  canonicalPath?: string | null;
   incidentDate?: string | null;
   title: string;
   url?: string | null;
@@ -21,8 +20,7 @@ const { currentPage, data, lastPage, pageReports } = Astro.props as {
 };
 
 const reportsIndexPath = `${data.agencyPath}reports/`;
-const reportHref = (report: AgencyReportSummary) =>
-  report.canonicalPath || report.url || null;
+const reportHref = (report: AgencyReportSummary) => report.url ?? null;
 ---
 
 <AgencyTopicPage

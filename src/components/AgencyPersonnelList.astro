@@ -14,8 +14,7 @@ type AssignmentLike = {
 };
 // One entry per person; the person's assignment rows at this agency are nested.
 type EmployeeLike = {
-  entry?: AssignmentLike | null;
-  assignments?: AssignmentLike[];
+  assignments: AssignmentLike[];
   officer?: {
     first_name?: string | null;
     last_name?: string | null;
@@ -57,9 +56,7 @@ const rows: RosterRow[] = employees.map((employee) => {
   const lastName = employee.officer?.last_name || "";
   const firstName = employee.officer?.first_name || "";
   const label = [lastName, firstName].filter(Boolean).join(", ");
-  const assignmentLines = (
-    employee.assignments ?? (employee.entry ? [employee.entry] : [])
-  ).map((assignment) => {
+  const assignmentLines = employee.assignments.map((assignment) => {
     const startYear = year(assignment.start_date);
     const endYear = year(assignment.end_date);
     const tenure =
@@ -80,7 +77,6 @@ const rows: RosterRow[] = employees.map((employee) => {
   const metaLines = assignmentLines.map((parts, index) =>
     [...parts, index === 0 ? reports : null].filter(Boolean).join(" · "),
   );
-  if (metaLines.length === 0) metaLines.push(reports ?? "");
 
   return {
     label,

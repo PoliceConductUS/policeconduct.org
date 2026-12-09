@@ -37,9 +37,4 @@ export type ReportSummary = {
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
-  personnel?: {
-    title?: string | null;
-    name: string;
-    slug?: string | null;
-  }[];
 };

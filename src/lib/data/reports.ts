@@ -35,7 +35,6 @@ export const loadReportSummaries = async (): Promise<ReportSummary[]> => {
       address: payload.address,
       latitude: payload.latitude,
       longitude: payload.longitude,
-      personnel: payload.personnel,
     }),
   );
 
