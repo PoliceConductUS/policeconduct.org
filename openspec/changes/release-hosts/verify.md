@@ -2,7 +2,7 @@
 
 ## Head
 
-- Validated head: `84eb4f3` on branch `ddl-openspec`. Worktree clean when `npm run validate` ran. This file is the only later commit.
+- Validated head: `00c7382` on branch `ddl-openspec`. Worktree clean when `npm run validate` ran. The only later commit records this file and the publish-from-selected-agencies `verify.md`.
 - Runtime: Node 26.13.1 (`mise.toml`). `npm ci` ran in this worktree before validation; `npm ls` reports no missing, invalid or extraneous packages.
 - Environment: `DATABASE_URL` pointing at the shared local database (127.0.0.1:54322). No reset, no data load.
 
@@ -18,6 +18,8 @@
 | `e598b90` | EGM docs and README: bare hosts 404, production-only deploys, forms origins, release hosts  |
 | `d559912` | Change artifacts reconciled with the routing doc (`docs/deployment-folder-routing.md`)      |
 | `84eb4f3` | Long OpenSpec requirements split; `validate:openspec` has no warnings and no info           |
+| `714b9cc` | Router test covers the `/<folder>/redirect/` request filter; preview entrypoint comment     |
+| `43f94cf` | Owner steps are runnable commands; cleanup paused before merge; closed and `main` labels    |
 
 ## Test first
 
@@ -25,6 +27,7 @@
 - Deploy check (task 5.6): the four new `deploy-forms-api.test.mjs` scenarios (origin setting missing or wrong, for preview and for production) failed before the `jq` check existed, then passed.
 - Release-host test (task 6.1): `scripts/release-host.test.mjs` failed on the missing module, then passed after `src/lib/client/release-host.js` was added.
 - Sentry (tasks 6.4-6.6): `forms-submit.spec.mjs` "feedback › release host has no Sentry" failed against the old `sentry.client.config.ts`, then passed. "feedback › www keeps Sentry" passed before and after.
+- Router filter: the `/<folder>/redirect/` path in `cloudfront-router.test.mjs` fails 3 cases (one per host) when `redirect` is removed from the router's filter, and passes with it.
 - Guard test (task 3.1): `deploy-release-guard.test.mjs` and `load-redirects.test.mjs` set `_PREVIEW` names only for preview deploys; four suites give 120 pass.
 
 ## Terraform
@@ -38,13 +41,13 @@
 
 ## Command: `npm run validate`
 
-Run on `84eb4f3`. Exit code 0.
+Run on `00c7382`. Exit code 0.
 
 | Stage                          | Result                                   |
 | ------------------------------ | ---------------------------------------- |
 | `format:check`                 | pass                                     |
 | `lint` (eslint, sqlfluff)      | pass, no findings                        |
-| `validate:types` (astro check) | 362 files, 0 errors, 0 warnings, 0 hints |
+| `validate:types` (astro check) | 361 files, 0 errors, 0 warnings, 0 hints |
 | `validate:shell`               | pass                                     |
 | `validate:schema`              | pass, 35 public tables                   |
 | `validate:openspec`            | 51 passed, 0 failed, 0 warnings, 0 info  |
@@ -66,7 +69,7 @@ Test counts (`npm test`):
 | test:personal-data    | 16    | 16   | 0    | 0       |
 | test:data             | 31    | 31   | 0    | 0       |
 | test:coverage         | 59    | 59   | 0    | 0       |
-| test:e2e (Playwright) | 255   | 255  | 0    | 0       |
+| test:e2e (Playwright) | 270   | 270  | 0    | 0       |
 | test:infra            | 165   | 165  | 0    | 0       |
 | test:audit            | 8     | 8    | 0    | 0       |
 
