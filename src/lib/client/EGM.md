@@ -2,7 +2,7 @@
 
 ## Overview
 
-Browser-side modules shipped to the reader's browser. `site.js` is a side-effect script that wires site-wide behaviour (beta banner, header scroll state, click analytics, copy link, entity menu, jump forms, masthead search). `analytics.js` and `analytics-consent.js` own Google Analytics loading, event sending and the consent dialog. `forms.ts` owns the shared client submit flow for JSON forms (validation, reCAPTCHA Enterprise token, `POST` to the forms API, inline success and error states). `release-host.js` tells a release host from every other host, so `sentry.client.config.ts` at the repository root can leave Sentry off there. Nothing in this directory reads the database or the file system.
+Browser-side modules shipped to the reader's browser. `site.js` is a side-effect script that wires site-wide behaviour (beta banner, header scroll state, click analytics, copy link, entity menu, jump forms, masthead search). `analytics.js` and `analytics-consent.js` own Google Analytics loading, event sending and the consent dialog. `forms.ts` owns the shared client submit flow for JSON forms (validation, reCAPTCHA Enterprise token, `POST` to the forms API, inline success and error states). `release-host.js` tells a release host from every other host, so `sentry.client.config.ts` at the repository root can leave Sentry off there. `sentry-feedback.ts` and `sentry-replay.ts` re-export one Sentry integration each, so `sentry.client.config.ts` can load them with a dynamic `import()`. Nothing in this directory reads the database or the file system.
 
 ## Interface
 
@@ -20,8 +20,8 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - `buildPayload` receives `{ beforeSubmitResult, data, form, formData, formName, recaptchaToken }` and returns a record. When absent or falsy, the payload is `{ data, formName, recaptchaToken }`. `[forms.ts:SubmitPayloadArgs]`
 - `onSuccess` receives `{ form, inlineSuccess, recaptchaToken, response, result, submitButton }` and is awaited after the success state is shown and tracked. `[forms.ts:SubmitSuccessArgs]`
 - Global type augmentation: `Window` gains optional `__IPC_ANALYTICS__`, `__IPC_PREFILL__` and `grecaptcha`. The file reads `__IPC_ANALYTICS__` and `grecaptcha`, never uses `__IPC_PREFILL__`, and assigns none of them. `[forms.ts:__IPC_PREFILL__]`
-- DOM hooks used or created: `[data-form-submit-error]`, `[data-form-submit-success]`, `[data-form-submit-success-detail]`, `[data-dismiss-submit-success]`, `[data-form-validation-summary]`, `[data-form-load-error]`, the `data-ipc-recaptcha` script marker, the `data-release-id` attribute on the document element, and the dataset keys `submitLocked`, `submitUiBound` and `originalHtml`. `[forms.ts:data-form-submit-success-detail]`
-- No custom DOM events are dispatched. The only listeners installed are `load` and `error` on the reCAPTCHA script and `click` on the success alert's Reset button. `[forms.ts:data-dismiss-submit-success]`
+- DOM hooks used or created: `[data-form-submit-error]`, `[data-form-submit-success]`, `[data-form-submit-success-detail]`, `[data-dismiss-submit-success]`, `[data-form-validation-summary]`, `[data-form-load-error]`, a field's sibling `.invalid-feedback` element, the `data-ipc-recaptcha` script marker, the `data-release-id` attribute on the document element, and the dataset keys `submitLocked`, `submitUiBound`, `validitySync` and `originalHtml`. `[forms.ts:data-form-submit-success-detail]` `[forms.ts::scope > .invalid-feedback]`
+- No custom DOM events are dispatched. The only listeners installed are `load` and `error` on the reCAPTCHA script, `click` on the success alert's Reset button, and `input` and `change` on the form for field validity. `[forms.ts:data-dismiss-submit-success]` `[forms.ts:form.addEventListener("change", onEdit);]`
 
 ### `site.js`
 
@@ -34,7 +34,8 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Nav toggler analytics: a click on the first `.navbar-toggler` button sends `nav_menu_toggle` with `page_path`. `[site.js:nav_menu_toggle]`
 - Map link analytics: one delegated `click` listener acting on the closest `a[data-map-link-type]` inside `[data-usa-map-card]`. Base payload: `destination_url`, `map_label`, `page_path`. `[site.js:data-usa-map-card]`
 - Map link event selection by `data-map-link-type`: `state` sends `map_state_selected` (adds `state_count`, `state_id`); `header_action` sends `map_header_action_clicked`; any other value sends `map_federal_link_clicked` (adds `link_type`). `[site.js:map_federal_link_clicked]`
-- Copy link: a delegated `click` listener acting on a `[data-copy-link]` anchor. It prevents the default, copies the current page URL, sets the anchor text to `Copied!` or `Couldn't copy`, mirrors the message into a `[data-copy-link-status]` element in the anchor's closest `li`, then restores the text after a fixed delay. `[site.js:data-copy-link-status]`
+- Copy link: at load every `[data-copy-link]` element present gets `role=button`, and a `keydown` listener on `document` turns the Space key on a `[data-copy-link]` anchor into a click with the default prevented. `[site.js:trigger.setAttribute("role", "button")]`
+- Copy link click: a delegated `click` listener acting on a `[data-copy-link]` anchor. It prevents the default, copies the current page URL, sets the anchor text to `Copied!` or `Couldn't copy`, mirrors the message into a `[data-copy-link-status]` element in the anchor's closest `li`, then restores the text after a fixed delay. `[site.js:data-copy-link-status]`
 - Entity menu: on `Escape`, every open `details.entity-menu` is closed and its `summary` focused; on any click, every open entity menu that does not contain the click target is closed. `[site.js:details.entity-menu]`
 - Jump forms: every `[data-jump-form]` present at load that holds a `[data-jump-select]` select gets a `submit` listener that prevents the default and navigates to the selected option's value. An optional `[data-jump-status]` element in the form's parent shows `Choose one first.` or an "Opening" message. Forms added later are not enhanced. `[site.js:data-jump-status]`
 - Masthead search: depends on the first `[data-site-search]` form and on `[data-site-search-input]`, `[data-site-search-panel]`, `[data-site-search-listbox]`, `[data-site-search-status]`, `[data-site-search-empty]` and `[data-site-search-empty-link]` inside it. `[site.js:data-site-search-empty-link]`
@@ -58,7 +59,13 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 ### `release-host.js`
 
 - `isReleaseHost(hostname)` returns true when the lower-cased hostname is one folder label (1 to 63 lowercase letters, digits and internal hyphens) followed by `.release.policeconduct.org`, and false for every other host, including bare `release.policeconduct.org`. `[release-host.js:RELEASE_HOST_RE]`
-- `sentry.client.config.ts` calls it with `window.location.hostname`. On a release host it skips `Sentry.init`, the replay loader and `window.__IPC_SENTRY_FEEDBACK__`, so the page sends no Sentry request and "Report a site issue" opens `/about/contact/`. Every other host keeps Sentry. `[sentry.client.config.ts:isReleaseHost(window.location.hostname)]`
+- `sentry.client.config.ts` calls it with `window.location.hostname`. On a release host it skips `Sentry.init`, the replay loader and `window.__IPC_SENTRY_FEEDBACK__`, so the page sends no Sentry request and "Report a site issue" opens `/about/contact/`. Every other host keeps Sentry. `[../../../sentry.client.config.ts:if (!isReleaseHost(window.location.hostname)) {]` `[../../../src/layouts/SiteLayout.astro:href="/about/contact/"]`
+
+### `sentry-feedback.ts`, `sentry-replay.ts`
+
+- `sentry-feedback.ts` re-exports `feedbackIntegration` from `@sentry/astro`. `[sentry-feedback.ts:export { feedbackIntegration } from "@sentry/astro";]`
+- `sentry-replay.ts` re-exports `replayIntegration` from `@sentry/astro`. `[sentry-replay.ts:export { replayIntegration } from "@sentry/astro";]`
+- `sentry.client.config.ts` imports `sentry-feedback.ts` the first time the feedback dialog opens and `sentry-replay.ts` when the browser is idle after `load`; neither file has side effects. `[../../../sentry.client.config.ts:import("./src/lib/client/sentry-feedback")]` `[../../../sentry.client.config.ts:import("./src/lib/client/sentry-replay")]`
 - Google Analytics needs no release-host check: the production gate in `analytics.js` already accepts only the apex and `www`. `[analytics.js:www.policeconduct.org]`
 
 ### `analytics-consent.js`
@@ -95,7 +102,9 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Order inside `submitJsonForm`: `onBeforeValidate`, `validate`, native `checkValidity`, (`onInvalid`), `onBeforeSubmit`, `FormData` snapshot, reCAPTCHA token, payload, release-id check, fetch, response JSON, success state, analytics, `onSuccess`. `[forms.ts:onBeforeSubmit]`
 - The form is invalid when native validity fails or `validate()` resolves falsy. On failure the form gets class `was-validated`. When at least one field is natively invalid, the summary is shown, ancestor `<details>` of the first invalid field are opened, and that field is scrolled to and focused; when only `validate()` failed and no field is natively invalid, the summary is hidden and no field is focused. The class is removed again after a successful response. `[forms.ts:was-validated]` `[forms.ts:if (invalidFields.length === 0) {]`
 - Invalid-field detection covers `input, select, textarea`, skipping disabled and hidden fields. `[forms.ts:input, select, textarea]`
-- Validation summary label order: the field's `labels`, the closest ancestor `label`, `aria-label`, the field `name`, then the literal "the first highlighted field". `[forms.ts:the first highlighted field]`
+- Validation summary label order: the field's `labels`, the closest ancestor `label`, `aria-label`, the field `name`, then the literal "the first highlighted field". A trailing `*` and the whitespace before it are removed from the label. `[forms.ts:the first highlighted field]` `[forms.ts:replace(/\s*\*$/, "")]`
+- Field validity: when the summary is shown, every validatable field that fails `checkValidity()` gets `aria-invalid="true"` and its `.invalid-feedback` id in `aria-describedby`; a valid field loses both. A radio group shares the `.invalid-feedback` after its `.form-check` wrappers. A feedback element with no id gets `form-field-feedback-<n>`. `[forms.ts:syncFieldValidity]` `[forms.ts:form-field-feedback-]`
+- After the first summary, `input` and `change` events re-run the field validity sync while the form has class `was-validated`. The listeners are bound once per form, guarded by `validitySync`. `[forms.ts:form.dataset.validitySync = "true";]`
 - Form analytics parameters: every form event carries `form_name`. `form_validation_error` adds `invalid_field_count`; `form_submit_success` adds `response_status` and `verification_email_status`; `form_verification_email_failed` adds `response_status`, `verification_email_status`, `failure_stage` and `failure_reason`; `form_submit_error` adds `error_name`, `failure_stage` and `response_status`; `form_load_error` adds `page_path`. `[forms.ts:invalid_field_count]` `[forms.ts:error_name]`
 - Failure stages reported with `form_submit_error` are the fixed strings `validation`, `before_submit`, `recaptcha`, `request`, `response`. `form_verification_email_failed` always reports the stage `verification_email`. `[forms.ts:before_submit]` `[forms.ts:failure_stage: "verification_email"]`
 - An error thrown by `onSuccess` is caught under stage `response`: the success alert is already shown, the inline error is shown too, the call returns `false`, and the form is unlocked. `[forms.ts:failureStage = "response"]`
@@ -109,7 +118,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Field names are parsed by one fixed regex in `parseFieldName`; empty segments are discarded. `[forms.ts:parseFieldName]`
 - reCAPTCHA script loading is de-duplicated: an existing enterprise client is returned directly, one shared promise is used, an existing marked script element is reused, and the cached promise is reset to null on rejection so a later call can retry. `[forms.ts:recaptchaScriptPromise]`
 - The inline error, validation summary, inline success and load-error elements are created only when absent. The Reset handler is bound once per success element, so it keeps the `formName`, `submitButton` and `onReset` of the first call for that form. `[forms.ts:submitUiBound]`
-- Reset tracks `form_success_reset`, hides the success alert, resets the form, calls `onReset()` without awaiting it, releases the lock and re-enables the button. `[forms.ts:form_success_reset]`
+- Reset tracks `form_success_reset`, hides the success alert, resets the form, calls `onReset()` without awaiting it, releases the lock, re-enables the button, and focuses the first validatable field with a non-negative `tabIndex` outside `[aria-hidden="true"]`. `[forms.ts:form_success_reset]` `[forms.ts:field.tabIndex >= 0]`
 - Busy button: stores the original markup once, disables the button, sets `aria-busy`, and shows a spinner with the label "Submitting..."; the reverse restores it. A null button is a no-op. `[forms.ts:Submitting...]`
 - Analytics calls are silent no-ops when `window.__IPC_ANALYTICS__` or its `track` is missing; malformed error payloads are ignored. `[forms.ts:Ignore malformed error payloads.]`
 
@@ -175,7 +184,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Network: `fetch` with method `POST` and a JSON body to the same-origin path `/api/forms/submit`; the response is read with `response.json()`. `[forms.ts:/api/forms/submit]`
 - Network: appends an async, deferred `<script>` for Google reCAPTCHA Enterprise to `document.head`. `[forms.ts:recaptcha/enterprise.js]`
 - Third-party API: `window.grecaptcha.enterprise.ready` and `enterprise.execute` per submission. `[forms.ts:enterprise.execute]`
-- Module-level mutable state: `recaptchaReadyPromise` and `recaptchaScriptPromise`. `[forms.ts:recaptchaReadyPromise]`
+- Module-level mutable state: `recaptchaReadyPromise`, `recaptchaScriptPromise` and the `feedbackIdCount` counter. `[forms.ts:recaptchaReadyPromise]` `[forms.ts:let feedbackIdCount = 0;]`
 - Error reporting: `Sentry.captureException` from `@sentry/astro`. A failed submission is tagged `area: form_submit`, gets a `form_name` tag only when the form name is a non-blank string, and carries the form action, form name, page path and reCAPTCHA action as extra data. `[forms.ts:Sentry.captureException]` `[forms.ts:form_name: formNameTag]`
 - Error reporting for a form load error (`showFormLoadError`): tag `area: form_init` and an unconditional `form_name` tag, with only the form name and page path as extra data. `[forms.ts:area: "form_init"]`
 - Console: `console.error` for a failed submission, a failed form initialisation, and a failed verification email. `[forms.ts:Form verification email failed]`
@@ -185,8 +194,8 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - DOM: creates, fills and empties the validation summary (prepended to the form). `[forms.ts:data-form-validation-summary]`
 - DOM: creates the inline success alert with `innerHTML`, and writes its detail through `textContent`. `[forms.ts:data-form-submit-success]`
 - DOM: creates the load-error alert in the shell and sets its `innerHTML` to a fixed constant. `[forms.ts:data-form-load-error]`
-- DOM: sets the form lock and `was-validated` class, resets the form, opens ancestor `<details>`, and changes the submit button's `disabled`, `aria-busy` and markup. `[forms.ts:originalHtml]`
-- Scrolling and focus: `scrollIntoView` on the first invalid field and on the success alert; `focus` on the first invalid field. `[forms.ts:scrollIntoView]`
+- DOM: sets the form lock and `was-validated` class, resets the form, opens ancestor `<details>`, sets `aria-invalid` and `aria-describedby` on fields and an id on their feedback elements, and changes the submit button's `disabled`, `aria-busy` and markup. `[forms.ts:originalHtml]`
+- Scrolling and focus: `scrollIntoView` on the first invalid field and on the success alert; `focus` on the first invalid field; `tabIndex = -1` and `focus({ preventScroll: true })` on the success alert; `focus` on the first field after Reset. `[forms.ts:scrollIntoView]` `[forms.ts:inlineSuccess.focus({ preventScroll: true });]`
 - Reads the form's `action` attribute and sends it to Sentry as `formAction`. `[forms.ts:formAction]`
 - No database access, file access, timers, cookies, web storage, history or clipboard use. `[forms.ts:import * as Sentry]`
 

@@ -103,6 +103,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 - `ReportDetailFacts` is a type with 13 fields, each `string | null`: `submitterRelationship`, `interactionType`, `setting`, `caseNumber`, `complaintFiled`, `bodycamRequested`, `incidentTime`, `feelings`, `charges`, `desiredOutcome`, `whatHappened`, `whatElse`, `purpose`. `[report-detail.ts:ReportDetailFacts]`
 - `buildReportFacts(report)` is pure and maps report row columns to `ReportDetailFacts` (for example `how_felt` to `feelings`). `[report-detail.ts:buildReportFacts]`
 - `ReportDetailModel` is the type `{ report, facts, canonicalPath, breadcrumbs, officers, evidenceLinks, relatedCases }`. `[report-detail.ts:ReportDetailModel]`
+- `ReportBreadcrumb` is the type `{ label: string; href: string | null }`. `[report-detail.ts:export type ReportBreadcrumb]`
 - `loadReportDetail(path)` is async. It loads the report whose published `report` `public.page_path` row has that path, from `public.site_report_page` joined to `public.reviews`, with its people from `public.site_report_personnel`, its links, and which breadcrumb pages are published. It returns a `ReportDetailModel`, or null when no published row has that path. `[report-detail.ts:loadReportDetail]`
 - `canonicalPath` is the path of the report's published `page_path` row. `[report-detail.ts:report_path.path as page_path]`
 - `breadcrumbs` is seven `{ label, href }` entries: state, administrative area, place, "Reports", year, month and day. `href` is the entry's path when its own published `public.page_path` row exists (page type `location`, `topic` or `report_archive`, entity kind `LocationPath`) and null otherwise; the page renders a null `href` as text. `[report-detail.ts:buildBreadcrumbs]`
@@ -114,6 +115,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 - `buildSitemapLastmodMap()` reads the `published` `public.page_path` rows that have a `lastmod` and resolves to a `Map` from site URL path to a `Date`. `[sitemap-lastmod.js:buildSitemapLastmodMap]`
 - `buildSitemapLastmodMapFromRows(rows)` builds the same map from rows of `path`, `page_type`, `state_path` and `lastmod`. `[sitemap-lastmod.js:buildSitemapLastmodMapFromRows]`
+- `publishedPagePathSql` is the SQL string that selects `path`, `page_type`, `state_path` and `lastmod` from the `published` `public.page_path` rows whose `lastmod` is not null. `[sitemap-lastmod.js:publishedPagePathSql]`
 - Each path takes its own row's date. A `state_path` takes the latest date of the rows that share it, `/personnel/` the latest `personnel` row, `/federal/` the latest `federal_agency` row, and `/` the latest of those. `[sitemap-lastmod.js:FEDERAL_CATEGORY]`
 
 ### `structured-data.js`
@@ -166,7 +168,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 - The date formatters throw for a falsy value and for a value that does not parse as a date; they return no placeholder text. `[format.js:Cannot format a missing date.]` `[format.js:Cannot format invalid date]`
 - A bare `YYYY-MM-DD` string is formatted in UTC, so a stored calendar date shows on its own day in every time zone. `[format.js:timeZone: "UTC"]`
-- The date formatters use the `en-US` locale and the runtime's local time zone. `[format.js:Intl.DateTimeFormat]`
+- The date formatters use the `en-US` locale; every value other than a bare `YYYY-MM-DD` string is formatted in the runtime's local time zone. `[format.js:Intl.DateTimeFormat]`
 - The `Record<IconId, IconSymbol>` annotation makes the compiler require one entry per icon id; there is no runtime check. `[icons.ts:Record<IconId, IconSymbol>]`
 - Icon view boxes are `0 0 24 24` or `0 0 16 16`. `[icons.ts:0 0 16 16]`
 - `metricVisuals` keys must be keys of `metricLabels`; this is checked by the compiler only, and some label keys have no visual. `[metric-vocabulary.ts:satisfies Partial]`
@@ -211,7 +213,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 - Throws when the report has no `page_path` row path. `[report-detail.ts:is missing its page_path row.]`
 - Throws when the report view lacks `state_path`, `area_path`, `place_path`, a name, `year`, `month` or `day`. `[report-detail.ts:is missing ${field}.]`
 - Every `assertValue` check, including the evidence-link title and url checks, rejects only null or undefined; an empty string passes. The link id and the civil case id and title are first passed through `nullableText`, so a blank value there does throw. `[report-detail.ts:value === null || value === undefined]`
-- Throws when the report has no `review_personnel` rows. `[report-detail.ts:has no review_personnel records]`
+- Throws when the report has no `public.site_report_personnel` rows. `[report-detail.ts:has no review_personnel records]`
 - Throws when a link row has no id. `[report-detail.ts:Missing id for review_links row]`
 - A link with a `civil_case_id` is a related case only; every other link is an evidence link only. `[report-detail.ts:civil_case_id]`
 - Throws when a link names a civil case that was not found. `[report-detail.ts:Missing civil case]`
@@ -254,7 +256,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 - `report-detail.ts` reads `public.site_report_page`, `public.site_report_personnel` and `public.page_path`. `[report-detail.ts:public.site_report_page]`
 - `report-detail.ts` reads `public.review_personnel` and `public.agency_personnel` for each person's badge number. `[report-detail.ts:public.agency_personnel]`
 - `report-detail.ts` reads `public.review_links` joined to `public.civil_cases`. `[report-detail.ts:public.review_links]`
-- `sitemap-lastmod.js` reads the `published` rows of `public.page_path` and sets each path's last-modified date from its own row; a state path takes the latest of its `state_path` group, `/personnel/` and `/federal/` the latest of their rows, and `/` the latest of those. `[sitemap-lastmod.js:public.page_path]`
+- `sitemap-lastmod.js` imports `db.js` only when `buildSitemapLastmodMap` runs, then reads the `published` rows of `public.page_path` and sets each path's last-modified date from its own row; a state path takes the latest of its `state_path` group, `/personnel/` and `/federal/` the latest of their rows, and `/` the latest of those. `[sitemap-lastmod.js:public.page_path]`
 - `personnel-photos.js` reads `public.personnel_photo` through `withDb`. `[personnel-photos.js:public.personnel_photo]`
 
 ### Environment, files and processes
