@@ -271,7 +271,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     gh workflow enable cleanup-preview.yml
     ```
 
-12. On failure: keep `cleanup-preview.yml` disabled and previews paused. Restore the pre-merge router, certificate and DNS from a worktree of the pre-merge commit. The plan replaces the site certificate again and destroys the release wildcard records and their validation record; the other stacked changes are reverted with them, so read the plan before answering `yes`.
+12. On failure: keep `cleanup-preview.yml` disabled and previews paused. Restore only this change's resources from a worktree of the pre-merge commit: the router functions, both distributions (their aliases and certificate), the site certificate and its validation records, the release wildcard records and the bare preview records. The `-target` list keeps every other resource out of the plan, so the other stacked changes stay applied. A targeted resource is restored whole from the pre-merge config, so an edit another change made to the router or a distribution is reverted with it; read the plan before answering `yes`.
 
     ```bash
     rollback="$(dirname "$PWD")/release-hosts-rollback"
@@ -280,7 +280,21 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     cp infrastructure/bootstrap-policeconduct/terraform.tfvars "$rollback/infrastructure/bootstrap-policeconduct/terraform.tfvars"
     terraform -chdir="$rollback/infrastructure/bootstrap-policeconduct" init
     TERRAFORM_APPROVED_DESTROYS=$'aws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.release_wildcard["A"]\naws_route53_record.release_wildcard["AAAA"]\naws_route53_record.acm_validation["*.release.policeconduct.org"]' \
-      PHASE=full bash "$rollback/infrastructure/bootstrap-policeconduct/scripts/apply.sh"
+      PHASE=full bash "$rollback/infrastructure/bootstrap-policeconduct/scripts/apply.sh" \
+      -target=aws_cloudfront_function.index_rewrite \
+      -target=aws_cloudfront_function.preview_router \
+      -target=aws_cloudfront_distribution.site \
+      -target=aws_cloudfront_distribution.preview \
+      -target=aws_acm_certificate.site \
+      -target=aws_acm_certificate_validation.site \
+      -target=aws_route53_record.acm_validation \
+      -target=aws_route53_record.release_wildcard \
+      -target=aws_route53_record.preview_root
+    ```
+
+    Pass: the plan deletes or replaces only the five approved addresses, creates `aws_route53_record.preview_root["A"]` and `["AAAA"]`, and updates the targeted functions and distributions. When the plan also replaces `aws_route53_record.acm_validation["policeconduct.org"]` and `aws_route53_record.acm_validation["www.policeconduct.org"]` (as in step 7), run the same command with those two addresses appended to the list. Any other delete is refused by the guard; nothing changes, and the plan output names the resource. Then invalidate and check:
+
+    ```bash
     for dist in "$CLOUDFRONT_DIST_ID" "$CLOUDFRONT_DIST_PREVIEW"; do
       id="$(aws cloudfront create-invalidation --distribution-id "$dist" --paths '/*' --query Invalidation.Id --output text)"
       aws cloudfront wait distribution-deployed --id "$dist"
@@ -290,7 +304,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     curl -s -o /dev/null -w "%{http_code} www\n" https://www.policeconduct.org/               # 200
     ```
 
-    Then run a disposable preview deploy and its cleanup with the restored scripts, before any preview is published again:
+    Then, in the same Bash session (it holds `AWS_PROFILE` and the step 2 names such as `$KVS_ARN_PREVIEW`), run a disposable preview deploy and its cleanup with the restored scripts, before any preview is published again:
 
     ```bash
     (cd "$rollback" && npm ci && PR_NUMBER=999999 npm run deploy:preview)
