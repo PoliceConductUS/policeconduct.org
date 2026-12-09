@@ -47,7 +47,9 @@ Neither file is an ES module consumed by Node code in production. Callers:
     `User-agent: *` / `Disallow: /`. The build's own `robots.txt` is not
     served on those hosts. [router.js:uri === "/robots.txt"]
   - Apex or canonical host: release id from `current`. [router.js:host === apexHost || host === canonicalHost]
-  - Static requests to bare `preview.<apex>` return 404. [router.js:labels.slice(2).join(".") !== apexHost]
+  - Bare `preview.<apex>` and `release.<apex>` return 404 before any other
+    check, `/robots.txt` included. Terraform publishes no DNS record or alias
+    for either name. [router.js:host === "preview." + apexHost || host === "release." + apexHost]
   - `<label>.preview.<apex>` and `<label>.release.<apex>` use the label as the
     folder name. [router.js:releaseId = labels[0]]
   - Any other host, including `<label>.builds.<apex>`: 404. [router.js:labels.slice(2).join(".") !== apexHost]
