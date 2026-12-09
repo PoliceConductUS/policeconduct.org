@@ -22,7 +22,9 @@ export const loadStateScopedPaths = async () => {
 export const loadStateListPaths = async () => {
   const locations = await loadLocationBuildPayloads();
   return locations
-    .filter((location) => location.level === "state" && location.listPublished)
+    .filter(
+      (location) => location.level === "state" && location.listPath !== null,
+    )
     .map((state) => ({ params: { category: state.state } }));
 };
 
@@ -79,7 +81,7 @@ export const loadAdministrativeAreaListPaths = async () => {
   return locations
     .filter(
       (location) =>
-        location.level === "administrative_area" && location.listPublished,
+        location.level === "administrative_area" && location.listPath !== null,
     )
     .map((area) => {
       const parts = getLocationParts(area, 2);
@@ -128,7 +130,9 @@ export const loadPlaceScopedPaths = async () => {
 export const loadPlaceListPaths = async () => {
   const locations = await loadLocationBuildPayloads();
   return locations
-    .filter((location) => location.level === "place" && location.listPublished)
+    .filter(
+      (location) => location.level === "place" && location.listPath !== null,
+    )
     .map((place) => {
       const parts = getLocationParts(place, 3);
       return {

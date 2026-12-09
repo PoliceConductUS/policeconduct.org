@@ -62,7 +62,6 @@ export type LocationPagePayload = {
   level: "state" | "administrative_area" | "place";
   /** The published location_list page_path path, or null. */
   listPath: string | null;
-  listPublished: boolean;
   mapBounds?: LocationMapBounds | null;
   parentPath?: string | null;
   /** The parent location's path when its page is published, else null. */
@@ -260,7 +259,6 @@ export const buildLocationPayloads = (
       displayName: row.display_name,
       level: row.level,
       listPath: row.list_path,
-      listPublished: row.list_path !== null,
       mapBounds: mapBoundsFor(row),
       parentPath: row.parent_path,
       parentPagePath: publishedOrNull(row.parent_path),
