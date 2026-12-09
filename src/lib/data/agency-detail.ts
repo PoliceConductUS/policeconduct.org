@@ -1,6 +1,10 @@
 import { groupBy } from "#src/lib/data.js";
 import { withDb } from "#src/lib/db.js";
 import { loadCoverageLinksForAgency } from "./coverage.js";
+import {
+  buildStaffOtherJobCaseRows,
+  type StaffOtherJobCaseLink,
+} from "./agency-civil-case-rows.js";
 
 export type AgencyScopedTopicKind = "personnel" | "reports" | "civil-cases";
 
@@ -334,6 +338,60 @@ const loadAgencyRows = async (agencyId: string) =>
           )
         ).rows
       : [];
+    // Cases tied to a staff member's job at another agency come from intake's
+    // view site_agency_staff_other_civil_case. Each case's links to people
+    // who work or worked at this agency, and the agency the case is tied to
+    // for them, come from site_civil_case_personnel. The joins are left joins
+    // so a case with a missing link reaches buildStaffOtherJobCaseRows, which
+    // throws.
+    const staffOtherJobCaseLinks = (
+      await client.query<StaffOtherJobCaseLink>(
+        `select
+           other.civil_case_id,
+           case_page.slug,
+           case_page.title,
+           case_page.cause_number,
+           case_page.court,
+           case_page.filed_date::text as filed_date,
+           case_page.date_terminated::text as date_terminated,
+           case_page.outcome,
+           case_path.path as case_path,
+           link.personnel_id,
+           link.first_name,
+           link.last_name,
+           personnel_path.path as personnel_path,
+           link.agency_id as case_agency_id,
+           link.agency_name as case_agency_name,
+           agency_path.path as case_agency_path
+         from public.site_agency_staff_other_civil_case other
+         left join public.site_civil_case_page case_page
+           on case_page.civil_case_id = other.civil_case_id
+         left join public.page_path case_path
+           on case_path.page_type = 'civil_case'
+          and case_path.entity_kind = 'CivilCase'
+          and case_path.entity_id = other.civil_case_id
+          and case_path.status = 'published'
+         left join public.site_civil_case_personnel link
+           on link.civil_case_id = other.civil_case_id
+          and link.personnel_id in (
+            select staff.personnel_id
+            from public.site_assignment staff
+            where staff.agency_id = other.agency_id
+          )
+         left join public.page_path personnel_path
+           on personnel_path.page_type = 'personnel'
+          and personnel_path.entity_kind = 'Personnel'
+          and personnel_path.entity_id = link.personnel_id
+          and personnel_path.status = 'published'
+         left join public.page_path agency_path
+           on agency_path.page_type = 'agency'
+          and agency_path.entity_kind = 'Agency'
+          and agency_path.entity_id = link.agency_id
+          and agency_path.status = 'published'
+         where other.agency_id = $1`,
+        [agencyId],
+      )
+    ).rows;
     // The agency's published topic pages (personnel/, reports/, civil-cases/).
     const topicPages = (
       await client.query<{ path: string }>(
@@ -356,6 +414,7 @@ const loadAgencyRows = async (agencyId: string) =>
       reports,
       civilCases,
       civilCaseOfficers,
+      staffOtherJobCaseLinks,
     };
   });
 
@@ -559,6 +618,12 @@ const buildAgencyDetail = async (agencyId: string) => {
     }),
   );
 
+  // Cases tied to staff members' jobs at other agencies: a separate list with
+  // its own count, never added to civilCases.
+  const staffOtherJobCivilCases = buildStaffOtherJobCaseRows(
+    data.staffOtherJobCaseLinks,
+  );
+
   const reportedReports = data.reports.map(
     (report: {
       id: string;
@@ -577,6 +642,7 @@ const buildAgencyDetail = async (agencyId: string) => {
     ...data,
     employees,
     civilCases,
+    staffOtherJobCivilCases,
     reportedReports,
     coverageLinks,
     agencyName,
@@ -597,6 +663,7 @@ const buildAgencyDetail = async (agencyId: string) => {
     },
     counts: {
       civilCases: civilCases.length,
+      staffOtherJobCivilCases: staffOtherJobCivilCases.length,
       reports: reportedReports.length,
       discipline: data.agency.discipline_count as number,
       personnel: data.agency.personnel_count as number,

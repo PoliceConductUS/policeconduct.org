@@ -148,6 +148,11 @@ const requiredTables = {
   page_path: {
     columns: ["status", "page_type"],
   },
+  // Intake materialized view: one row per (agency, case) for cases tied to a
+  // staff member's job at another agency. The agency pages read it.
+  site_agency_staff_other_civil_case: {
+    columns: ["agency_id", "civil_case_id"],
+  },
   agency_phone_numbers: {
     columns: ["id", "agency_id", "phone_number", "created_at"],
     notNull: ["id", "phone_number"],
