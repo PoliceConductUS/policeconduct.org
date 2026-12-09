@@ -16,7 +16,7 @@ Static Astro page for the route `/personnel/suggest-edit/`. It renders one HTML 
 - The form section carries `data-form-shell="officerEdit"`. `[index.astro:<section class="py-vh-2" data-form-shell="officerEdit">]`
 - Form `name="officerEdit"` with `method="POST"`, class `needs-validation` and `novalidate`. `[index.astro:name="officerEdit"]`
 - Hidden field `form-name` with the value `officerEdit`. `[index.astro:<input type="hidden" name="form-name" value="officerEdit" />]`
-- Honeypot text field `organization`. `[index.astro:<input type="text" name="organization" />]`
+- Honeypot text field `organization` inside a `honeypot visually-hidden` wrapper with `aria-hidden="true"`; the input has `tabindex="-1"` and `autocomplete="off"`. `[index.astro:<div class="honeypot visually-hidden" aria-hidden="true">]` `[index.astro:name="organization"]`
 - Field `officerPath` (text, required), label "Officer profile path\*", placeholder `/personnel/`. `[index.astro:name="officerPath"]`
 - Field `officerName` (text, optional). `[index.astro:name="officerName"]`
 - Field `badgeNumber` (text, optional). `[index.astro:name="badgeNumber"]`

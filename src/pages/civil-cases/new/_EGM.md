@@ -16,7 +16,7 @@ Static Astro page for the route `/civil-cases/new/`. It renders one HTML form na
 - The form section carries `data-form-shell="civilLitigationNew"`. `[index.astro:<section class="py-vh-2" data-form-shell="civilLitigationNew">]`
 - Form `name="civilLitigationNew"` with `method="POST"`, class `needs-validation` and `novalidate`. `[index.astro:name="civilLitigationNew"]`
 - Hidden field `form-name` with the value `civilLitigationNew`. `[index.astro:<input type="hidden" name="form-name" value="civilLitigationNew" />]`
-- Honeypot text field `organization`. `[index.astro:<input type="text" name="organization" />]`
+- Honeypot text field `organization` inside a `honeypot visually-hidden` wrapper with `aria-hidden="true"`; the input has `tabindex="-1"` and `autocomplete="off"`. `[index.astro:<div class="honeypot visually-hidden" aria-hidden="true">]` `[index.astro:name="organization"]`
 - Field `caseTitle` (text, required), label "Case title\*". `[index.astro:name="caseTitle"]`
 - Field `jurisdiction` (text, required); help text asks for the two-letter state abbreviation or "federal". `[index.astro:name="jurisdiction"]`
 - Field `causeNumber` (text, optional). `[index.astro:name="causeNumber"]`

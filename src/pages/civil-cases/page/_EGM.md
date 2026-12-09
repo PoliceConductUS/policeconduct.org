@@ -21,7 +21,7 @@ Astro rest-param page for the routes `/civil-cases/page/{number}/`. It serves pa
 - The `actions` slot renders `EntityActionBar` (`src/components/EntityActionBar.astro`) with one action, "Submit civil case", linking to `/civil-cases/new/`. `[[...page].astro:actions={[{ label: "Submit civil case", href: "/civil-cases/new/" }]}]`
 - Rows come from `page.data`. `[[...page].astro:{page.data.map((caseItem) => (]`
 - Each case row shows the filed date formatted with `formatLongDate` from `src/lib/format.js`. `[[...page].astro:<span>{formatLongDate(caseItem.filed_date)}</span>]`
-- Each case row links its title to `/civil-cases/{slug}/`. ``[[...page].astro:<a href={`/civil-cases/${caseItem.slug}/`}>{caseItem.title}</a>]``
+- Each case row links its title to the case's `path`: the stored path of its published `public.page_path` row of page type `civil_case`, which `loadCivilCaseList()` joins. `[[...page].astro:<a href={caseItem.path}>{caseItem.title}</a>]` `[../../../lib/data/civil-cases.ts:case_path.path,]`
 - A row shows `court` only when present. `[[...page].astro:{caseItem.court ? <span>{caseItem.court}</span> : null}]`
 - A row shows `cause_number` only when present. `[[...page].astro:<span>{caseItem.cause_number}</span>]`
 - A row shows `claims_summary` only when present. `[[...page].astro:<span>{caseItem.claims_summary}</span>]`

@@ -28,4 +28,4 @@ Static Astro page for the route `/help-center/`. It renders fixed guidance on wr
 ## Verification
 
 - Run: `npm run build`
-- Run: `npm run test:e2e` (`tests/e2e/content-pages-smoke.spec.ts` loads this page and checks its `h1`). [../../../tests/e2e/content-pages-smoke.spec.ts:path: "/help-center/",]
+- Run: `npm run test:e2e` (`tests/e2e/content-pages-smoke.spec.ts` loads this page and checks its `h1`). `[../../../tests/e2e/content-pages-smoke.spec.ts:path: "/help-center/",]`

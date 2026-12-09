@@ -6,27 +6,27 @@ Static news post for the route `/news/2026/02/17/section1983-org-launches-free-g
 
 ## Interface
 
-- Route `/news/2026/02/17/section1983-org-launches-free-guide-for-pro-se-plaintiffs/`, a static page with no `getStaticPaths`. [_metadata.ts:href: "/news/2026/02/17/section1983-org-launches-free-guide-for-pro-se-plaintiffs/",]
-- `_metadata.ts` exports `newsMeta`, the record the news list pages read for this post. [_metadata.ts:export const newsMeta = {]
-- `newsMeta.date` is `2026-02-17`. [_metadata.ts:date: "2026-02-17",]
-- `newsMeta.description` is the summary shown in the news list. [_metadata.ts:description:]
-- `newsMeta.title` is `Section1983.org Launches Free Legal Guide for Pro Se Civil Rights Plaintiffs`. [_metadata.ts:Section1983.org Launches Free Legal Guide for Pro Se Civil Rights Plaintiffs]
-- The page renders through the `PageShell` layout. [index.astro:import PageShell from "#src/layouts/PageShell.astro";]
-- The page imports `newsMeta` from its own metadata file. [index.astro:import { newsMeta } from "./_metadata";]
-- `PageShell` prop `structuredData` is a `buildNewsArticle` object built from `siteUrl`, `pageUrl`, `headline`, `description` and `datePublished`. [index.astro:const structuredData = buildNewsArticle({]
-- `PageShell` props `title` and `heading` are `newsMeta.title`. [index.astro:title={newsMeta.title}]
-- `PageShell` prop `description` is `newsMeta.description`, the same text the structured data uses. [index.astro:description={newsMeta.description}]
-- `PageShell` props `pagePath` and `canonicalUrl` are `newsMeta.href`. [index.astro:canonicalUrl={newsMeta.href}]
-- `PageShell` prop `breadcrumbs` has two entries: `News` linking to `/news/`, then `Section1983.org Launch` linking to `newsMeta.href` and marked `current`. [index.astro:label: "Section1983.org Launch",]
-- The `header` slot holds the lead paragraph. [index.astro:Fragment slot="header"]
-- The body links out to the announced guide site and related external pages. [index.astro:href="https://section1983.org"]
-- The body ends with a media contact block after a horizontal rule. [index.astro:Media Contact:]
+- Route `/news/2026/02/17/section1983-org-launches-free-guide-for-pro-se-plaintiffs/`, a static page with no `getStaticPaths`. `[_metadata.ts:href: "/news/2026/02/17/section1983-org-launches-free-guide-for-pro-se-plaintiffs/",]`
+- `_metadata.ts` exports `newsMeta`, the record the news list pages read for this post. `[_metadata.ts:export const newsMeta = {]`
+- `newsMeta.date` is `2026-02-17`. `[_metadata.ts:date: "2026-02-17",]`
+- `newsMeta.description` is the summary shown in the news list. `[_metadata.ts:description:]`
+- `newsMeta.title` is `Section1983.org Launches Free Legal Guide for Pro Se Civil Rights Plaintiffs`. `[_metadata.ts:Section1983.org Launches Free Legal Guide for Pro Se Civil Rights Plaintiffs]`
+- The page renders through the `PageShell` layout. `[index.astro:import PageShell from "#src/layouts/PageShell.astro";]`
+- The page imports `newsMeta` from its own metadata file. `[index.astro:import { newsMeta } from "./_metadata";]`
+- `PageShell` prop `structuredData` is a `buildNewsArticle` object built from `siteUrl`, `pageUrl`, `headline`, `description` and `datePublished`. `[index.astro:const structuredData = buildNewsArticle({]`
+- `PageShell` props `title` and `heading` are `newsMeta.title`. `[index.astro:title={newsMeta.title}]`
+- `PageShell` prop `description` is `newsMeta.description`, the same text the structured data uses. `[index.astro:description={newsMeta.description}]`
+- `PageShell` props `pagePath` and `canonicalUrl` are `newsMeta.href`. `[index.astro:canonicalUrl={newsMeta.href}]`
+- `PageShell` prop `breadcrumbs` has two entries: `News` linking to `/news/`, then `Section1983.org Launch` linking to `newsMeta.href` and marked `current`. `[index.astro:label: "Section1983.org Launch",]`
+- The `header` slot holds the lead paragraph. `[index.astro:Fragment slot="header"]`
+- The body links out to the announced guide site and related external pages. `[index.astro:href="https://section1983.org"]`
+- The body ends with a media contact block after a horizontal rule. `[index.astro:Media Contact:]`
 
 ## Invariants
 
-- The structured-data page URL is `newsMeta.href` resolved against `getSiteUrl(Astro.site)`. [index.astro:pageUrl: new URL(newsMeta.href, siteUrl).toString(),]
-- The structured-data `headline`, `description` and `datePublished` come from `newsMeta`. [index.astro:datePublished: newsMeta.date,]
-- `newsMeta.href` matches this directory path under `src/pages`. [_metadata.ts:/news/2026/02/17/section1983-org-launches-free-guide-for-pro-se-plaintiffs/]
+- The structured-data page URL is `newsMeta.href` resolved against `getSiteUrl(Astro.site)`. `[index.astro:pageUrl: new URL(newsMeta.href, siteUrl).toString(),]`
+- The structured-data `headline`, `description` and `datePublished` come from `newsMeta`. `[index.astro:datePublished: newsMeta.date,]`
+- `newsMeta.href` matches this directory path under `src/pages`. `[_metadata.ts:/news/2026/02/17/section1983-org-launches-free-guide-for-pro-se-plaintiffs/]`
 
 ## Side Effects
 

@@ -16,7 +16,7 @@ Static Astro page for the route `/personnel/new/`. It renders one HTML form name
 - The form section carries `data-form-shell="personnelNew"`. `[index.astro:<section class="py-vh-2" data-form-shell="personnelNew">]`
 - Form `name="personnelNew"` with `method="POST"`, class `needs-validation` and `novalidate`. `[index.astro:name="personnelNew"]`
 - Hidden field `form-name` with the value `personnelNew`. `[index.astro:<input type="hidden" name="form-name" value="personnelNew" />]`
-- Honeypot text field `organization`. `[index.astro:<input type="text" name="organization" />]`
+- Honeypot text field `organization` inside a `honeypot visually-hidden` wrapper with `aria-hidden="true"`; the input has `tabindex="-1"` and `autocomplete="off"`. `[index.astro:<div class="honeypot visually-hidden" aria-hidden="true">]` `[index.astro:name="organization"]`
 - Field `firstName` (text, required). `[index.astro:name="firstName"]`
 - Field `lastName` (text, required). `[index.astro:name="lastName"]`
 - Field `suffix` (text, optional). `[index.astro:name="suffix"]`

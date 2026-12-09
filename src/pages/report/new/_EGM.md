@@ -44,6 +44,7 @@ Static Astro page for the route `/report/new/`. It renders the report intake for
 - Field `consent` (checkbox, required) with the value `yes`. `[index.astro:name="consent"]`
 - The "Review and submit" section holds a note that an email confirmation link is sent after submission. `[index.astro:After you submit, we will send you an email confirmation link.]`
 - Submit button labelled "Submit my experience". `[index.astro:Submit my experience]`
+- Each required field's label ends in `*`, and each required field or radio group is followed by a `.invalid-feedback` message such as "Please choose one option."; `submitJsonForm` links that message to the field when it is invalid. `[index.astro:<div class="invalid-feedback">Please choose one option.</div>]` `[index.astro:Tell us what happened*]`
 - Template `person-template` defines one person row marked `data-person-involved`. `[index.astro:<template id="person-template">]`
 - Person row field `people[0][name]` (text, required), label "Name or description". `[index.astro:name="people[0][name]"]`
 - Person row field `people[0][badge]` (text, optional). `[index.astro:name="people[0][badge]"]`

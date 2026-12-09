@@ -16,7 +16,7 @@ Static Astro page for the route `/agency/suggest-edit/`. It renders one HTML for
 - The form section carries `data-form-shell="agencyEdit"`. `[index.astro:<section class="py-vh-2" data-form-shell="agencyEdit">]`
 - Form `name="agencyEdit"` with `method="POST"`, class `needs-validation` and `novalidate`. `[index.astro:name="agencyEdit"]`
 - Hidden field `form-name` with the value `agencyEdit`. `[index.astro:<input type="hidden" name="form-name" value="agencyEdit" />]`
-- Honeypot text field `organization`. `[index.astro:<input type="text" name="organization" />]`
+- Honeypot text field `organization` inside a `honeypot visually-hidden` wrapper with `aria-hidden="true"`; the input has `tabindex="-1"` and `autocomplete="off"`. `[index.astro:<div class="honeypot visually-hidden" aria-hidden="true">]` `[index.astro:name="organization"]`
 - Field `agencyPath` (text, required), label "Agency profile path\*". `[index.astro:name="agencyPath"]`
 - Field `agencyName` (text, optional). `[index.astro:name="agencyName"]`
 - Field `jurisdiction` (text, optional), label "Jurisdiction (city/state/federal)". `[index.astro:name="jurisdiction"]`

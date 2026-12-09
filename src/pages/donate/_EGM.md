@@ -58,5 +58,5 @@ Static Astro page for the route `/donate/`. It renders donation amount buttons a
 
 ## Verification
 
-- Run: `npm run test:e2e` (`tests/e2e/prefill.spec.ts` opens this page and follows the club-benefits contact link). [../../../tests/e2e/prefill.spec.ts:route: "/donate/",]
-- Run: `npm run test:client` (its `scripts/public-claims.test.mjs` renders this page and checks its text for unsupported verification claims). [../../../scripts/public-claims.test.mjs:"donate",]
+- Run: `npm run test:e2e` (`tests/e2e/prefill.spec.ts` opens this page and follows the club-benefits contact link). `[../../../tests/e2e/prefill.spec.ts:route: "/donate/",]`
+- Run: `npm run test:client` (its `scripts/public-claims.test.mjs` renders this page and checks its text for unsupported verification claims). `[../../../scripts/public-claims.test.mjs:"donate",]`

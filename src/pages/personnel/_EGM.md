@@ -2,7 +2,7 @@
 
 ## Overview
 
-Static Astro page for the route `/personnel/`. It shows a count of listed personnel, a count of states with personnel and a United States map that links each state to its state page, plus a panel of federal agencies. It does not list individual people in the page body. The page has no route params, no `getStaticPaths`, no pagination, no form and no client script of its own. The subdirectories hold the personnel profile page and the two personnel forms.
+Static Astro page for the route `/personnel/`. It shows a count of listed personnel, a count of states with personnel and a United States map that links each state with a published state page to that page, plus a panel of federal agencies. It does not list individual people in the page body. The page has no route params, no `getStaticPaths`, no pagination, no form and no client script of its own. The subdirectories hold the personnel profile page and the two personnel forms.
 
 ## Interface
 
@@ -10,8 +10,9 @@ Static Astro page for the route `/personnel/`. It shows a count of listed person
 - Loads personnel summaries with `loadPersonnelSummaries()` from `src/lib/data/summaries.js`. `[index.astro:const personnelRows = await loadPersonnelSummaries();]`
 - Loads federal agency summaries with `loadFederalAgencySummaries()` from `src/lib/data/federal-agencies.js`. `[index.astro:const federalAgencies = await loadFederalAgencySummaries();]`
 - Builds one stat per entry of `US_STATE_TILES` (from `src/lib/geo/states.js`): the state code, a count and a link. `[index.astro:const stateStats = US_STATE_TILES.map((state) => {]`
-- A state's count comes from `loadPersonnelCountsByStatePath()`, which reads the intake view `public.site_personnel_state_count`: each listed person counts once, under the state of the agency on their latest-started current assignment. `[index.astro:personnelCountsByStatePath.get(]`
-- A state's link is `/{lowercase state code}/`. ``[index.astro:href: `/${state.code.toLowerCase()}/`,]``
+- A state's count comes from `loadPersonnelCountsByStatePath()` in `src/lib/data/personnel.js`, which reads the intake view `public.site_personnel_state_count`: each listed person counts once, under the state of the agency on their latest-started current assignment. `[index.astro:personnelCountsByStatePath.get(]`
+- A state's link is the stored `path` of its `public.site_state_map` row, loaded with `loadStateMapRows()` from `src/lib/data/build-payloads.js`. `[index.astro:(await loadStateMapRows()).map((row) => [row.stateCode, row.path]),]`
+- `public.site_state_map` holds one row per published state page; a state with no row gets no `href` and renders without a link. `[index.astro:href: statePagePaths.get(state.code),]`
 - The header slot shows the total personnel count. `[index.astro:{totalPersonnel} personnel]`
 - The header slot shows the number of states with at least one person. `[index.astro:{statesWithPersonnel} states covered]`
 - Structured data is built with `buildWebPage` from `src/lib/structured-data.js` as a `CollectionPage` named "Personnel". `[index.astro:type: "CollectionPage",]`
@@ -41,7 +42,7 @@ Static Astro page for the route `/personnel/`. It shows a count of listed person
 
 ## Side Effects
 
-- Calls the `loadPersonnelSummaries()` and `loadFederalAgencySummaries()` loaders once per build of this page; any data access happens inside those loaders. `[index.astro:import { loadPersonnelSummaries } from "#src/lib/data/summaries.js";]`
+- Calls the `loadPersonnelSummaries()`, `loadFederalAgencySummaries()`, `loadPersonnelCountsByStatePath()` and `loadStateMapRows()` loaders once per build of this page; any data access happens inside those loaders. `[index.astro:import { loadPersonnelSummaries } from "#src/lib/data/summaries.js";]`
 
 ## Verification
 

@@ -11,7 +11,7 @@
 - Route `/`; no `getStaticPaths` and no route params. `[index.astro:const pagePath = "/";]`
 - Layout: `SiteLayout` from `#src/layouts/SiteLayout.astro` (not `PageShell`), with props `title`, `description`, `pagePath`, `socialImage` and `structuredData`. The page supplies its own `main#main`, has no breadcrumbs and passes no `canonicalUrl`. `[index.astro:import SiteLayout from "#src/layouts/SiteLayout.astro";]`
 - Page metadata: title `A Civic Record for Police Experiences | PoliceConduct.org`; social image `/img/webp/usa-1778524_1280.webp`. `[index.astro:title="A Civic Record for Police Experiences | PoliceConduct.org"]`
-- Loaders, called together with `Promise.all`: `loadFederalAgencySummaries()` (`#src/lib/data/federal-agencies.js`), `loadLocationBuildPayloads()` (`#src/lib/data/build-payloads.js`) and `loadHomepageNews()` (`#src/lib/data/coverage.js`). `[index.astro:const [federalAgencies, locationPayloads, homepageNews] = await Promise.all([]`
+- Loaders, called together with `Promise.all`: `loadFederalAgencySummaries()` (`#src/lib/data/federal-agencies.js`), `loadLocationBuildPayloads()` and `loadStateMapRows()` (`#src/lib/data/build-payloads.js`), and `loadHomepageNews()` (`#src/lib/data/coverage.js`). `[index.astro:const [federalAgencies, locationPayloads, homepageNews, stateMapRows] =]`
 - `categoryCoverageStats`: one entry per item of `US_STATE_TILES` (`#src/lib/geo/states.js`), each `{ code, count, href, hoverLabel }`. `[index.astro:const categoryCoverageStats = US_STATE_TILES.map((state) => {]`
 - Component: `CoverageLinks` from `#src/components/CoverageLinks.astro`, with the prop `links` set to the home page news. `[index.astro:<CoverageLinks links={homepageNews} />]`
 - Component: `UsaChoroplethMap` from `#src/components/UsaChoroplethMap.astro`, with props `stats`, `title`, `subtitle`, `emptyLabel`, `interactionLabel` and `federalPanel`. `[index.astro:<UsaChoroplethMap]`
@@ -62,13 +62,12 @@
 
 ## Invariants
 
-- Home: the build throws `Home map cannot render` when a state has a total count above zero but no route target. `[index.astro:if (totalCount > 0 && !href) {]`
-- Home: a state's count is the sum of its `coverage.reports`, `coverage.personnel`, `coverage.agencies` and `coverage.civilCases`; each is zero when the state has no state-level location payload. `[index.astro:reportCount + personnelCount + agencyCount + civilCaseCount;]`
-- Home: state context reports do not make a state clickable; only those four coverage counts do. `[index.astro:// state clickable on the home map. Only record coverage counts do.]`
-- Home: a state with a zero count has no `href` and the hover label `<state name>: no entries yet`. `[index.astro:: undefined;]`
-- Home: state payloads are matched to `US_STATE_TILES` by lower-cased state code, using only payloads with `level === "state"`. `[index.astro:.filter((location) => location.level === "state")]`
-- Home: a state with a total count above zero links to its own `path`; the page takes no one-child shortcut. `[index.astro:const href = totalCount > 0 ? stateLocation?.path : undefined;]`
-- Home: the hover label lists the state's four recorded counts, including zeros. `[index.astro:hoverLabel:]`
+- Home: the map states are the rows of `public.site_state_map`, read by `loadStateMapRows()` and matched to `US_STATE_TILES` by `state_code`. `[index.astro:const stateMapRow = stateMapRowsByCode.get(state.code);]`
+- Home: a state with no `site_state_map` row has count zero, no `href`, and the hover label `<state name>: 0 reports, 0 personnel, 0 agencies, 0 civil cases`. `[index.astro:// A state with no site_state_map row has no agency pages: not highlighted]`
+- Home: a state with a `site_state_map` row links to that row's `path`. `[index.astro:href: stateMapRow.path,]`
+- Home: the build throws `Home map cannot render` when a state has a `site_state_map` row but no state location payload. State payloads are matched by lower-cased state code, using only payloads with `level === "state"`. `[index.astro:is in site_state_map but has no state location page.]` `[index.astro:.filter((location) => location.level === "state")]`
+- Home: a state's count is the sum of `coverage.reports`, `coverage.personnel` and `coverage.civilCases` from its state location payload and `agency_count` from its `site_state_map` row. `[index.astro:const agencies = stateMapRow.agencyCount;]` `[index.astro:count: reports + personnel + agencies + civilCases,]`
+- Home: the hover label lists the state's four counts, including zeros. `[index.astro:hoverLabel:]`
 - Home: the video embed URL is asserted non-null. `[index.astro:embedUrl: getVideoEmbedUrl("https://www.youtube.com/watch?v=xA6z1L-MG_k")!,]`
 - Home: the video `iframe` is lazy-loaded with `referrerpolicy="strict-origin-when-cross-origin"`. `[index.astro:referrerpolicy="strict-origin-when-cross-origin"]`
 - Home: `AOS.init` runs once per document, guarded by `data-aos-init` on the root element, with `once: true` and animations disabled for visitors who prefer reduced motion. `[index.astro:window.matchMedia("(prefers-reduced-motion: reduce)").matches,]`
@@ -81,7 +80,7 @@
 
 ## Side Effects
 
-- Home: build-time data loading through `loadFederalAgencySummaries`, `loadLocationBuildPayloads` and `loadHomepageNews`. `[index.astro:loadHomepageNews(),]`
+- Home: build-time data loading through `loadFederalAgencySummaries`, `loadLocationBuildPayloads`, `loadHomepageNews` and `loadStateMapRows`; `loadStateMapRows` reads `public.site_state_map`. `[index.astro:loadStateMapRows(),]` `[../lib/data/build-payloads.ts:from public.site_state_map]`
 - Home: the browser loads an embedded video `iframe` from the URL returned by `getVideoEmbedUrl`. `[index.astro:src={introductionVideo.embedUrl}]`
 - Home: the client script sets `data-aos-init` on the document root. `[index.astro:document.documentElement.dataset.aosInit = "1";]`
 - Home: a page-local style rule loads `/img/webp/people15.webp` as a background image. `[index.astro:background-image: url("/img/webp/people15.webp");]`

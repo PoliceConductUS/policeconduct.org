@@ -16,7 +16,7 @@ Static Astro page for the route `/agency/new/`. It renders one HTML form named `
 - The form section carries `data-form-shell="agencyNew"`; the client script uses it as the place to show a load error. `[index.astro:<section class="py-vh-2" data-form-shell="agencyNew">]`
 - Form `name="agencyNew"` with `method="POST"`, class `needs-validation` and `novalidate`. `[index.astro:name="agencyNew"]`
 - Hidden field `form-name` with the value `agencyNew`. `[index.astro:<input type="hidden" name="form-name" value="agencyNew" />]`
-- Honeypot text field `organization` inside a `honeypot visually-hidden` block. `[index.astro:<input type="text" name="organization" />]`
+- Honeypot text field `organization` inside a `honeypot visually-hidden` wrapper with `aria-hidden="true"`; the input has `tabindex="-1"` and `autocomplete="off"`. `[index.astro:<div class="honeypot visually-hidden" aria-hidden="true">]` `[index.astro:name="organization"]`
 - Field `agencyName` (text, required), label "Agency name\*". `[index.astro:name="agencyName"]`
 - Field `category` (text, required), label "Agency category\*"; help text says to use `federal` or the lowercase state abbreviation. `[index.astro:name="category"]`
 - Field `city` (text, optional). `[index.astro:name="city"]`

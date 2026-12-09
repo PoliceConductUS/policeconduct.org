@@ -6,7 +6,7 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 
 ## Interface
 
-- Route `/civil-cases/{slug}/`: the case path is built from the `slug` param and the case is reloaded by that exact path. `[index.astro:const casePath = `/civil-cases/${slug}/`;]`
+- Route `/civil-cases/{slug}/`: the case path is built from the `slug` param and the case is reloaded by that exact path. ``[index.astro:const casePath = `/civil-cases/${slug}/`;]``
 - `getStaticPaths` emits one path per entry of `loadCivilCaseList()` (`src/lib/data/civil-cases.js`): the cases whose `civil_case` `page_path` row is published. `[index.astro:loadCivilCaseList]`
 - `getStaticPaths` passes the single param `slug` and no props. `[index.astro:params: { slug: civilCase.slug },]`
 - The only route param is `slug`. `[index.astro:const { slug } = Astro.params;]`
@@ -54,7 +54,7 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 ## Invariants
 
 - The render throws when the `slug` param is missing. `[index.astro:Civil case route requires a slug.]`
-- The render throws when no published case has the path, or when the loaded case's `slug` is not the `slug` param. `[index.astro:if (!data || data.civilCase.slug !== slug) {]`
+- The render throws when no published case has the path, or when the loaded case's `slug` is not the `slug` param. `[index.astro:if (!data || data.civilCase.slug !== slug) {]` `[index.astro:has no published page_path row.]`
 - The render throws when the loaded case has no `filed_date`. ``[index.astro:throw new Error(`Civil case ${data.civilCase.id} is missing filed_date.`);]``
 - Route identity is carried only by the `slug` param; `getStaticPaths` passes no props. `[index.astro:params: { slug: civilCase.slug },]`
 - Page path and canonical URL both come from the `slug` param, which the loader matched against a published `page_path` row. `[index.astro:pagePath={casePath}]`

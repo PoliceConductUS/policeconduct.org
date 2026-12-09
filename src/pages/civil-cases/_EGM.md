@@ -7,7 +7,7 @@ Static Astro page for the route `/civil-cases/`, the first page of the site-wide
 ## Interface
 
 - Route `/civil-cases/`: the page path is a fixed string. `[index.astro:const pagePath = "/civil-cases/";]`
-- Loads every civil case with `loadCivilCaseList()` from `src/lib/data/civil-cases.js`. `[index.astro:const civilCases = await loadCivilCaseList();]`
+- Loads the civil case list with `loadCivilCaseList()` from `src/lib/data/civil-cases.js`: every `public.site_civil_case_page` row that has a published `public.page_path` row of page type `civil_case`. `[index.astro:const civilCases = await loadCivilCaseList();]`
 - Shows only the first `CIVIL_CASES_PAGE_SIZE` cases (constant imported from `src/lib/data/civil-cases.js`). `[index.astro:const pageCases = civilCases.slice(0, CIVIL_CASES_PAGE_SIZE);]`
 - Computes the page count as the case count divided by `CIVIL_CASES_PAGE_SIZE`, rounded up, with a minimum of 1. `[index.astro:Math.ceil(civilCases.length / CIVIL_CASES_PAGE_SIZE),]`
 - Page description text is "Civil litigation records involving law enforcement, sorted by filing date." `[index.astro:"Civil litigation records involving law enforcement, sorted by filing date.";]`
@@ -15,13 +15,13 @@ Static Astro page for the route `/civil-cases/`, the first page of the site-wide
 - `PageShell` prop `breadcrumbs` is Home, then the current page "Civil cases". `[index.astro:{ label: "Civil cases", href: pagePath, current: true },]`
 - Structured data is a schema.org `@graph` with a `WebSite` node, a `CollectionPage` node and, when present, an item list. `[index.astro:"@type": "CollectionPage",]`
 - The item list is built with `buildItemList` from `src/lib/structured-data.js`, and the site URL comes from `getSiteUrl(Astro.site)`. `[index.astro:const caseItemList = buildItemList(caseItems);]`
-- Each list item is a `LegalCase` with `name`, `url` (`/civil-cases/{slug}/`) and `dateFiled`. `[index.astro:"@type": "LegalCase",]`
+- Each list item is a `LegalCase` with `name`, `url` (the case's stored `path` resolved against the site URL) and `dateFiled`. `[index.astro:url: new URL(caseItem.path, siteUrl).toString(),]`
 - `identifier` is added to a `LegalCase` item only when the case has a `cause_number`. `[index.astro:...(caseItem.cause_number ? { identifier: caseItem.cause_number } : {}),]`
 - `court` is added to a `LegalCase` item only when the case has a `court`. `[index.astro:...(caseItem.court ? { court: caseItem.court } : {}),]`
 - The `CollectionPage` node gets `mainEntity` only when the item list exists. `[index.astro:...(itemListId ? { mainEntity: { "@id": itemListId } } : {}),]`
 - The `actions` slot renders `EntityActionBar` (`src/components/EntityActionBar.astro`) with one action, "Submit civil case", linking to `/civil-cases/new/`. `[index.astro:actions={[{ label: "Submit civil case", href: "/civil-cases/new/" }]}]`
 - Each case row shows the filed date formatted with `formatLongDate` from `src/lib/format.js`. `[index.astro:<span>{formatLongDate(caseItem.filed_date)}</span>]`
-- Each case row links its title to `/civil-cases/{slug}/`. ``[index.astro:<a href={`/civil-cases/${caseItem.slug}/`}>{caseItem.title}</a>]``
+- Each case row links its title to the case's `path`: the stored path of its published `public.page_path` row of page type `civil_case`, which `loadCivilCaseList()` joins. `[index.astro:<a href={caseItem.path}>{caseItem.title}</a>]` `[../../lib/data/civil-cases.ts:case_path.path,]`
 - A row shows `court` only when present. `[index.astro:{caseItem.court ? <span>{caseItem.court}</span> : null}]`
 - A row shows `cause_number` only when present. `[index.astro:<span>{caseItem.cause_number}</span>]`
 - A row shows `claims_summary` only when present. `[index.astro:<span>{caseItem.claims_summary}</span>]`

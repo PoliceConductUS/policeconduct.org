@@ -16,7 +16,7 @@ Static Astro page for the route `/civil-cases/suggest-edit/`. It renders one HTM
 - The form section carries `data-form-shell="civilLitigationEdit"`. `[index.astro:<section class="py-vh-2" data-form-shell="civilLitigationEdit">]`
 - Form `name="civilLitigationEdit"` with `method="POST"`, class `needs-validation` and `novalidate`. `[index.astro:name="civilLitigationEdit"]`
 - Hidden field `form-name` with the value `civilLitigationEdit`. `[index.astro:<input type="hidden" name="form-name" value="civilLitigationEdit" />]`
-- Honeypot text field `organization`. `[index.astro:<input type="text" name="organization" />]`
+- Honeypot text field `organization` inside a `honeypot visually-hidden` wrapper with `aria-hidden="true"`; the input has `tabindex="-1"` and `autocomplete="off"`. `[index.astro:<div class="honeypot visually-hidden" aria-hidden="true">]` `[index.astro:name="organization"]`
 - Field `casePath` (text, required), label "Civil litigation path\*". `[index.astro:name="casePath"]`
 - Field `caseTitle` (text, optional). `[index.astro:name="caseTitle"]`
 - Field `updateDetails` (textarea, optional), label "Correction details". `[index.astro:name="updateDetails"]`
