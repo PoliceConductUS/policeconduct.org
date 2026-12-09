@@ -99,7 +99,7 @@ Data + Routing Conventions
 - Location-scoped reports and policy context must render only for the exact `location_path_id` they are attached to. Do not inherit, roll up, or cascade `location_reports` or similar location-scoped report records to child or parent locations unless inheritance is explicitly modeled in the database and approved for that report type.
 - Civil-case counts are always distinct cases: one case record is one case, however many entities link to it. Scopes use linked records through `public.civil_case_personnel -> public.agency_personnel -> public.agency -> public.location_path`:
   - Personnel: every case linked to any of that person's `agency_personnel` rows.
-  - Agency: cases linked to that agency's own `agency_personnel` rows only. A person's cases from assignments at other agencies do not count.
+  - Agency: cases linked to that agency's own `agency_personnel` rows only. A person's cases from assignments at other agencies do not count. These cases may appear only in the separate 'Cases from staff members' other jobs' section, with its own count, never summed.
   - Place, county, and state: cases linked to the `agency_personnel` rows of every agency located within that location. Do not roll up by the case's own `public.civil_cases.location_path_id` (incident location).
 - Report URLs use the stored incident location path, incident date, and required report slug: /{state}/{area}/{place}/reports/{year}/{month}/{day}/{slug}/.
 - Public report titles must be clean reader-facing titles. Do not include workflow, provenance, or processing prefixes such as "Processed submitted report:" or "Third-party AI review:" in `reviews.title`; put provenance/disclosure text in the report narrative or a dedicated disclosure field.
