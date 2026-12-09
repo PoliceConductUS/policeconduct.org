@@ -167,6 +167,12 @@ async function installRecaptchaMock(page) {
 }
 
 test.describe("form submissions", () => {
+  // A forwarded request still in flight must finish before the test ends, or
+  // Playwright charges its "Test ended" error to the next test in the worker.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
   for (const form of forms) {
     test(`success › ${form.formName} stays on-page and shows verification instructions`, async ({
       page,

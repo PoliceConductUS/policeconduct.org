@@ -4,6 +4,12 @@ import { forwardHost } from "./helpers/forward-host.mjs";
 
 const RELEASE_ORIGIN = "https://abc1234.release.policeconduct.org";
 
+// A forwarded request still in flight must finish before the test ends, or
+// Playwright charges its "Test ended" error to the next test in the worker.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 // Serve this checkout behind production URLs. Every external request is
 // intercepted: these tests cannot reach Google or submit an actual form.
 async function visitSite(page, baseURL, url, options = {}) {
