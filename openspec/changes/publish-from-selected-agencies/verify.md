@@ -2,7 +2,7 @@
 
 ## Head
 
-- Validated head: `d55d9c9` on branch `ddl-openspec`. Worktree clean when `npm run validate` ran. This file is the only later commit.
+- Validated head: `7ef2e6e` on branch `ddl-openspec`. Worktree clean when `npm run validate` ran. This file is the only later commit.
 - Runtime: Node 26.13.1 (`mise.toml`). `npm ci` ran in this worktree before the build; `npm ls` reports no missing, invalid or extraneous packages.
 - Environment: `SITE_AS_OF=2026-12-03`, `DATABASE_URL` pointing at the shared local database (127.0.0.1:54322).
 
@@ -20,7 +20,7 @@
 
 ## Command: `npm run validate`
 
-Run on `d55d9c9`. Exit code 0.
+Run on `7ef2e6e`. Exit code 0.
 
 | Stage                          | Result                                              |
 | ------------------------------ | --------------------------------------------------- |
@@ -30,7 +30,7 @@ Run on `d55d9c9`. Exit code 0.
 | `validate:shell`               | pass                                                |
 | `validate:schema`              | pass, 35 public tables                              |
 | `validate:openspec`            | 51 passed, 0 failed (4 warnings, 1 info; see below) |
-| `scan:personal-data`           | 1629 files, 0 findings                              |
+| `scan:personal-data`           | 1630 files, 0 findings                              |
 | `test`                         | pass; counts below                                  |
 
 Test counts (`npm test`):
@@ -60,8 +60,8 @@ The ten loader e2e specs from Task 11 Step 3 ran together: 90 passed, 0 failed.
 
 - `civic-record-coverage.spec.ts` (cc0c904): fixture officers carried `slug`; the loader shape is `path` (since 4e29543). Fixture now uses `path` and covers an unpublished person (`path: null`, text with no link).
 - `agency-discipline.spec.ts`, `licensing-authority-fixtures.spec.ts`: fixtures passed `slug` / `personnelSlug`; components link `path` / `personnelPath`. Fixtures now pass paths.
-- `personnel-post-data.spec.ts`: it compared agency and assignment discipline counts to live rows inserted inside a rolled-back transaction. Those counts come from the `site_agency_page` and `site_assignment` materialized views. The test now compares the loader to the published view values. The per-person `disciplineCount` still compares to live links. The unused baseline query was removed.
-- 262 tracked files under `.agents/skills/` failed `prettier --check` (50e5ce6, 79a0bd7). They are formatted now. One file needed a second pass because Prettier is not idempotent on it.
+- `personnel-post-data.spec.ts` (ce480d2): the test inserts discipline rows in a rolled-back transaction, but the agency and assignment counts come from the `site_agency_page`, `site_personnel_page` and `site_assignment` materialized views. The test now runs a plain `REFRESH MATERIALIZED VIEW` on those three views inside the same transaction (after the inserts, and again after the links are removed). The original assertions are restored: the person's count is the baseline plus 2 and the agency totals equal live counts. The refresh takes an ACCESS EXCLUSIVE lock on each of the three views (and their indexes) until the rollback, about 30 ms in total. The rollback restores the published contents; checked afterwards that no fixture rows remain and `site_personnel_page` matches the live `discipline` table.
+- Prettier and `.agents/skills`: 262 installed skill files fail `prettier --check`. The reformat commits were reverted (86b3de9, 7eb1237) so the files match 8d780ef exactly (`git diff 8d780ef HEAD -- .agents` is empty), and `.agents` is in `.prettierignore` (7ef2e6e). `npm run format:check` passes.
 
 ## Warnings and dispositions
 
