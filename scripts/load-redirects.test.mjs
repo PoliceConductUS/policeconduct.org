@@ -380,15 +380,20 @@ printf '%s\\n' '${tool} '"$*" >> "$TEST_LOG"\n${tool === "aws" && failSync ? 'if
           GIT_COMMIT_SHA: "0123456789ab",
           GIT_COMMIT_DIRTY: "false",
           RELEASE_DATA_BUCKET: "private-prod",
-          RELEASE_DATA_BUCKET_PREVIEW: "private-preview",
           S3_BUCKET: "prod",
           CLOUDFRONT_DIST_ID: "prod-dist",
           KVS_ARN: "prod-kvs",
           PR_NUMBER: "12",
           PREVIEW_NAME: previewName,
-          S3_BUCKET_PREVIEW: "preview",
-          CLOUDFRONT_DIST_PREVIEW: "preview-dist",
-          KVS_ARN_PREVIEW: "preview-kvs",
+          // A production deploy must complete without preview outputs.
+          ...(args[0] === "preview"
+            ? {
+                RELEASE_DATA_BUCKET_PREVIEW: "private-preview",
+                S3_BUCKET_PREVIEW: "preview",
+                CLOUDFRONT_DIST_PREVIEW: "preview-dist",
+                KVS_ARN_PREVIEW: "preview-kvs",
+              }
+            : {}),
           SYNC_MAX_ATTEMPTS: "1",
         },
       },

@@ -118,10 +118,15 @@ for (const [name, script, args, builds] of [
               COVERAGE_EXIT: fails ? "42" : "0",
               PR_NUMBER: preview ? "123" : "",
               RELEASE_DATA_BUCKET: "fixture-data",
-              RELEASE_DATA_BUCKET_PREVIEW: "fixture-preview-data",
-              S3_BUCKET_PREVIEW: "fixture-preview",
-              KVS_ARN_PREVIEW: "fixture-preview-kvs",
-              CLOUDFRONT_DIST_PREVIEW: "fixture-preview-dist",
+              // A production deploy must not need preview outputs.
+              ...(preview
+                ? {
+                    RELEASE_DATA_BUCKET_PREVIEW: "fixture-preview-data",
+                    S3_BUCKET_PREVIEW: "fixture-preview",
+                    KVS_ARN_PREVIEW: "fixture-preview-kvs",
+                    CLOUDFRONT_DIST_PREVIEW: "fixture-preview-dist",
+                  }
+                : {}),
               S3_BUCKET: "fixture-production",
               KVS_ARN: "fixture-production-kvs",
               CLOUDFRONT_DIST_ID: "fixture-production-dist",
@@ -153,7 +158,9 @@ for (const [name, script, args, builds] of [
           assert.match(
             calls[expected.length],
             new RegExp(
-              "aws s3 sync dist/ s3://fixture-(preview|production)/" +
+              "aws s3 sync dist/ s3://fixture-" +
+                (preview ? "preview" : "production") +
+                "/" +
                 (preview ? "pr-123" : releaseId) +
                 "/build/",
             ),
