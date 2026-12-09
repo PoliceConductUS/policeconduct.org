@@ -236,8 +236,16 @@ function normalizeEmail(raw) {
   return raw.trim().toLowerCase();
 }
 
+// One "@" with text before it, no spaces, and a dot inside the domain.
 function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const [local, domain, ...rest] = email.split("@");
+  return (
+    rest.length === 0 &&
+    local !== "" &&
+    domain !== undefined &&
+    domain.slice(1, -1).includes(".") &&
+    !/\s/.test(email)
+  );
 }
 
 function normalizeSubmissionId(raw) {

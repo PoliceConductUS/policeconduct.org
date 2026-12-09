@@ -1627,6 +1627,45 @@ test("missing email settings fail the submission before anything is stored", asy
   assert.doesNotMatch(response.body, /RESEND_API_KEY/);
 });
 
+test("a submission with an unusable email address is refused, however long the address is", async (t) => {
+  setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RESEND_API_KEY: "re_test_123" });
+  mockValidRecaptcha(t);
+  t.mock.method(S3Client.prototype, "send", async () => ({}));
+  const warnings = [];
+  t.mock.method(console, "warn", (line) => warnings.push(String(line)));
+  const addresses = [
+    "person",
+    "@example.org",
+    "person@example",
+    "person@.org",
+    "person@example.",
+    "per son@example.org",
+    "person@example.org@example.org",
+    `!@!.${"!.".repeat(50_000)}@`,
+  ];
+  for (const email of addresses) {
+    const started = performance.now();
+    await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName: "contact",
+          releaseId: "prod-temp",
+          recaptchaToken: "test-token",
+          data: { email },
+        },
+      }),
+    );
+    assert.ok(performance.now() - started < 1000, email.slice(0, 40));
+  }
+  assert.equal(
+    warnings.filter((line) => line.includes('"invalid_email"')).length,
+    addresses.length,
+  );
+});
+
 for (const [ttlSeconds, phrase] of [
   [undefined, "15 minutes"],
   ["3600", "1 hour"],
