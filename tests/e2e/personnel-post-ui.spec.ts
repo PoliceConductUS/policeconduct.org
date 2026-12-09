@@ -292,34 +292,9 @@ test("live profile without courses omits the education section", async ({
   await expect(page.locator("[data-education-id]")).toHaveCount(0);
 });
 
-test("license cards link the issuing authority only when its page is published", async ({
+test("license cards link the issuing authority when its page is published", async ({
   page,
 }) => {
-  const {
-    rows: [unpublished],
-  } = await client.query<{ path: string; label: string; id: string }>(`
-    select person.path, coalesce(nullif(trim(la.abbreviation), ''), la.name) as label, l.id
-    from public.license l
-    join public.authority_license al on al.id = l.authority_license_id
-    join public.licensing_authority la on la.id = al.licensing_authority_id
-    join public.page_path person on person.entity_kind = 'Personnel'
-      and person.entity_id = l.personnel_id
-      and person.page_type = 'personnel' and person.status = 'published'
-    where not exists (
-      select 1 from public.page_path authority_page
-      where authority_page.entity_kind = 'LicensingAuthority'
-        and authority_page.entity_id = la.id
-        and authority_page.page_type = 'licensing_authority'
-        and authority_page.status = 'published')
-    order by l.id limit 1`);
-  expect(unpublished).toBeTruthy();
-  await page.goto(unpublished.path);
-  const issuedBy = page
-    .locator(`#license-${unpublished.id} dd`)
-    .filter({ hasText: unpublished.label });
-  await expect(issuedBy).toHaveText(unpublished.label);
-  await expect(issuedBy.getByRole("link")).toHaveCount(0);
-
   const {
     rows: [published],
   } = await client.query<{ path: string; href: string; id: string }>(`

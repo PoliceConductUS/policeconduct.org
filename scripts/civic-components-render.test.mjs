@@ -27,7 +27,12 @@ const render = async (name, props, dependencies = []) => {
   await mkdir(cache, { recursive: true });
   const directory = await mkdtemp(join(cache.pathname, "civic-render-"));
   try {
-    const resolved = new Map();
+    const resolved = new Map([
+      [
+        "#src/lib/format.js",
+        new URL("../src/lib/format.js", import.meta.url).pathname,
+      ],
+    ]);
     for (const dependency of dependencies) {
       await compile(dependency, resolved, directory);
       resolved.set(
@@ -80,10 +85,21 @@ const drillProps = (browse) => ({
   browse,
 });
 
-test("StatCell drill cell without a browse link renders no jump form", async () => {
+test("StatCell drill cell without a browse link still renders the jump select over its options", async () => {
   const html = await render("StatCell", drillProps(null));
-  assert.doesNotMatch(html, /<form/);
+  assert.match(html, /<form[^>]*data-jump-form/);
+  assert.doesNotMatch(html, /<form[^>]*action=/);
+  assert.match(html, /<option value="\/tx\/a\/">A<\/option>/);
   assert.doesNotMatch(html, /jump-browse/);
+  assert.match(html, /Start here/);
+});
+
+test("StatCell drill cell with no options and no browse link renders no jump form", async () => {
+  const html = await render("StatCell", {
+    ...drillProps(null),
+    jumpOptions: [],
+  });
+  assert.doesNotMatch(html, /<form/);
   assert.match(html, /Start here/);
 });
 
@@ -94,4 +110,47 @@ test("StatCell drill cell with a browse link renders the jump form with its acti
   );
   assert.match(html, /<form[^>]*action="\/tx\/counties\/"/);
   assert.match(html, /jump-browse/);
+});
+
+const licenseCard = (authority) => ({
+  id: "lic-1",
+  licenseType: "Peace Officer Certification",
+  status: "Active",
+  firstAwarded: null,
+  authority,
+});
+
+test("PersonnelLicenseCards shows an authority whose page is not published as plain text", async () => {
+  const html = await render("PersonnelLicenseCards", {
+    licenses: [
+      licenseCard({
+        id: "la-1",
+        name: "Example Standards Board",
+        abbreviation: "ESB",
+        website: null,
+        href: null,
+      }),
+    ],
+  });
+  assert.match(html, /id="license-lic-1"/);
+  assert.match(html, /<dd>\s*ESB\s*<\/dd>/);
+  assert.doesNotMatch(html, /<a /);
+});
+
+test("PersonnelLicenseCards links an authority whose page is published", async () => {
+  const html = await render("PersonnelLicenseCards", {
+    licenses: [
+      licenseCard({
+        id: "la-1",
+        name: "Example Standards Board",
+        abbreviation: null,
+        website: null,
+        href: "/tx/licensing-authorities/esb/",
+      }),
+    ],
+  });
+  assert.match(
+    html,
+    /<a href="\/tx\/licensing-authorities\/esb\/">\s*Example Standards Board\s*<\/a>/,
+  );
 });

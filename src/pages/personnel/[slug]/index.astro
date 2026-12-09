@@ -20,6 +20,7 @@ import {
   loadPersonnelPage,
   loadPersonnelStaticPaths,
 } from "#src/lib/data/personnel.js";
+import PersonnelLicenseCards from "#src/components/PersonnelLicenseCards.astro";
 import LicenseTimeline from "#src/components/LicenseTimeline.astro";
 import PersonnelDiscipline from "#src/components/PersonnelDiscipline.astro";
 import PersonnelDeceasedNotice from "#src/components/PersonnelDeceasedNotice.astro";
@@ -489,49 +490,7 @@ const structuredData = {
           <h2>Licenses &amp; certification</h2>
           <p>Licenses issued to this individual by a licensing authority.</p>
         </div>
-        <div class="personnel-license-cards">
-          {licensing.licenses.map((license) => (
-            <article
-              class="personnel-license-card"
-              id={`license-${license.id}`}
-            >
-              <h3>{license.licenseType}</h3>
-              <dl>
-                {license.status ? (
-                  <div>
-                    <dt>Status</dt>
-                    <dd>
-                      <span class="personnel-status-pill">
-                        {license.status}
-                      </span>
-                    </dd>
-                  </div>
-                ) : null}
-                {license.firstAwarded ? (
-                  <div>
-                    <dt>First awarded</dt>
-                    <dd>{formatShortDate(license.firstAwarded)}</dd>
-                  </div>
-                ) : null}
-                {license.authority ? (
-                  <div>
-                    <dt>Issued by</dt>
-                    <dd>
-                      {license.authority.href ? (
-                        <a href={license.authority.href}>
-                          {license.authority.abbreviation ||
-                            license.authority.name}
-                        </a>
-                      ) : (
-                        license.authority.abbreviation || license.authority.name
-                      )}
-                    </dd>
-                  </div>
-                ) : null}
-              </dl>
-            </article>
-          ))}
-        </div>
+        <PersonnelLicenseCards licenses={licensing.licenses} />
       </section>
     ) : null}
 
