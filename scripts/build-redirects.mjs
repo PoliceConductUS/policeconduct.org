@@ -307,6 +307,7 @@ export async function writeRedirects({ bucket, folder, redirects, now }) {
       ContentType: "text/html; charset=utf-8",
       Metadata: { "redirect-location": to },
       Body: "",
+      ContentLength: 0,
     });
   });
   const stale = (await bucket.list(prefix)).filter((key) => !keys.has(key));

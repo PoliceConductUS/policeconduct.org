@@ -24,6 +24,16 @@ Eight isolated executable deployment fixtures failed before the guard was added 
 
 Focused verification passed at the time: all 80 redirect tests (including eight deployment guard fixtures), ESLint for both changed test files, shell syntax validation, OpenSpec validation for this change, formatting, and `git diff --check`. The commit and exit codes of those runs were not recorded.
 
+## Preview build and redirect files, 2026-12-10
+
+Commit `01c44ce5570f7e9c1d7a08b79014b20aabc693f4`, PR 58.
+
+- `npm run validate`: exit 0; 593 unit tests and 285 Playwright tests passed, 0 skipped, no warnings.
+- `PR_NUMBER=58 npm run deploy -- preview`: exit 0 in 1 h 44 min. `pr-58.preview.policeconduct.org` serves this commit in `data-release-id`.
+- `npm run redirects:build:preview -- 58`: exit 0 in 2 min 33 s. 25,647 redirects, all carried; 0 added, 0 with a new target, 0 dropped, nothing asked. The bucket holds 25,647 empty files and the list in `pr-58/redirect/`. The run printed an AWS SDK warning for each empty file; the script now sends `ContentLength: 0`, which stops it.
+- Of the 175,293 paths in the production sitemap, 184 have no page in this build: 160 are in `route-absences.json` and 24 are aged-out personnel pages. An earlier comparison the same day had 19 aged out. The other five belong to the U.S. Marshals Service office in San Antonio, whose last recorded employment ended on 2024-12-03 and passed the two-year Texas filing period.
+- Not yet proven: the redirects answer 404 on the preview host until the preview distribution has the redirect origin (tasks 7.0, 7.1 and 7.11).
+
 ## Final verification
 
 Not yet run. Record for the final head: commit SHA, the redirect cutover steps, the first redirect build's counts and `r:` key counts (tasks 6.7 and 7.12), the live failover check (tasks 7.1 and 7.12), `npm run test:redirects` and `npm run validate` with exit codes and test counts, and `npx openspec validate atomic-sha-deploys`.

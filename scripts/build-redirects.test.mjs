@@ -563,6 +563,7 @@ test("every redirect file is written, stale files go, and the list is last", asy
       ContentType: "text/html; charset=utf-8",
       Metadata: { "redirect-location": austin },
       Body: "",
+      ContentLength: 0,
     },
   ]);
   assert.equal(puts[1][1], "pr-1/redirect/old.html");
