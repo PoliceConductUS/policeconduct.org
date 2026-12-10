@@ -37,6 +37,9 @@ of this directory.
   `socialImage`. `[SiteLayout.astro:socialImage,]`
 - Slot: default, rendered between the masthead and the footer.
   `[SiteLayout.astro:<slot />]`
+- A page with a `public.page_path` row gets a `WebPage` ld+json block that
+  names its record, read through `../lib/data/page-identity.js`. The redirect
+  build uses it to find where a page moved. `[SiteLayout.astro:await loadPageIdentity(]`
 - Imports `AnalyticsConsent`, `GoogleAnalytics` and `MastheadSearch` from
   `#src/components/`, `releaseId` from `#src/lib/release-id.js`, the
   organization constants `ORG_ADDRESS`, `ORG_EIN`, `ORG_LEGAL_NAME` and

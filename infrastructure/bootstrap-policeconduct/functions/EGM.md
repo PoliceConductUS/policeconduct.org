@@ -10,13 +10,14 @@ bootstrap Terraform root attaches to the site and preview distributions.
   both `aws_cloudfront_function.index_rewrite` and
   `aws_cloudfront_function.preview_router`; each function associates its own
   CloudFront KeyValueStore.
-- `noindex.js` is a viewer-response function deployed as
-  `aws_cloudfront_function.preview_noindex` (loaded with `file(...)` in
-  `../main.tf`) on the preview distribution only.
+- `viewer-response.js` is a viewer-response function deployed as
+  `aws_cloudfront_function.viewer_response` (loaded with `file(...)` in
+  `../main.tf`) on both distributions. It answers a redirect file with a 301.
 
 Neither file is an ES module consumed by Node code in production. Callers:
-`../main.tf` (deployment) and the repo root test `scripts/cloudfront-router.test.mjs`
-(run by `npm run test:redirects`), which loads `router.js` as text.
+`../main.tf` (deployment) and the repo root tests `scripts/cloudfront-router.test.mjs`
+and `scripts/cloudfront-response.test.mjs` (run by `npm run test:redirects`), which
+load the files as text.
 
 ## Interface
 
@@ -32,8 +33,6 @@ Neither file is an ES module consumed by Node code in production. Callers:
   store associated with the function in Terraform. `[router.js:const kvs = cf.kvs()]`
 - KeyValueStore key contract read by the router:
   - `current`: release id served on the apex and canonical hosts. `[router.js:kvs.get("current")]`
-  - `r:<releaseId>:<uri>` and `r:<releaseId>:<path prefix>/*`: redirect target
-    for an exact URI or a terminal wildcard prefix. `[router.js:"r:" + namespace + ":"]`
   - `o:<releaseId>:<path>`: marks that an override object exists for an `.html`
     path. `[router.js:"o:" + releaseId + ":" + path]`
 - Host matching uses the `Host` header lower-cased; a request without a `Host`
@@ -54,30 +53,28 @@ Neither file is an ES module consumed by Node code in production. Callers:
     folder name when it is a DNS label of 1 to 63 lowercase letters, digits and
     inner hyphens; any other label gets 404. Neither reads `current`. `[router.js:labels[1] === "preview" || labels[1] === "release"]` `[router.js:/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(labels[0])]` `[router.js:releaseId = labels[0]]`
   - Any other host, including `<label>.builds.<apex>`: 404. `[router.js:labels.slice(2).join(".") !== apexHost]`
-- Redirect lookup `mappedTarget(namespace, uri)`: exact key first, then terminal
-  `/*` patterns probed from the longest path prefix to the shortest; returns the
-  stored target or `null`. A hit produces a 301 to the target with the query
-  string appended. `[router.js:async function mappedTarget]`
 - `redirect(to, querystring)`: builds a `301 Moved Permanently` response with a
   `location` header. `[router.js:statusDescription: "Moved Permanently"]`
 - `querySuffix(querystring)`: serialises the CloudFront query-string object
   (including `multiValue` entries) back to `?k=v&...`, or an empty string. `[router.js:function querySuffix]`
-- Origin path rewrite when no redirect matches: a URI ending in `/` gets
+- Origin path rewrite: a URI ending in `/` gets
   `index.html` appended; a URI whose last segment has no `.` gets `/index.html`
   appended; then `request.uri` becomes
   `/<encodeURIComponent(releaseId)>/override<path>` when the path ends in `.html`
   and the `o:` key exists, otherwise `/<encodeURIComponent(releaseId)>/build<path>`. `[router.js:(hasOverride ? "/override" : "/build")]`
 
-### `noindex.js` (viewer-response)
+### `viewer-response.js` (viewer-response)
 
-- Entry point: `function handler(event)`, registered on the runtime global. It
-  sets the response header `x-robots-tag` to `noindex, nofollow` and returns
-  `event.response`. `[noindex.js:"noindex, nofollow"]`
+- Entry point: `function handler(event)`, registered on the runtime global. When
+  the response has the header `x-amz-meta-redirect-location`, it becomes a
+  `301 Moved Permanently` to that path with the request's query string. The
+  header, `etag` and `last-modified` are removed. Any other response is returned
+  unchanged. `[viewer-response.js:x-amz-meta-redirect-location]` `[viewer-response.js:delete response.headers.etag;]`
 
 ## Invariants
 
 - The handler must stay a global, not a module export: CloudFront invokes it
-  outside the module. `[router.js:globalThis.handler = handler]` `[noindex.js:globalThis.handler = handler]`
+  outside the module. `[router.js:globalThis.handler = handler]` `[viewer-response.js:globalThis.handler = handler]`
 - `router.js` is a Terraform template. Any literal `${...}` sequence in the file
   is interpolated by `templatefile`, so only `${domain_name}` and
   `${canonical_host}` may appear. `[router.js:const canonicalHost = "${canonical_host}"]`
@@ -102,28 +99,27 @@ Neither file is an ES module consumed by Node code in production. Callers:
   below 32, or 127). `[router.js:character.charCodeAt(0) === 127]`
 - Only the production hostname looks up a folder in the KeyValueStore, using
   `current`. `[router.js:kvs.get("current")]`
-- Redirect targets are namespaced by release id, so a redirect map belongs to
-  exactly one release. `[router.js:mappedTarget(releaseId, uri)]`
+- The router knows nothing about redirects to moved pages. They are files in the
+  release's `redirect/` folder, so a set belongs to exactly one release.
 - Overrides apply only to paths ending in `.html`. `[router.js:path.endsWith(".html")]`
-- `noindex.js` must be attached only to the preview distribution; the same HTML
-  also serves the canonical apex on the production distribution, which must stay
-  indexable. `[noindex.js:PREVIEW]`
+- Every redirect file is empty, so all have the same ETag. `viewer-response.js`
+  must remove it, or a browser that revalidates keeps an old target. `[viewer-response.js:Every redirect file is empty, so all share one ETag.]`
 
 ## Side Effects
 
 - `router.js` reads the associated CloudFront KeyValueStore (`kvs.exists` and
   `kvs.get`) on every request that is not answered earlier by the apex
   redirect, the `/robots.txt` deny-all response, path validation or an
-  unmatched host; it never writes to it. `[router.js:await kvs.exists(keyPrefix + uri)]` `[router.js:return missing;]`
+  unmatched host; it never writes to it. `[router.js:await kvs.exists("o:" + releaseId + ":" + path)]` `[router.js:return missing;]`
 - `router.js` mutates `request.uri` in place before returning the request to
   CloudFront, which changes the S3 origin key that is fetched. `[router.js:request.uri =]`
 - `router.js` short-circuits with generated 200 (`/robots.txt` on
   non-production hosts), 301 and 404 responses that never reach the origin. `[router.js:const missing = { statusCode: 404, statusDescription: "Not Found" }]`
-- `noindex.js` mutates `event.response.headers` by adding `x-robots-tag`. `[noindex.js:response.headers["x-robots-tag"]]`
+- `viewer-response.js` mutates `event.response`. `[viewer-response.js:response.statusCode = 301;]`
 - Neither function makes network calls, writes logs, or touches disk. `[router.js:import cf from "cloudfront"]`
 
 ## Verification
 
-- Run: `npm run test:redirects` (includes `scripts/cloudfront-router.test.mjs`,
-  which exercises `router.js`).
+- Run: `npm run test:redirects` (includes `scripts/cloudfront-router.test.mjs`
+  and `scripts/cloudfront-response.test.mjs`).
 - Run: `npm test` for the full chain.

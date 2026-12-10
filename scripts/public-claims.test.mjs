@@ -98,7 +98,17 @@ import ReportDisclaimer from "#src/components/ReportDisclaimer.astro";
       configFile: false,
       site: "https://www.policeconduct.org",
       build: { inlineStylesheets: "never" },
-      vite: { resolve: { alias: { "#src": path.join(root, "src") } } },
+      vite: {
+        resolve: {
+          alias: {
+            "#src/lib/data/page-identity.js": path.join(
+              root,
+              "scripts/page-identity-fixture.mjs",
+            ),
+            "#src": path.join(root, "src"),
+          },
+        },
+      },
     });
     for (const page of [...pages, "agency-reports", "report-disclaimer"]) {
       await t.test(page, async () => {

@@ -8,7 +8,12 @@ Every host either distribution serves SHALL use the same redirect mechanism. Red
 
 - **WHEN** a request path has no page and no override in the served folder and has a redirect file in `<folder>/redirect/`
 - **THEN** the response is HTTP 301 to the stored target on the same host, preserving query parameters
-- **AND** the response does not carry `x-amz-meta-redirect-location`
+- **AND** the response carries no `x-amz-meta-redirect-location`, `etag` or `last-modified`
+
+#### Scenario: A redirect's target changes
+
+- **WHEN** a browser that already followed a redirect requests the old URL again after its target changed
+- **THEN** it gets a 301 to the new target
 
 #### Scenario: A current page is requested
 
@@ -19,11 +24,6 @@ Every host either distribution serves SHALL use the same redirect mechanism. Red
 
 - **WHEN** a request path matched a `/*` entry of the old redirect map (for example under `/videos/`) and has no redirect file
 - **THEN** the response is the normal 404
-
-#### Scenario: A preview serves a redirect
-
-- **WHEN** a request on a preview host is answered by a redirect file
-- **THEN** the 301 carries `X-Robots-Tag: noindex, nofollow`
 
 ## REMOVED Requirements
 
@@ -110,13 +110,18 @@ The redirect build SHALL write only under `<folder>/redirect/` in the site bucke
 #### Scenario: Rerun for the same folder
 
 - **WHEN** the redirect build runs again for a folder
-- **THEN** it writes the files that are new, changed or newer than the folder's published list, and deletes files the new set does not hold
+- **THEN** it writes every file of the set and deletes files the set does not hold
 
 #### Scenario: A redirect write fails
 
-- **WHEN** a file still fails to upload after its retries, or the folder's files differ from the set after the upload
-- **THEN** the redirect build exits non-zero and leaves the folder's earlier published list in place
+- **WHEN** a file still fails to upload or delete after its retries
+- **THEN** the redirect build exits non-zero and does not write the list
 - **AND** `npm run deploy -- prod` stops before promotion
+
+#### Scenario: Promotion without redirects
+
+- **WHEN** production promotion is asked for a release with no `<commit>/redirect/_redirect-map.json`
+- **THEN** it stops before changing the `current` key
 
 ### Requirement: Every site publishes its redirect list
 
@@ -129,7 +134,7 @@ The redirect build SHALL write the full set as `<folder>/redirect/_redirect-map.
 
 ### Requirement: A redirect build derives the redirect set
 
-`npm run redirects:build -- [<commit>]` SHALL derive the full set for a release (default: the tip of `main`), and `npm run redirects:build:preview -- <pr-number>` for an open PR's preview, every time and with nothing committed. The set SHALL be the exact redirects `www` serves, pointed at current pages, plus one redirect for each `www` sitemap path whose page moved. Every old path with no target SHALL be reported with the reason.
+Each run SHALL derive the full redirect set. Nothing SHALL be committed. `npm run redirects:build -- [<commit>]` SHALL target a release; the default is the tip of `origin/main`. `npm run redirects:build:preview -- <pr-number>` SHALL target an open PR's preview. The set SHALL be the exact redirects `www` serves, pointed at current pages, plus one redirect for each `www` sitemap path whose page moved. The redirect build SHALL report every old path with no target, with the reason.
 
 #### Scenario: A page moved
 
@@ -144,7 +149,7 @@ The redirect build SHALL write the full set as `<folder>/redirect/_redirect-map.
 #### Scenario: Numbered list page
 
 - **WHEN** a missing path is `<list>page/<n>/`
-- **THEN** its target is the page of that list in the target that lists the old page's first entry, or none when no page lists it
+- **THEN** its target is the page of that list, at the list's current path, that lists the old page's first entry at the entry's current path, or none when no page lists it
 
 #### Scenario: Old video page
 
@@ -162,11 +167,11 @@ The redirect build SHALL write the full set as `<folder>/redirect/_redirect-map.
 - **WHEN** `www`'s list holds `/a` and `/a/` with the same target
 - **THEN** one redirect file answers both
 
-#### Scenario: Old page without an identity
+#### Scenario: Old page without an identifier
 
-- **WHEN** an old page has no identifier and exactly one target page has its page type and last path segment
+- **WHEN** an old page has no identifier, and exactly one target page has the same last path segment and a page type that fits the old path
 - **THEN** that page is its target
-- **AND** with zero or several matches the command opens the old page in the owner's browser and asks
+- **AND** with zero or several matches, the command opens the old page in the owner's browser and asks, until a release whose pages carry identifiers is on `www`
 
 #### Scenario: www unreachable
 
@@ -178,10 +183,10 @@ The redirect build SHALL write the full set as `<folder>/redirect/_redirect-map.
 - **WHEN** the local build is not the target commit, or the preview host does not serve that commit
 - **THEN** the redirect build stops before writing
 
-#### Scenario: Promotion order
+#### Scenario: Production deploy order
 
 - **WHEN** `npm run deploy -- prod` runs
-- **THEN** the redirect build runs after the upload and before promotion
+- **THEN** the redirect set is checked before the pages are uploaded, and written after them and before promotion
 
 ### Requirement: Redirect exclusions return 404
 
@@ -194,7 +199,7 @@ The committed file `route-absences.json`, with entries `{ path, reason }` of exa
 
 ### Requirement: Pages name their record
 
-Each page with a `page_path` row SHALL carry one ld+json `identifier` that names its `entity_kind`, its `entity_id` and its place below that record's own page. No two pages SHALL carry the same identifier. Each numbered list page SHALL name its listed pages, in page order, in an ld+json `ItemList`.
+Each page with a `page_path` row SHALL carry one ld+json `identifier` that names its `entity_kind`, its `entity_id` and its place below that record's own page. No two pages SHALL carry the same identifier. Each numbered list page, except data-annotation lists, SHALL name its listed pages, in page order, in an ld+json `ItemList`.
 
 #### Scenario: Record page and the pages below it
 
@@ -208,12 +213,17 @@ Each page with a `page_path` row SHALL carry one ld+json `identifier` that names
 
 ### Requirement: Every prior URL has an explicit disposition
 
-The coverage check (`npm run validate:redirects -- <folder>`) SHALL check the redirect build's output against the local build. It SHALL require every `www` sitemap path to be a page, to have one redirect to a page, to be listed in `route-absences.json`, to have a page row with status `aged_out`, or to have a recorded reason. It SHALL print every failing path.
+The redirect build SHALL check its set before it writes. Every `www` sitemap path SHALL be a page, have one redirect to a page, be listed in `route-absences.json`, have a page row with status `aged_out`, or have one of these reasons: old video page, numbered list page with no match, old page returns 404 on `www`, record not in the target, owner answered none. The check SHALL print every failing path.
 
 #### Scenario: Removed page whose row is published
 
 - **WHEN** a missing path has a page row with status `published` and no redirect
 - **THEN** the check fails, naming the path
+
+#### Scenario: Record gone from the target
+
+- **WHEN** an old page's record has no page in the target
+- **THEN** the path returns 404, and the redirect build lists it by name
 
 #### Scenario: Invalid redirect
 
@@ -227,5 +237,5 @@ The coverage check (`npm run validate:redirects -- <folder>`) SHALL check the re
 
 #### Scenario: Input missing or malformed
 
-- **WHEN** the redirect build's result, `.release/page-path.json` or `route-absences.json` is missing or malformed
+- **WHEN** `.release/page-path.json` or `route-absences.json` is missing or malformed
 - **THEN** the check fails

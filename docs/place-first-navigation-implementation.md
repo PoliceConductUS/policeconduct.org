@@ -52,8 +52,6 @@ The UI must not answer or imply answers to:
 - Which agencies cover this ZIP?
 - What is the full service area?
 
-## Redirect generation
+## Redirects
 
-`scripts/generate-redirect-map.mjs` writes `dist/_redirect-map.json` during the build. Agency destinations use the agency's joined location path and stored slug. Report destinations use the report's joined location path, incident date, and stored slug.
-
-See [Workspace redirects](workspace-redirects.md) for generation commands and workspace-owned mappings.
+`scripts/build-redirects.mjs` derives the redirects from old URLs to current pages. See [Deployment folder routing](deployment-folder-routing.md).

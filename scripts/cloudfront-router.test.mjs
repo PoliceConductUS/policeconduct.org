@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { redirectObjectKey } from "./redirect-object-key.mjs";
 
 const source = await readFile(
   new URL(
@@ -18,10 +19,12 @@ function router(entries = {}, options = {}) {
   };
   const kvs = {
     async exists(key) {
+      options.onKey?.(key);
       if (options.existsError) throw options.existsError;
       return Object.hasOwn(releaseKeys, key);
     },
     async get(key) {
+      options.onKey?.(key);
       if (options.getError) throw options.getError;
       if (!Object.hasOwn(releaseKeys, key)) throw new Error("Key not found");
       return releaseKeys[key];
@@ -42,53 +45,13 @@ function router(entries = {}, options = {}) {
     });
 }
 
-for (const [host, namespace, prefix] of [
-  ["www.example.org", "prod-one", "/prod-one/build"],
-  ["pr-42.preview.example.org", "pr-42", "/pr-42/build"],
-  ["release-one.release.example.org", "release-one", "/release-one/build"],
+for (const [host, prefix] of [
+  ["www.example.org", "/prod-one/build"],
+  ["pr-42.preview.example.org", "/pr-42/build"],
+  ["release-one.release.example.org", "/release-one/build"],
 ]) {
-  test(`${host}: exact redirects win over wildcard entries and keep repeated query values`, async () => {
-    const run = router({
-      [`r:${namespace}:/old/page/2/`]: "/exact/",
-      [`r:${namespace}:/old/page/*`]: "/wildcard/",
-      "r:other:/old/page/2/": "/wrong/",
-    });
-    const response = await run(host, "/old/page/2/", {
-      tag: {
-        value: "first",
-        multiValue: [{ value: "first" }, { value: "second%20value" }],
-      },
-      flag: { value: "" },
-    });
-    assert.equal(response.statusCode, 301);
-    assert.equal(
-      response.headers.location.value,
-      "/exact/?tag=first&tag=second%20value&flag=",
-    );
-  });
-
-  test(`${host}: longest wildcard prefix wins without copying the suffix`, async () => {
-    const run = router({
-      [`r:${namespace}:/old/*`]: "/broad/",
-      [`r:${namespace}:/old/page/*`]: "/narrow/",
-    });
-    const response = await run(host, "/old/page/23/");
-    assert.equal(response.statusCode, 301);
-    assert.equal(response.headers.location.value, "/narrow/");
-  });
-
-  test(`${host}: wildcard matches only its slash-delimited prefix`, async () => {
-    const run = router({ [`r:${namespace}:/old/*`]: "/new/" });
-    assert.equal(
-      (await run(host, "/older/")).uri,
-      `${prefix}/older/index.html`,
-    );
-    assert.equal((await run(host, "/old")).uri, `${prefix}/old/index.html`);
-    assert.equal((await run(host, "/old/")).headers.location.value, "/new/");
-  });
-
-  test(`${host}: absent keys preserve page and asset file layout`, async () => {
-    const run = router({ "r:other:/current/": "/wrong/" });
+  test(`${host}: a path becomes its file name in the build`, async () => {
+    const run = router();
     for (const [uri, file] of [
       ["/", "/index.html"],
       ["/current/", "/current/index.html"],
@@ -96,23 +59,30 @@ for (const [host, namespace, prefix] of [
       ["/v1.0/current", "/v1.0/current/index.html"],
       ["/assets/site.css", "/assets/site.css"],
       ["/current/index.html", "/current/index.html"],
+      ["/old/page/2/", "/old/page/2/index.html"],
     ]) {
       assert.equal((await run(host, uri)).uri, prefix + file);
+      assert.equal(`/${redirectObjectKey(uri)}`, file);
     }
   });
 
   test(`${host}: store failures remain errors`, async () => {
-    const failure = new Error("KVS unavailable");
     await assert.rejects(
-      router({}, { existsError: failure })(host, "/current/"),
-      /KVS unavailable/,
-    );
-    await assert.rejects(
-      router({ [`r:${namespace}:/old/`]: "/new/" }, { getError: failure })(
+      router({}, { existsError: new Error("KVS unavailable") })(
         host,
-        "/old/",
+        "/current/",
       ),
       /KVS unavailable/,
+    );
+  });
+
+  test(`${host}: redirects are never read from the store`, async () => {
+    const keys = [];
+    await router({}, { onKey: (key) => keys.push(key) })(host, "/old/page/2/");
+    assert.ok(keys.length > 0);
+    assert.deepEqual(
+      keys.filter((key) => key.startsWith("r:")),
+      [],
     );
   });
 }
@@ -125,17 +95,6 @@ test("apex canonicalization preserves the original path and repeated query value
   assert.equal(
     response.headers.location.value,
     "https://www.example.org/old/?tag=one&tag=two",
-  );
-});
-
-test("apex uses production redirects when it is the canonical host", async () => {
-  const run = router(
-    { "r:prod-one:/old/": "/new/" },
-    { canonicalHost: "example.org" },
-  );
-  assert.equal(
-    (await run("example.org", "/old/")).headers.location.value,
-    "/new/",
   );
 });
 
@@ -157,10 +116,9 @@ test("unrelated domains and malformed preview hosts cannot read the origin", asy
 });
 
 test("host selection is case-insensitive", async () => {
-  const run = router({ "r:pr-42:/old/": "/new/" });
   assert.equal(
-    (await run("PR-42.PREVIEW.EXAMPLE.ORG", "/old/")).headers.location.value,
-    "/new/",
+    (await router()("PR-42.PREVIEW.EXAMPLE.ORG", "/old/")).uri,
+    "/pr-42/build/old/index.html",
   );
 });
 

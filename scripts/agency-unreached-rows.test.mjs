@@ -199,7 +199,17 @@ test("unreached related rows render as text and rosters list one entry per perso
       configFile: false,
       site: "https://www.policeconduct.org",
       build: { inlineStylesheets: "never" },
-      vite: { resolve: { alias: { "#src": path.join(root, "src") } } },
+      vite: {
+        resolve: {
+          alias: {
+            "#src/lib/data/page-identity.js": path.join(
+              root,
+              "scripts/page-identity-fixture.mjs",
+            ),
+            "#src": path.join(root, "src"),
+          },
+        },
+      },
     });
     const html = async (name) =>
       readFile(path.join(fixture, "dist", name, "index.html"), "utf8");
@@ -358,7 +368,17 @@ test("federal agency topic cards link only to published topic pages", async () =
       configFile: false,
       site: "https://www.policeconduct.org",
       build: { inlineStylesheets: "never" },
-      vite: { resolve: { alias: { "#src": path.join(root, "src") } } },
+      vite: {
+        resolve: {
+          alias: {
+            "#src/lib/data/page-identity.js": path.join(
+              root,
+              "scripts/page-identity-fixture.mjs",
+            ),
+            "#src": path.join(root, "src"),
+          },
+        },
+      },
     });
     const html = await readFile(
       path.join(fixture, "dist/federal-agency/index.html"),

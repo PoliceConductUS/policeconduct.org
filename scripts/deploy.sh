@@ -84,7 +84,10 @@ if [[ "${skip_build}" == false ]]; then
   fi
 fi
 
-npm run validate:redirects
+if [[ "${environment}" == prod ]]; then
+  # A bad redirect set stops the deploy before the upload.
+  node scripts/build-redirects.mjs "$(cat .release/id)" --derive
+fi
 args=()
 if [[ "${dry_run}" == true ]]; then args+=(--dry-run); fi
 CLOUDFRONT_DIST_ID="${distribution}" bash scripts/upload-release.sh "${namespace}" "${bucket}" "${data_bucket}" "${store}" ${args[@]+"${args[@]}"}

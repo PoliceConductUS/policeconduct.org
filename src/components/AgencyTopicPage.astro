@@ -9,6 +9,7 @@ const {
   topicLabel,
   topicSlug,
   description,
+  items,
 } = Astro.props as {
   currentPage?: number;
   data: {
@@ -23,6 +24,8 @@ const {
     placePath?: string;
   };
   description: string;
+  /** The pages this list page links to, in page order. */
+  items?: { href: string; name: string }[];
   topicLabel: string;
   topicSlug: string;
 };
@@ -37,6 +40,7 @@ const structuredData = buildCollectionPage({
   pageUrl: new URL(pagePath, siteUrl).toString(),
   name: `${agencyDisplayName} ${topicLabel} | PoliceConduct.org`,
   description,
+  items,
 });
 ---
 

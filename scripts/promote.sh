@@ -27,13 +27,10 @@ prefix="${release_id}"
 if [[ "${namespace}" != prod ]]; then prefix="${namespace}"; fi
 aws s3api head-object --bucket "${RELEASE_DATA_BUCKET}" --key "builds/${release_id}/data/dynamic.json" >/dev/null
 aws s3api head-object --bucket "${S3_BUCKET}" --key "${prefix}/build/index.html" >/dev/null
-redirects="$(mktemp)"
-trap 'rm -f "${redirects}"' EXIT
-aws s3 cp "s3://${S3_BUCKET}/${prefix}/build/_redirect-map.json" "${redirects}" --only-show-errors
-aws s3 cp "${redirects}" "s3://${S3_BUCKET}/${prefix}/redirect/_redirect-map.json" --content-type application/json --only-show-errors
-node scripts/load-redirects.mjs "${KVS_ARN}" "r:${prefix}:" "${redirects}"
-
 if [[ "${namespace}" == prod ]]; then
+  # The redirect build writes this list last, so it marks a complete set.
+  aws s3api head-object --bucket "${S3_BUCKET}" --key "${prefix}/redirect/_redirect-map.json" >/dev/null
+
   # CloudFront fetches its configured error document directly from the origin.
   aws s3 cp "s3://${S3_BUCKET}/${prefix}/build/404.html" "s3://${S3_BUCKET}/404.html" --only-show-errors
   etag="$(aws cloudfront-keyvaluestore describe-key-value-store --kvs-arn "${KVS_ARN}" --query ETag --output text)"

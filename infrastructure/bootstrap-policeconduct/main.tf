@@ -43,6 +43,8 @@ locals {
   certificate_san_names                = concat([local.release_wildcard_domain], local.include_www ? [local.www_domain] : [])
   origin_id                            = "s3-${local.site_bucket_name}"
   preview_origin_id                    = "s3-${local.preview_bucket_name}"
+  redirect_origin_id                   = "s3-${local.site_bucket_name}-redirect"
+  preview_redirect_origin_id           = "s3-${local.preview_bucket_name}-redirect"
   forms_api_origin_id                  = "forms-api-prod-url"
   forms_api_preview_origin_id          = "forms-api-preview-url"
   forms_api_origin_domain_name         = trimsuffix(replace(aws_lambda_function_url.forms_api_prod.function_url, "https://", ""), "/")
@@ -169,8 +171,8 @@ locals {
     "frame-ancestors 'self';",
     "form-action 'self';",
     # NOTE: Disqus sources are intentionally still allowed here even though the
-    # Disqus embed was removed from the site. This response-headers policy is
-    # SHARED by the preview and prod CloudFront distributions, and prod has not
+    # Disqus embed was removed from the site. This value is SHARED by the
+    # preview and prod response-headers policies, and prod has not
     # yet dropped Disqus. Removing the Disqus allowances now would tighten prod's
     # CSP too and could break any Disqus still live there. Leaving them is inert
     # (an unused allowance never breaks anything). Drop these when this branch
@@ -1992,7 +1994,7 @@ data "aws_iam_policy_document" "github_actions_permissions" {
   # The KeyValueStore data plane is a separate service prefix from cloudfront:*,
   # so CloudFrontAccess above does not reach it. Without this statement the
   # preview cleanup workflow's redirect-pruning step fails with AccessDenied
-  # (INS-106). These three actions are exactly what scripts/load-redirects.mjs
+  # (INS-106). These three actions are exactly what scripts/cleanup-preview.mjs
   # invokes: list-keys, describe-key-value-store (for the ETag), and update-keys.
   #
   # Preview store only. No CI workflow deploys production, and the site store
@@ -2375,7 +2377,7 @@ resource "aws_cloudfront_function" "index_rewrite" {
 
 resource "aws_cloudfront_response_headers_policy" "site_security_headers" {
   name    = local.site_security_headers_policy_name
-  comment = "Security headers for ${var.domain_name} site and preview distributions."
+  comment = "Security headers for ${var.domain_name} production hosts."
 
   custom_headers_config {
     items {
@@ -2425,6 +2427,116 @@ resource "aws_cloudfront_response_headers_policy" "site_security_headers" {
   }
 }
 
+resource "aws_cloudfront_response_headers_policy" "preview_security_headers" {
+  name    = "${var.project_name}-preview-security-headers"
+  comment = "Security headers for preview hosts, which must not be indexed."
+
+  custom_headers_config {
+    items {
+      header   = "X-Robots-Tag"
+      override = true
+      value    = "noindex, nofollow"
+    }
+
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      override = true
+      value    = "same-origin"
+    }
+
+    items {
+      header   = "Permissions-Policy"
+      override = true
+      value    = local.permissions_policy
+    }
+
+    items {
+      header   = "X-Permitted-Cross-Domain-Policies"
+      override = true
+      value    = "none"
+    }
+  }
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = local.content_security_policy
+      override                = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "SAMEORIGIN"
+      override     = true
+    }
+
+    referrer_policy {
+      override        = true
+      referrer_policy = "strict-origin-when-cross-origin"
+    }
+
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      override                   = true
+    }
+  }
+}
+
+# Both distributions ask the site bucket for a page first. When it is missing,
+# the origin group sends the same path to the redirect origin: the same bucket
+# with a header that tells lambdas/redirect-origin to look in <folder>/redirect/.
+# functions/viewer-response.js turns the file it finds into a 301.
+data "archive_file" "redirect_origin" {
+  type        = "zip"
+  source_file = "${path.module}/lambdas/redirect-origin/index.mjs"
+  output_path = "${path.module}/lambdas/redirect-origin.zip"
+}
+
+data "aws_iam_policy_document" "redirect_origin_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com", "edgelambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "redirect_origin" {
+  name               = "${var.project_name}-redirect-origin"
+  assume_role_policy = data.aws_iam_policy_document.redirect_origin_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "redirect_origin_logs" {
+  role       = aws_iam_role.redirect_origin.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# Lambda@Edge accepts only numbered versions in us-east-1.
+resource "aws_lambda_function" "redirect_origin" {
+  provider         = aws.us_east_1
+  function_name    = "${var.project_name}-redirect-origin"
+  role             = aws_iam_role.redirect_origin.arn
+  handler          = "index.handler"
+  runtime          = var.lambda_nodejs_runtime
+  filename         = data.archive_file.redirect_origin.output_path
+  source_code_hash = data.archive_file.redirect_origin.output_base64sha256
+  publish          = true
+  timeout          = 5
+}
+
+resource "aws_cloudfront_function" "viewer_response" {
+  name    = "${var.project_name}-viewer-response"
+  runtime = "cloudfront-js-2.0"
+  comment = "Answer a redirect file with a 301 to the path it holds."
+  publish = true
+
+  code = file("${path.module}/functions/viewer-response.js")
+}
+
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -2439,7 +2551,33 @@ resource "aws_cloudfront_distribution" "site" {
     domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
     origin_id                = local.origin_id
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
 
+  origin {
+    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
+    origin_id                = local.redirect_origin_id
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+
+    custom_header {
+      name  = "x-site-origin"
+      value = "redirect"
+    }
+  }
+
+  origin_group {
+    origin_id = "page-or-redirect"
+
+    failover_criteria {
+      status_codes = [403, 404]
+    }
+
+    member {
+      origin_id = local.origin_id
+    }
+
+    member {
+      origin_id = local.redirect_origin_id
+    }
   }
 
   origin {
@@ -2455,7 +2593,7 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   default_cache_behavior {
-    target_origin_id       = local.origin_id
+    target_origin_id       = "page-or-redirect"
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
@@ -2467,6 +2605,16 @@ resource "aws_cloudfront_distribution" "site" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.index_rewrite.arn
+    }
+
+    function_association {
+      event_type   = "viewer-response"
+      function_arn = aws_cloudfront_function.viewer_response.arn
+    }
+
+    lambda_function_association {
+      event_type = "origin-request"
+      lambda_arn = aws_lambda_function.redirect_origin.qualified_arn
     }
   }
 
@@ -2514,8 +2662,7 @@ resource "aws_cloudfront_distribution" "site" {
   }
 }
 
-# Preview uses the same router as production with a separate redirect store.
-# Keys are r:<label>:<path> = <target>, loaded from the build's _redirect-map.json.
+# Preview uses the same router as production with a separate key value store.
 resource "aws_cloudfront_key_value_store" "preview_redirects" {
   name    = "${var.project_name}-preview-redirects"
   comment = "Redirect maps for preview builds using the shared site router."
@@ -2538,22 +2685,6 @@ resource "aws_cloudfront_function" "preview_router" {
   }
 }
 
-# Non-canonical preview hosts must not be indexed. Build-once means the same HTML
-# also serves the canonical apex on the prod distribution, so this is applied at
-# the edge here and is NOT attached to the prod distribution.
-resource "aws_cloudfront_function" "preview_noindex" {
-  name    = "${var.project_name}-preview-noindex"
-  runtime = "cloudfront-js-2.0"
-  comment = "Mark preview responses noindex (non-canonical hosts)."
-  publish = true
-
-  code = file("${path.module}/functions/noindex.js")
-
-  tags = {
-    Environment = "preview"
-  }
-}
-
 resource "aws_cloudfront_distribution" "preview" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -2568,7 +2699,33 @@ resource "aws_cloudfront_distribution" "preview" {
     domain_name              = aws_s3_bucket.preview.bucket_regional_domain_name
     origin_id                = local.preview_origin_id
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
 
+  origin {
+    domain_name              = aws_s3_bucket.preview.bucket_regional_domain_name
+    origin_id                = local.preview_redirect_origin_id
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+
+    custom_header {
+      name  = "x-site-origin"
+      value = "redirect"
+    }
+  }
+
+  origin_group {
+    origin_id = "page-or-redirect"
+
+    failover_criteria {
+      status_codes = [403, 404]
+    }
+
+    member {
+      origin_id = local.preview_origin_id
+    }
+
+    member {
+      origin_id = local.preview_redirect_origin_id
+    }
   }
 
   origin {
@@ -2584,14 +2741,14 @@ resource "aws_cloudfront_distribution" "preview" {
   }
 
   default_cache_behavior {
-    target_origin_id       = local.preview_origin_id
+    target_origin_id       = "page-or-redirect"
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
     compress               = true
     cache_policy_id        = data.aws_cloudfront_cache_policy.managed_caching_optimized.id
 
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.site_security_headers.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.preview_security_headers.id
 
     function_association {
       event_type   = "viewer-request"
@@ -2600,7 +2757,12 @@ resource "aws_cloudfront_distribution" "preview" {
 
     function_association {
       event_type   = "viewer-response"
-      function_arn = aws_cloudfront_function.preview_noindex.arn
+      function_arn = aws_cloudfront_function.viewer_response.arn
+    }
+
+    lambda_function_association {
+      event_type = "origin-request"
+      lambda_arn = aws_lambda_function.redirect_origin.qualified_arn
     }
   }
 
@@ -2658,7 +2820,7 @@ data "aws_iam_policy_document" "site_bucket_policy" {
     }
 
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*/build/*", "${aws_s3_bucket.site.arn}/*/override/*", "${aws_s3_bucket.site.arn}/404.html"]
+    resources = ["${aws_s3_bucket.site.arn}/*/build/*", "${aws_s3_bucket.site.arn}/*/override/*", "${aws_s3_bucket.site.arn}/*/redirect/*", "${aws_s3_bucket.site.arn}/404.html"]
 
     condition {
       test     = "StringEquals"
@@ -2689,7 +2851,7 @@ data "aws_iam_policy_document" "preview_bucket_policy" {
     }
 
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.preview.arn}/*/build/*", "${aws_s3_bucket.preview.arn}/*/override/*", "${aws_s3_bucket.preview.arn}/404.html"]
+    resources = ["${aws_s3_bucket.preview.arn}/*/build/*", "${aws_s3_bucket.preview.arn}/*/override/*", "${aws_s3_bucket.preview.arn}/*/redirect/*", "${aws_s3_bucket.preview.arn}/404.html"]
 
     condition {
       test     = "StringEquals"

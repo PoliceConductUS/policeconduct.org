@@ -36,142 +36,221 @@ function initializeRepository(dir) {
   return git("rev-parse", "HEAD");
 }
 
-for (const [name, script, args, builds] of [
-  ["preview sync", "deploy.sh", ["preview", "--skip-build"], false],
-  ["preview build", "deploy.sh", ["preview"], true],
-  ["production build", "deploy.sh", ["prod"], true],
-  ["production existing build", "deploy.sh", ["prod", "--skip-build"], false],
-]) {
-  for (const fails of [true, false]) {
-    test(`${name}: ${fails ? "failed coverage stops publishing" : "coverage precedes publishing"}`, () => {
-      const root = mkdtempSync(
-        join(resolve(tmpdir()), "deploy-release-guard-"),
+function deploy(args, { fail = "", previewName = "" } = {}) {
+  const dir = mkdtempSync(join(resolve(tmpdir()), "redirect-deploy-"));
+  try {
+    for (const name of ["scripts", "dist", "bin", ".release", ".release/data"])
+      mkdirSync(join(dir, name));
+    for (const name of [
+      "deploy.sh",
+      "upload-release.sh",
+      "promote.sh",
+      "release-files.mjs",
+      "terraform-outputs.mjs",
+    ]) {
+      writeFileSync(
+        join(dir, "scripts", name),
+        readFileSync(resolve("scripts", name)),
       );
-      try {
-        mkdirSync(join(root, "scripts"));
-        mkdirSync(join(root, "bin"));
-        mkdirSync(join(root, "dist"));
-        writeFileSync(join(root, "dist/index.html"), "fixture");
-        mkdirSync(join(root, ".release/data"), { recursive: true });
-        writeFileSync(join(root, ".release/data/index.json"), "{}");
-        writeFileSync(
-          join(root, ".release/data/alias.json"),
-          JSON.stringify({ CoverageLink: {} }),
-        );
-        writeFileSync(join(root, ".release/data/dynamic.json"), "{}");
-        const preview = name.startsWith("preview");
-        let releaseId;
-        for (const file of [
-          "deploy.sh",
-          "upload-release.sh",
-          "release-files.mjs",
-          "terraform-outputs.mjs",
-        ]) {
-          copyFileSync(
-            new URL(file, import.meta.url),
-            join(root, "scripts", file),
-          );
-        }
-        releaseId = initializeRepository(root);
-        writeFileSync(join(root, ".release/id"), releaseId);
-        writeFileSync(
-          join(root, ".release/source.json"),
-          JSON.stringify({
-            commit: releaseId,
-            branch: preview ? "feature" : "main",
-            pr: preview ? "123" : null,
-          }),
-        );
-        const seal = spawnSync(
-          process.execPath,
-          ["scripts/release-files.mjs", "--record", releaseId],
-          { cwd: root },
-        );
-        assert.equal(seal.status, 0, seal.stderr.toString());
-        const log = join(root, "calls");
-        writeFileSync(log, "");
-        for (const [command, body] of Object.entries({
-          git: 'exec /usr/bin/git "$@"',
-          npm: 'echo "npm $*" >> "$CALL_LOG"\nif [[ "$*" == "run validate:redirects" ]]; then exit "$COVERAGE_EXIT"; fi',
-          aws: 'echo "aws $*" >> "$CALL_LOG"\nexit 71',
-          node: 'if [[ "$1" == scripts/release-files.mjs || "$1" == scripts/terraform-outputs.mjs ]]; then exec "$TEST_NODE" "$@"; fi\necho "node $*" >> "$CALL_LOG"\nexit 72',
-        })) {
-          writeFileSync(
-            join(root, "bin", command),
-            `#!/usr/bin/env bash\n${body}\n`,
-            { mode: 0o755 },
-          );
-        }
-        const result = spawnSync(
-          "bash",
-          [join(root, "scripts", script), ...args],
-          {
-            encoding: "utf8",
-            env: {
-              ...process.env,
-              // Shell startup files must not replace the fixture command PATH.
-              BASH_ENV: "/dev/null",
-              ENV: "/dev/null",
-              PATH: `${join(root, "bin")}:${process.env.PATH}`,
-              TEST_NODE: process.execPath,
-              CALL_LOG: log,
-              COVERAGE_EXIT: fails ? "42" : "0",
-              PR_NUMBER: preview ? "123" : "",
-              RELEASE_DATA_BUCKET: "fixture-data",
-              // A production deploy must not need preview outputs.
-              ...(preview
-                ? {
-                    RELEASE_DATA_BUCKET_PREVIEW: "fixture-preview-data",
-                    S3_BUCKET_PREVIEW: "fixture-preview",
-                    KVS_ARN_PREVIEW: "fixture-preview-kvs",
-                    CLOUDFRONT_DIST_PREVIEW: "fixture-preview-dist",
-                  }
-                : {}),
-              S3_BUCKET: "fixture-production",
-              KVS_ARN: "fixture-production-kvs",
-              CLOUDFRONT_DIST_ID: "fixture-production-dist",
-              GIT_COMMIT_SHA: "fixture",
-              GIT_COMMIT_DIRTY: "0",
-              SYNC_MAX_ATTEMPTS: "1",
-            },
-          },
-        );
-        const calls = readFileSync(log, "utf8").trim().split("\n");
-        const expected = [
-          ...(builds ? ["npm run build"] : []),
-          "npm run validate:redirects",
-        ];
-        assert.deepEqual(
-          calls.slice(0, expected.length),
-          expected,
-          result.stdout + result.stderr,
-        );
-        if (fails) {
-          assert.equal(result.status, 42, result.stderr);
-          assert.deepEqual(
-            calls,
-            expected,
-            "No AWS or redirect loader calls may occur",
-          );
-        } else {
-          assert.equal(result.status, 71, result.stdout + result.stderr);
-          assert.match(
-            calls[expected.length],
-            new RegExp(
-              "aws s3 sync dist/ s3://fixture-" +
-                (preview ? "preview" : "production") +
-                "/" +
-                (preview ? "pr-123" : releaseId) +
-                "/build/",
-            ),
-          );
-        }
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    });
+    }
+    const releaseId = initializeRepository(dir);
+    writeFileSync(join(dir, ".release/id"), releaseId);
+    writeFileSync(
+      join(dir, ".release/source.json"),
+      JSON.stringify({
+        commit: releaseId,
+        branch: args[0] === "preview" ? "feature" : "main",
+        pr: null,
+      }),
+    );
+    writeFileSync(join(dir, ".release/data/index.json"), "{}");
+    writeFileSync(
+      join(dir, ".release/data/alias.json"),
+      JSON.stringify({ CoverageLink: {} }),
+    );
+    writeFileSync(join(dir, ".release/data/dynamic.json"), "{}");
+    writeFileSync(join(dir, "dist/index.html"), "content");
+    const seal = spawnSync(
+      process.execPath,
+      ["scripts/release-files.mjs", "--record", releaseId],
+      { cwd: dir },
+    );
+    assert.equal(seal.status, 0, seal.stderr.toString());
+    const log = join(dir, "calls");
+    writeFileSync(log, "");
+    // Each fake command logs its call. FAIL names the one call that fails.
+    for (const [command, pass] of Object.entries({
+      npm: "",
+      aws: "",
+      node: 'if [[ "$1" == scripts/release-files.mjs || "$1" == scripts/terraform-outputs.mjs || "$1" == -e ]]; then exec "$TEST_NODE" "$@"; fi',
+    }))
+      writeFileSync(
+        join(dir, "bin", command),
+        `#!/usr/bin/env bash
+${pass}
+printf '%s\\n' "${command} $*" >> "$TEST_LOG"
+if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
+`,
+        { mode: 0o755 },
+      );
+    const result = spawnSync(
+      "bash",
+      [join(dir, "scripts", "deploy.sh"), ...args],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          // Shell startup files must not replace the fixture command PATH.
+          BASH_ENV: "/dev/null",
+          ENV: "/dev/null",
+          PATH: `${dir}/bin:${process.env.PATH}`,
+          TEST_NODE: process.execPath,
+          TEST_LOG: log,
+          FAIL: fail,
+          TMPDIR: dir,
+          GIT_COMMIT_SHA: "0123456789ab",
+          GIT_COMMIT_DIRTY: "false",
+          RELEASE_DATA_BUCKET: "private-prod",
+          S3_BUCKET: "prod",
+          CLOUDFRONT_DIST_ID: "prod-dist",
+          KVS_ARN: "prod-kvs",
+          PR_NUMBER: "12",
+          PREVIEW_NAME: previewName,
+          // A production deploy must complete without preview outputs.
+          ...(args[0] === "preview"
+            ? {
+                RELEASE_DATA_BUCKET_PREVIEW: "private-preview",
+                S3_BUCKET_PREVIEW: "preview",
+                CLOUDFRONT_DIST_PREVIEW: "preview-dist",
+                KVS_ARN_PREVIEW: "preview-kvs",
+              }
+            : {}),
+          SYNC_MAX_ATTEMPTS: "1",
+        },
+      },
+    );
+    return {
+      ...result,
+      releaseId,
+      calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
+
+const derive = (id) => `node scripts/build-redirects.mjs ${id} --derive`;
+const write = (id) => `node scripts/build-redirects.mjs ${id} --write`;
+
+for (const [args, folder, bucket, selected] of [
+  [["preview"], () => "pr-12", "preview", false],
+  [["preview", "--skip-build"], () => "pr-12", "preview", false],
+  [["prod"], (id) => id, "prod", true],
+  [["prod", "--skip-build"], (id) => id, "prod", true],
+]) {
+  test(`deploy ${args.join(" ")} uploads the site, then the private data, then publishes`, () => {
+    const { releaseId, status, stderr, calls } = deploy(args);
+    assert.equal(status, 0, stderr);
+    const site = `s3://${bucket}/${folder(releaseId)}`;
+    const data = `s3://private-${bucket}/builds/${releaseId}/data/`;
+    const expected = [
+      ...(args.includes("--skip-build") ? [] : ["npm run build"]),
+      ...(selected ? [derive(releaseId)] : []),
+      `aws s3 sync dist/ ${site}/build/`,
+      `aws s3 sync .release/data/ ${data} --no-overwrite --exclude dynamic.json`,
+      `aws s3 sync .release/data/ ${data} --no-overwrite --exclude * --include dynamic.json`,
+      ...(selected ? [write(releaseId)] : []),
+      `aws s3api head-object --bucket private-${bucket}`,
+      `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/build/index.html`,
+      ...(selected
+        ? [
+            `aws s3api head-object --bucket prod --key ${releaseId}/redirect/_redirect-map.json`,
+            `aws s3 cp ${site}/build/404.html s3://prod/404.html`,
+            "aws cloudfront-keyvaluestore describe-key-value-store",
+            `aws cloudfront-keyvaluestore update-keys`,
+          ]
+        : []),
+      `aws cloudfront create-invalidation --distribution-id ${bucket}-dist`,
+    ];
+    assert.equal(calls.length, expected.length, calls.join("\n"));
+    expected.forEach((start, index) =>
+      assert.ok(calls[index].startsWith(start), `${calls[index]} | ${start}`),
+    );
+    if (selected) {
+      assert.ok(calls.every((call) => !call.includes("preview")));
+      assert.ok(
+        calls.at(-2).includes(`[{"Key":"current","Value":"${releaseId}"}]`),
+      );
+    }
+  });
+}
+
+for (const [fail, reached] of [
+  ["--derive", "no upload"],
+  ["s3 sync dist/", "no redirect write"],
+  ["--write", "no promotion"],
+  ["redirect/_redirect-map.json", "no new release on www"],
+]) {
+  test(`production stops when "${fail}" fails: ${reached}`, () => {
+    const { status, calls, stderr } = deploy(["prod", "--skip-build"], {
+      fail,
+    });
+    assert.equal(status, 42, stderr);
+    assert.ok(calls.at(-1).includes(fail));
+    assert.ok(!calls.some((call) => call.includes("update-keys")));
+  });
+}
+
+test("a failed preview upload publishes nothing", () => {
+  const { status, calls } = deploy(["preview", "--skip-build"], {
+    fail: "s3 sync dist/",
+  });
+  assert.equal(status, 42);
+  assert.equal(calls.length, 1);
+});
+
+test("a production dry run derives and checks redirects and writes nothing", () => {
+  const { releaseId, status, stderr, calls } = deploy([
+    "prod",
+    "--skip-build",
+    "--dry-run",
+  ]);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(calls, [derive(releaseId)]);
+});
+
+test("named preview deploys reject reserved and oversized labels", () => {
+  for (const previewName of ["prod", "a".repeat(64)]) {
+    const result = deploy(["preview", "--skip-build"], { previewName });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Invalid or reserved preview host label/);
+    assert.deepEqual(result.calls, []);
+  }
+});
+
+test("main is an ordinary named preview", () => {
+  const result = deploy(["preview", "--skip-build"], { previewName: "main" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    result.calls[0].startsWith("aws s3 sync dist/ s3://preview/main/build/"),
+  );
+});
+
+test("deploy refuses a missing environment or an unknown argument before any call", () => {
+  for (const args of [[], ["--skip-build"], ["prod", "--force"]]) {
+    const result = deploy(args);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Usage: deploy\.sh <environment>/);
+    assert.deepEqual(result.calls, []);
+  }
+});
+
+test("deploy stops before any call when an environment has no Terraform outputs", () => {
+  const result = deploy(["staging", "--skip-build"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /S3_BUCKET_STAGING/);
+  assert.deepEqual(result.calls, []);
+});
 
 test("successful builds bind matching folder IDs to the site and private roster; failed builds cannot deploy", () => {
   const dir = mkdtempSync(join(resolve(tmpdir()), "build-release-"));
@@ -447,7 +526,6 @@ test("promote.sh replaces the bucket-root 404 page only for the production names
         new URL("promote.sh", import.meta.url),
         join(dir, "scripts/promote.sh"),
       );
-      writeFileSync(join(dir, "scripts/load-redirects.mjs"), "");
       writeFileSync(
         join(dir, "bin/aws"),
         '#!/bin/sh\necho "$*" >> "$AWS_LOG"\necho etag\n',

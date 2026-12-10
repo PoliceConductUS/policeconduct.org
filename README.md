@@ -467,8 +467,12 @@ Use `npm run analytics:pull`, `npm run analytics:compare`, and `npm run analytic
 
 Run `npm run deploy -- preview` with `PR_NUMBER` or `PREVIEW_NAME` to publish under the preview hostname's folder. For example, `PREVIEW_NAME=gfn` uploads to `gfn/build/`. Run `npm run deploy -- prod` from main to upload to the full commit folder in the production site bucket. Both require a clean repository. Uploading an existing build also requires its recorded commit to match the current commit.
 
-Hosting stores originals at `<folder>/build/`, published replacements at `<folder>/override/`, and the redirect manifest at `<folder>/redirect/_redirect-map.json`. Uploading a build leaves its overrides intact. Private records remain in the private release-data bucket.
+Hosting stores originals at `<folder>/build/`, published replacements at `<folder>/override/`, and redirects at `<folder>/redirect/`: one empty file per old URL that holds its new path, and their list, `_redirect-map.json`. Uploading a build leaves its overrides and redirects intact. Private records remain in the private release-data bucket.
 
+`npm run deploy -- prod` also builds the redirects: it compares the sitemap of `www` with the new build, stops before the upload if a URL is unaccounted for ([Accounting for missing URLs](docs/route-coverage.md)), and writes the redirects after the pages. A preview deploy does not.
+
+- `npm run redirects:build:preview -- <pr-number>` builds the redirects of a deployed preview.
+- `npm run redirects:build -- <commit>` builds the redirects of a production build that is still in `dist/`.
 - `npm run deploy:promote -- <folder>` selects a completed site-bucket folder and invalidates CloudFront.
 - `npm run deploy:delete -- <folder>` removes a retired site-bucket folder and its private records/markers. It refuses the live production folder and stops if the production pointer cannot be read.
 

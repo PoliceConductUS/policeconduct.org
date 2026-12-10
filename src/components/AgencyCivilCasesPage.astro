@@ -52,6 +52,9 @@ const formatDate = (value?: string | null) =>
   data={data}
   topicLabel="Civil Cases"
   topicSlug="civil-cases"
+  items={[...pageRows, ...otherJobPageRows].flatMap((row) =>
+    row.caseUrl ? [{ href: row.caseUrl, name: row.title || row.slug }] : [],
+  )}
   description={`${rows.length.toLocaleString("en-US")} civil cases tied to this agency's personnel records.`}
 >
   {rows.length ? (

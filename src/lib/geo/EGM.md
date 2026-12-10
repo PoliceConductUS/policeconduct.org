@@ -31,4 +31,3 @@ Static United States geography data used to draw state maps and to enumerate sta
 ## Verification
 
 - Run: `npm run test:e2e` (`tests/e2e/home-map.spec.ts` covers the home-page state map, which is drawn from `us-state-paths.ts` and `states.ts`)
-- `npm run test:redirects` does not test this directory: `scripts/generate-redirect-map.test.mjs` writes its own stub `src/lib/geo/states.ts` into a temporary folder instead of loading the real file.

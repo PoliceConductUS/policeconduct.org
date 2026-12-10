@@ -137,11 +137,11 @@ An override SHALL serve wherever its folder is served: on the apex and canonical
 
 ### Requirement: Non-production hosts are not indexed
 
-The system SHALL send `X-Robots-Tag: noindex, nofollow` on every page and redirect the preview distribution serves and SHALL answer `/robots.txt` with deny-all on every named preview and release host.
+The system SHALL send `X-Robots-Tag: noindex, nofollow` on every preview distribution response except `/api/*` and SHALL answer `/robots.txt` with deny-all on every named preview and release host.
 
 #### Scenario: Preview distribution response
 
-- **WHEN** a page or a redirect is served by the preview distribution
+- **WHEN** a page, a redirect or a 404 is served by the preview distribution
 - **THEN** it carries `X-Robots-Tag: noindex, nofollow`
 
 #### Scenario: robots.txt on a non-production host

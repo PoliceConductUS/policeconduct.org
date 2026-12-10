@@ -1,5 +1,5 @@
 // Shared CloudFront viewer-request router (runtime cloudfront-js-2.0).
-// Terraform renders these hosts; each function associates its own redirect KVS.
+// Terraform renders these hosts; each function associates its own key value store.
 import cf from "cloudfront";
 
 const apexHost = "${domain_name}";
@@ -26,24 +26,6 @@ function redirect(to, querystring) {
     statusDescription: "Moved Permanently",
     headers: { location: { value: to + querySuffix(querystring) } },
   };
-}
-
-async function mappedTarget(namespace, uri) {
-  const keyPrefix = "r:" + namespace + ":";
-  if (await kvs.exists(keyPrefix + uri)) {
-    return await kvs.get(keyPrefix + uri);
-  }
-  // Probe terminal /* patterns from the longest path prefix to the shortest.
-  let slash = uri.lastIndexOf("/");
-  while (slash >= 0) {
-    const key = keyPrefix + uri.substring(0, slash + 1) + "*";
-    if (await kvs.exists(key)) {
-      return await kvs.get(key);
-    }
-    if (slash === 0) break;
-    slash = uri.lastIndexOf("/", slash - 1);
-  }
-  return null;
 }
 
 // CloudFront requires a global handler and invokes it outside this module.
@@ -121,10 +103,6 @@ async function handler(event) {
     )
   )
     return missing;
-  const target = await mappedTarget(releaseId, uri);
-  if (target !== null) {
-    return redirect(target, request.querystring);
-  }
 
   let path = uri;
   if (path.endsWith("/")) {

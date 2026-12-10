@@ -80,6 +80,11 @@ Shared library code for the Astro site. The files directly in this directory pro
 - `ORG_SOCIAL_LINKS` is an array of eight `SocialLink` entries, one per social platform, whose `iconId` values are `social-<name>` icon ids. `[org.ts:ORG_SOCIAL_LINKS]`
 - `ORG_SAME_AS` is the array of `href` values from `ORG_SOCIAL_LINKS`, in the same order. `[org.ts:ORG_SAME_AS]`
 
+### `page-identity.js`
+
+- `pageIdentities(rows)` returns the identity of every page in `public.page_path`, by path: `propertyID` is `policeconduct.org/<entity_kind>/` plus the page's path below its record's own page, and `value` is the record's ID. It throws when a record has no page of its own or two, when a page is not below it, or when two pages share an identity. `[page-identity.js:export function pageIdentities(rows)]`
+- `identityKey(identity)` returns one string for an identity. `[page-identity.js:export const identityKey]`
+
 ### `pagination.ts`
 
 - `PAGE_SIZE` is the number 50. `[pagination.ts:PAGE_SIZE = 50]`
@@ -291,6 +296,6 @@ Shared library code for the Astro site. The files directly in this directory pro
 - Run: `npm run test:contacts` (`tests/unit/contact-emails.test.mjs` covers `contact-emails.js`)
 - Run: `npm run test:media` (`scripts/video.test.mjs` covers `video.ts`; `scripts/personnel-photos.test.mjs` covers `personnel-photo-files.js`)
 - Run: `npm run test:data` (`scripts/report-detail.test.mjs` covers `report-detail.ts` and `video.ts`)
-- Run: `npm run test:redirects` (`scripts/generate-redirect-map.test.mjs` copies the real `video.ts` into its fixture; it replaces `db.js` with a stub, so it does not test `db.js`)
+- Run: `npm run test:redirects` (`src/lib/page-identity.test.mjs`)
 - Run: `npm run test:annotations` (`tests/unit/data-annotations.test.mjs` covers `normalizeAgencyHistory` in `data.js`)
 - Run: `npm run test:e2e` (specs under `tests/e2e/` use `withDb` from `db.js`; `tests/e2e/agency-status-presentation.spec.ts` covers `agency-status.ts`)

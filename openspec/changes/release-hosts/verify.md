@@ -214,14 +214,14 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
 
    `aws_cloudfront_function.preview_noindex` belongs to `atomic-sha-deploys`; leave it out when the preview apply in its task 7.1 already removed it. Read the expected plans of `atomic-sha-deploys` and `publish-release-news` before approving any other destroy.
 
-8. Apply. Run the step 7 command that matched the plan and answer `yes`. If the apply stops on certificate validation, read the `*.release.policeconduct.org` validation record, then rerun the same command:
+8. Run `npm run deploy -- prod` from this checkout first, so `www` has a release with redirect files (`atomic-sha-deploys/plan.md`, "Redirect cutover"). Then apply at once: run the step 7 command that matched the plan and answer `yes`. If the apply stops on certificate validation, read the `*.release.policeconduct.org` validation record, then rerun the same command:
 
    ```bash
    aws route53 list-resource-record-sets --hosted-zone-id "$(terraform -chdir=infrastructure/bootstrap-policeconduct output -raw route53_zone_id)" \
      --query "ResourceRecordSets[?contains(Name, 'release.policeconduct.org')]"
    ```
 
-9. Run `npm run deploy -- prod` from this checkout, so `www` gets a release with redirect files (`atomic-sha-deploys/plan.md`, "Redirect cutover"). Then invalidate both distributions and wait for them.
+9. Invalidate both distributions and wait for them.
 
    ```bash
    for dist in "$CLOUDFRONT_DIST_ID" "$CLOUDFRONT_DIST_PREVIEW"; do
@@ -276,7 +276,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     cp .env "$rollback/.env"
     cp infrastructure/bootstrap-policeconduct/terraform.tfvars "$rollback/infrastructure/bootstrap-policeconduct/terraform.tfvars"
     terraform -chdir="$rollback/infrastructure/bootstrap-policeconduct" init
-    TERRAFORM_APPROVED_DESTROYS=$'aws_cloudfront_function.preview_noindex\naws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.release_wildcard["A"]\naws_route53_record.release_wildcard["AAAA"]\naws_route53_record.acm_validation["*.release.policeconduct.org"]' \
+    TERRAFORM_APPROVED_DESTROYS=$'aws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.release_wildcard["A"]\naws_route53_record.release_wildcard["AAAA"]\naws_route53_record.acm_validation["*.release.policeconduct.org"]' \
       PHASE=full bash "$rollback/infrastructure/bootstrap-policeconduct/scripts/apply.sh" \
       -target=aws_cloudfront_function.index_rewrite \
       -target=aws_cloudfront_function.preview_router \

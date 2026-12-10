@@ -11,6 +11,8 @@
 - **Folder** (`<folder>`): the top-level folder a host serves. It is the release ID in the production site bucket and the host label, such as `pr-58`, in the preview site bucket.
 - **Release data bucket**: the private bucket that holds `builds/<release-id>/build/` (build-owned: the completion marker `release.json` and any build artifacts for the daily job) and `builds/<release-id>/data/` (daily job only). There is one per distribution; the preview one holds only preview builds' files.
 - **Override**: a page the release API publishes into `<release-id>/override/` after the release is promoted.
+- **Page in the target**: a path whose HTML file is in the target build's `dist/`.
+- **Aged out** (`aged_out`): the status of a `page_path` row for a page intake no longer publishes, for example because its agency is no longer selected. The site does not build the page.
 - **Redirect file**: an empty S3 object in `<folder>/redirect/` that holds the new path of an old URL in its metadata.
 - **Release API**: the `release_api` Lambda (`infrastructure/bootstrap-policeconduct/lambdas/release-api/`, defined in `release.tf`), with operations `release-snapshot` and `publish-page`. The daily job calls it.
 - **Intake**: the separate data-import application that loads the site's database. The **daily job** is intake's daily news job (`.github/workflows/discover-news.yml` in the intake repository). It writes `builds/<release-id>/data/` and publishes overrides through the release API.
@@ -33,7 +35,7 @@ Router behavior is tested in `scripts/cloudfront-router.test.mjs`; deploy orderi
 
 A build folder `<release-id>/build/` changes only when the same commit is rebuilt and uploaded again (see Rebuilding a commit). After promotion, two things change a release outside a deploy: the release API writes `<release-id>/override/` objects and `o:<release-id>:` keys (a per-release overlay), and the daily job writes `builds/<release-id>/data/` in the production release data bucket (through the `intake_news` role in `infrastructure/bootstrap-policeconduct/release.tf`). Promotion invalidates `/*` because the error page and overrides change outside the cache key. Each bucket has one root `404.html`. Production promotion writes the production one; Terraform writes the preview one (`infrastructure/bootstrap-policeconduct/preview-entrypoints.tf`).
 
-`openspec/changes/release-hosts/` is in the same PR (#58). It adds release-host requirements (exact folder, forms origins, analytics and Sentry off, certificate and DNS) to `deploy-hosting`. Its router and Terraform code is already in this branch. One Terraform apply after merge publishes both changes, and this change archives first.
+`openspec/changes/release-hosts/` is in the same PR (#58). Its preview router is already live (the Terraform plan of 2026-12-10 shows no change to it). It adds release-host requirements (exact folder, forms origins, analytics and Sentry off, certificate and DNS) to `deploy-hosting`. Its router and Terraform code is already in this branch. The Terraform applies after merge publish both changes, and this change archives first.
 
 ## Goals
 
@@ -111,19 +113,26 @@ A rebuild of the same commit keeps that release's overrides. Each override keeps
 
 - Release folders in the production site bucket and their production release data (`builds/<release-id>/build/` and `builds/<release-id>/data/`) are kept forever (owner decision Q7, `.egm-reviews/owner-decisions-round1.md`). `scripts/manage-release.mjs` no longer deletes a production release folder.
 - When a PR closes, `scripts/cleanup-preview.mjs` deletes exactly the `pr-<N>/` folder in the preview site bucket, which holds its build, overrides and redirect files, and its `o:pr-<N>:` keys, then invalidates the preview distribution. Other previews and the private `builds/<commit>/` records stay. This is shipped; this change only removes its `r:` key deletion once no `r:` keys are left.
-- `npm run deploy:delete` no longer deletes a production release folder (task 4.2).
+- `npm run deploy:delete` is removed (task 4.2).
 
 ## Route coverage
+
+A slug never changes, but the path around it can. For example, `/law-enforcement-agency/federal/ice/` became `/dc/district-of-columbia/washington/ice/`. Those old paths need redirects.
 
 Every `www` sitemap path has one of five outcomes in the target build:
 
 1. It is a page in the target.
 2. It has a redirect file that points to a page in the target.
 3. It is listed in `route-absences.json`.
-4. Its page row in `.release/page-path.json` has status `aged_out`.
-5. It has no target, and the redirect build records why.
+4. Its record's page row in `.release/page-path.json` has status `aged_out`.
+5. It returns 404, and the redirect build reports one of these reasons:
+   - old video page
+   - numbered list page with no match: no page in the target lists its first entry
+   - old page returns 404 on `www`
+   - record not in the target
+   - owner answered none
 
-`route-absences.json` keeps its entries `{ "path", "reason" }` of exact paths and becomes the list of redirect exclusions (owner decision, 2026-11-22): old URLs that may return 404. The redirect build creates no redirect for a listed path and carries none forward from it. To retire a redirect, add its old path with a reason in a commit. To end an exclusion, delete its entry.
+`route-absences.json` keeps its entries `{ "path", "reason" }` of exact paths and becomes the list of redirect exclusions (owner decision, 2026-11-22): old URLs that may return 404. The redirect build creates no redirect for a listed path and carries none forward from it. To retire a redirect, add its old path with a reason in a commit. Retiring is permanent once a release without the redirect is promoted: the old path is then in neither the `www` sitemap nor the list `www` serves. The same holds for a redirect dropped because its target aged out.
 
 ## Redirect build
 
@@ -139,18 +148,18 @@ Owner decisions, 2026-11-22 and 2026-12-10 ("Redirect layer" and its correction,
 Each page names the record it shows, in its ld+json, so a later redirect build can read it from the old page on `www`.
 
 - The identity of a page is its record and its place below that record: `entity_kind` and `entity_id` from the page's `public.page_path` row, plus `subpage`, the part of its path after the record's own page. The record's own page is its row with `page_type` `agency`, `civil_case`, `federal_agency`, `licensing_authority`, `location`, `personnel` or `report`. `subpage` is empty for the record's own page, `counties/` for a state's county list, and `reports/2022/` for a report archive year. This identity is unique for every `page_path` row (checked on 175,310 rows, 2026-12-10). `entity_kind` and `entity_id` alone are not: topic, list and archive pages share their record.
-- `src/lib/data/page-identity.js` loads the identities of all `page_path` rows once per build process. `src/layouts/SiteLayout.astro` looks up the page's own canonical path and renders one ld+json entry with the canonical `url` and `"identifier": { "@type": "PropertyValue", "propertyID": "policeconduct.org/<entity_kind>/<subpage>", "value": "<entity_id>" }`.
+- `pageIdentities(rows)` (`src/lib/page-identity.js`) turns `page_path` rows into identities. The redirect build uses it on `.release/page-path.json`, which `scripts/refresh-build-projections.mjs` already writes with every row. `src/layouts/SiteLayout.astro` uses it on the same file in a release build and on a query in the dev server, where the file does not exist. The layout looks up the page's own canonical path and renders one ld+json entry with the canonical `url` and `"identifier": { "@type": "PropertyValue", "propertyID": "policeconduct.org/<entity_kind>/<subpage>", "value": "<entity_id>" }`.
 - A page with no `page_path` row (the home page, the FAQ, `/page/<n>/` and `/watch/<id>/` pages) carries no identifier.
-- Every numbered list page names its listed pages in its existing ld+json `ItemList`, in page order. `civil-cases/page/`, `counties/page/`, `places/page/` and the agency `agencies/`, `civil-cases/` and `reports/` pages gain the list where they lack it.
+- For the numbered-list rule below (owner decision, 2026-11-22), every numbered list page except the data-annotation lists, whose entries have no page, names its listed pages in its existing ld+json `ItemList`, in page order. `civil-cases/page/`, `counties/page/`, `places/page/` and the agency `agencies/`, `civil-cases/` and `reports/` pages gain the list where they lack it.
 
 ### `npm run redirects:build` and `npm run redirects:build:preview`
 
-One script, `scripts/build-redirects.mjs`, exposed as two npm scripts:
+One script, `scripts/build-redirects.mjs`, exposed as two npm scripts. With `--derive` it stops after step 5; with `--write` it runs only step 6.
 
 - `npm run redirects:build -- [<commit>]` targets a release. The default is the tip of `origin/main`. It writes `<commit>/redirect/` in the production site bucket.
 - `npm run redirects:build:preview -- <pr-number>` targets an open PR's preview. It writes `pr-<N>/redirect/` in the preview site bucket and never touches the production bucket.
 
-The target must be the local build: `dist/` and `.release/page-path.json`, with `.release/source.json` naming the target commit. For a preview, the target commit is the checkout's `HEAD`, and `https://pr-<N>.preview.policeconduct.org/` must serve that commit in `data-release-id`. Anything else stops the command before it writes. Reading a target from its release host (owner decision, 2026-11-22) is task 7.16, after release hosts are live.
+The target must be the local build: `dist/` and `.release/page-path.json`, with `.release/source.json` naming the target commit. For a preview, the target commit is the checkout's `HEAD`, and `https://pr-<N>.preview.policeconduct.org/` must serve that commit in `data-release-id`. Anything else stops the command before it writes. Reading a target from its release host (owner decision, 2026-11-22) is task 7.14, after release hosts are live.
 
 It reads from `www`:
 
@@ -160,42 +169,41 @@ It reads from `www`:
 
 Steps:
 
-1. Read `www`. If a request still fails after 3 tries (a network error, a timeout, or a status other than 200, or 404 for an old page), stop and write nothing.
+1. Read the sitemap and the redirect list. Old pages are read in step 3, at most 8 requests per second, because the site firewall blocks an address after 3,000 requests in 5 minutes. Try each request up to 3 times; after a 429, wait for its `Retry-After`, which does not count as a try. Status 200 is success; for an old page, 404 is also a valid answer. Anything else stops the command, and nothing is written.
 2. Carry forward. Take the exact entries of `/_redirect-map.json`; drop entries that end in `*` (owner decision, 2026-11-22: no wildcards). Add a trailing slash to an old path whose last segment has no `.`, and merge entries that then agree. Two different targets for one old path stop the command. Drop an entry whose old path is excluded or is a page in the target.
 3. List the missing paths: `www` sitemap paths that are not pages in the target. Give each one the first outcome that applies:
    - **Excluded**: listed in `route-absences.json`. No target; the reason is the entry's.
    - **Aged out**: its page row, or the row of the page above its `page/<n>/` or `watch/<id>/` suffix, is `aged_out`. No target.
    - **Old video page**: starts with `/videos/` or `/video/`, or ends in `/watch/<id>/`. No target (owner decision, 2026-11-22).
-   - **Numbered list page** `<list>page/<n>/`: the target is the page of `<list>` in the target whose `ItemList` names the first page the old one listed. None lists it: no target.
-   - **Any other page**: the target is the page in the target with the old page's identity. An old page that returns 404 on `www`, or whose identity is not in the target, has no target.
-   - **Old page with no identifier** (pages built before this change): the one page in the target with the same page type and the same last path segment. Slugs never change, so an exact match is the same record. Zero or several matches: after every other path is resolved, the command opens the old page in the owner's browser and asks for the current path, or Enter for none (owner decision, 2026-11-22).
-4. Re-point. A carried redirect whose target is now a missing path takes that path's target. A carried redirect whose target is no longer a page and has no target is dropped and reported.
-5. Check the set (see "Coverage check"). A failure stops the command before it writes.
-6. Write (see "Redirect files") and invalidate `/*` on the target's distribution. A release that `www` does not serve yet needs no invalidation; promotion does it.
+   - **Numbered list page** `<list>page/<n>/`, where `<list>` is a path such as `/civil-cases/`: take the first entry the old page lists. Resolve `<list>` and that entry to their paths in the target by the rules in this step, because either may have moved. The target is the page among `<list>` and its numbered pages whose `ItemList` names the entry. If no page lists it, or the old page has no `ItemList`, there is no target. This is the only rule that reads target HTML.
+   - **Other page with an identifier**: the target is the path in `.release/page-path.json` with the old page's identity. When that row is `aged_out`, the page aged out and has no target. An old page that returns 404 on `www`, or whose identity is not in the target, has no target.
+   - **Other page without an identifier**: a page built before this change, or a later page with no `page_path` row.
+     - The target is the one published row with the same last path segment and a fitting `page_type`: `personnel` or `civil_case` when the first segment is `personnel` or `civil-cases`, `location` when the path has at most 3 segments, and `agency` or `federal_agency` otherwise. Slugs never change, so one exact match is the same record. The command prints each match made this way.
+     - With zero or several matches, the command waits until every other path is resolved, the targets of step 4 included. It then opens the old page in the owner's default browser and asks for the current path, or Enter for none (owner decision, 2026-11-22). The answer also settles the numbered list pages and carried redirects that depend on that page.
+     - Task 7.13 deletes the match and the question after a release with identifiers is on `www`. From then on, a missing page without an identifier stops the command unless it is in `route-absences.json`.
+4. Re-point. If the target of a carried redirect is not a page in the target, resolve it by the rules in step 3, also when the `www` sitemap does not list it. If it has no target, drop the redirect and report it. If it stays unresolved because the question was not answered, the check fails and names it.
+5. Check the set (see "Coverage check"). A failure stops the command before it writes. Save the checked set in `.release/redirect-build/<folder>.json` (git-ignored).
+6. Write the saved set, without reading `www` again. Before steps 1 and 6 the command runs `scripts/release-files.mjs --verify`, so only an unchanged build of the current clean commit, from `main` for production, is used. After writing (see "Redirect files"), invalidate `/*` on the target's distribution.
 
-On 2026-12-10 the set had 25,647 redirects, all carried, and the 179 missing paths were 160 exclusions and 19 aged-out pages, so no old page is read and nothing is asked.
+A comparison on 2026-12-10 of `www`'s list and sitemap with this branch's last build gave 25,647 redirects, all carried, and 179 missing paths: 160 exclusions and 19 aged-out pages. With that data no old page is read and nothing is asked.
 
-The command prints the number of redirects carried, added, re-pointed and dropped, the paths with no target by reason, and the files written and deleted. It writes the same to `.release/redirect-build/<folder>.json` (git-ignored). It never reads or writes the database or the intake workspace, and never names `<folder>/build/` or `<folder>/override/` in a bucket call.
+The command prints the number of redirects carried, added, re-pointed and dropped, the paths with no target by reason, and, after writing, the files written and deleted. The saved file holds the set, the paths with no target, and the redirects re-pointed and dropped. It never reads or writes the database or the intake workspace, and never names `<folder>/build/` or `<folder>/override/` in a bucket call.
 
 ### Redirect files
 
 A redirect file is an empty S3 object whose user metadata `redirect-location` holds the target path. Its key is `<folder>/redirect/` plus the file name the router asks for: `/a/b/` and `/a/b` become `a/b/index.html`, and `/a/b.xml` stays `a/b.xml` (`scripts/redirect-object-key.mjs`).
 
-Paths start with one `/`, end in `/` unless the last segment holds a `.`, and hold only printable ASCII without whitespace, `?`, `#` or `\`, because S3 metadata cannot carry other characters. A path that breaks a rule stops the command before it writes.
+Paths start with one `/`, end in `/` unless the last segment holds a `.`, and hold only printable ASCII without whitespace, `%`, `?`, `#` or `\`, because S3 metadata cannot carry other characters. A path that breaks a rule stops the command before it writes.
 
 `<folder>/redirect/_redirect-map.json` lists the full set, in the format the site already publishes: `{ "generatedAt", "redirects": [{ "from", "to", "status": 301 }] }`.
 
-The command writes in this order:
+The command writes in this order and stops when a call still fails after the SDK's retries:
 
-1. Read the folder's current `_redirect-map.json`, if there is one, and list the folder's keys.
-2. Put each redirect file that is new, whose target changed, or whose object is not older than `_redirect-map.json`. The last case covers files that an earlier run changed before it failed.
-3. Delete each key under `<folder>/redirect/` that the new set does not hold.
-4. List the folder again. Stop with an error unless its keys equal the set.
-5. Put `_redirect-map.json` last.
+1. Put every redirect file, with `Content-Type: text/html; charset=utf-8` and `Cache-Control: no-cache`.
+2. List the folder and delete each key the set does not hold, except `_redirect-map.json`.
+3. Put `_redirect-map.json` last. On the first run for a folder, the list exists only if every redirect file was written.
 
-A run that stops early leaves the old list in place, so `www` keeps publishing a list for the next run to read.
-
-Objects are written through `@aws-sdk/client-s3`, 64 at a time, with its built-in retries. `aws s3 sync` cannot set a different target on each file, and one `aws` process per file takes about 20 minutes for 25,647 files. The SDK is already used by the Lambdas in this repository and becomes a root development dependency.
+A rerun writes every file again. If a rerun stops early, the folder holds a mix of old and new files and still has the earlier list. Run the command again to repair it. Objects are written through `@aws-sdk/client-s3`, which the Lambdas in this repository already use, because `aws s3 sync` cannot set a different target on each file.
 
 ### Serving
 
@@ -210,11 +218,13 @@ CloudFront sends the failover request with the same path as the first one, and a
 - If the request's origin carries `x-site-origin: redirect`, replace `/<folder>/build/` or `/<folder>/override/` at the start of the URI with `/<folder>/redirect/`.
 - Otherwise return the request unchanged.
 
-The function runs each time CloudFront asks S3 for a file. Pages are sent with `no-cache`, so that is most page views, and twice for a path that is missing. It holds no state and calls nothing.
+The function runs each time CloudFront asks S3 for a file. Files are sent with `no-cache`, so it runs on most requests. It runs twice when the file is missing. It holds no state and calls nothing.
 
-AWS documents that the function runs again for the failover request, that it can read the origin's custom headers and that it can change the URI. AWS does not document whether the second request carries changes made during the first (this function makes none) or whether the S3 signature covers the changed URI. Task 7.0 proves both on the preview distribution with one redirect file before anything else in this section is built. If the proof fails, stop and report to the owner.
+AWS documents that the function runs again for the failover request, that it can read the origin's custom headers and that it can change the URI. AWS does not document whether the S3 signature covers the changed URI. Task 7.1 tests this on the preview distribution with one redirect file. No later task starts until it passes. If it fails, stop and report to the owner.
 
-A viewer-response CloudFront Function (`functions/viewer-response.js`) turns a response that has `x-amz-meta-redirect-location` into a 301. `location` is the header value plus the request's query string, with repeated values kept. It deletes the metadata header. Rendered for the preview distribution, it also adds `X-Robots-Tag: noindex, nofollow`, which replaces `functions/noindex.js`, because a cache behavior allows one function per event. CloudFront does not run viewer-response functions when the origin answers 400 or above, so a 404 carries no `X-Robots-Tag`, as today.
+A viewer-response CloudFront Function (`functions/viewer-response.js`), one resource on both distributions, turns a response that has `x-amz-meta-redirect-location` into a 301. `location` is the header value plus the request's query string, with repeated values kept. It deletes the metadata header. It also deletes `etag` and `last-modified`: every redirect file is empty and so has the same ETag, and a browser that revalidates with it would keep an old target. CloudFront does not run the function when the origin answers 400 or above.
+
+A cache behavior allows one function per event, so `functions/viewer-response.js` replaces `functions/noindex.js`, which is deleted. The preview distribution gets its own response headers policy: the security headers both distributions send today plus `X-Robots-Tag: noindex, nofollow`. It covers every response except `/api/*`, including 404 pages and redirects.
 
 When the redirect file is missing too, the existing `custom_error_response` entries return `/404.html` with status 404, as today.
 
@@ -224,30 +234,38 @@ A viewer cannot read a redirect file by its own path: the router answers 404 for
 
 ### Router and removed code
 
-- The router drops `mappedTarget` and every `r:` read. It still reads `current` (production) and `o:` keys. A page or override always wins over a redirect.
-- `scripts/promote.sh` no longer copies `_redirect-map.json` or runs `load-redirects.mjs`.
-- Deleted with their tests: `scripts/load-redirects.mjs`, `scripts/generate-redirect-map.mjs`, `scripts/workspace-redirects.mjs`. The build no longer writes `dist/_redirect-map.json`. Nothing reads the intake workspace `redirects.json`; its entries are already in the list `www` serves.
+- The router drops `mappedTarget`, its `r:` lookup. It still reads `current` (production) and `o:` keys. A page or override always wins over a redirect.
+- `scripts/promote.sh` no longer copies `_redirect-map.json` or runs `load-redirects.mjs`. For `prod` it checks that `<commit>/redirect/_redirect-map.json` exists before it writes `current`, as it checks the build's own marker.
+- Deleted with their tests: `scripts/load-redirects.mjs`, `scripts/generate-redirect-map.mjs`, `scripts/workspace-redirects.mjs`. The build no longer writes `dist/_redirect-map.json`, so a request for `/_redirect-map.json` falls through to `<folder>/redirect/_redirect-map.json`. Nothing reads the intake workspace `redirects.json`; its entries are already in the list `www` serves.
 
 ### Coverage check
 
-`npm run validate:redirects -- <folder>` (`scripts/verify-redirect-coverage.mjs`) checks `.release/redirect-build/<folder>.json` against the local build. The redirect build runs the same check before it writes. It fails unless:
+`checkRedirects()` (`scripts/verify-redirect-coverage.mjs`) runs inside the redirect build, before it writes. It fails unless:
 
-- every `www` sitemap path has one of the five outcomes in "Route coverage";
+- every `www` sitemap path has one of the five outcomes in "Route coverage", with one of the listed reasons;
 - every redirect points to a page in the target that is not itself an old path;
 - no redirect starts at a path in `route-absences.json` or at a page in the target.
 
-A missing path whose page row is `published` has no valid reason and fails. A missing or malformed input file fails. The check prints every failing path.
+A missing path whose page row is `published` fails unless it is in `route-absences.json`: the build lost a page it should have. A missing or malformed input file fails. The check prints every failing path. Paths with the reason "record not in the target" pass, as the owner decided ("no target → 404", 2026-11-22), and the command lists them by name, so a data loss is visible.
 
 ### Order
 
-- `npm run deploy -- prod`: build, upload, redirect build, promote. A failed redirect build stops before promotion. Rerun with `--skip-build`.
-- `npm run deploy -- preview`: build and upload. Then run `npm run redirects:build:preview -- <N>`. The folder is stable, so redirects stay in place between pushes; rerun the command after a push that moves or removes pages.
+- `npm run deploy -- prod`: build, derive and check the redirect set (`scripts/build-redirects.mjs <commit> --derive`), upload the pages, write the checked set (`--write`), promote. The check needs only the local build and `www`, so a bad set stops the deploy before the 7.6 GB upload. The files are written after the pages they point to. `<commit>` is the one in `.release/id`. Rerun with `--skip-build`. `npm run deploy -- prod --dry-run` stops after the check.
+- `npm run deploy -- preview`: build and upload, with no coverage check. Then run `npm run redirects:build:preview -- <N>`, which checks and writes. The folder is stable, so redirects stay in place between pushes; rerun the command after a push that moves or removes pages.
 - Closing a PR deletes `pr-<N>/`, which holds its redirects.
-- Promoting an earlier release serves the redirects in that release's own folder. A release uploaded before this change has none.
+- Promoting an earlier release serves the redirects in that release's own folder. A release uploaded before this change has no redirect files, though it may have a `_redirect-map.json` that the earlier `scripts/promote.sh` copied. It also has no `release.json`, so the new `scripts/promote.sh` refuses it (task 2.7).
 
 ### Cutover
 
-One Terraform apply after merge covers this change and `release-hosts` (plan.md, "Redirect cutover"). The release `www` serves at that moment has no `redirect/` folder, so its old URLs return 404 from the apply until `npm run deploy -- prod` promotes a release with redirect files. Run the deploy right after the apply. The `r:` keys stay until the owner closes the rollback window, because the previous router reads them.
+Before merge, task 7.1 applies only the preview distribution, its bucket policy, the log permission of the new function, and the resources they depend on, with `-target`. The plan also carries two preview changes of `release-hosts`: the bare `preview.<domain>` alias goes away and the preview forms function is updated. No production resource changes. The new function shares the Lambda limit with the production forms function, so the limit is raised before task 7.1.
+
+After merge, follow plan.md, "Redirect cutover". Two applies: first the forms functions and the certificate, which work with the old release; then, after the deploy, everything else.
+
+- **Raise the Lambda limit before any use.** This account allows 10 Lambda executions at a time in each Region, shared with the forms functions in us-east-1 (read 2026-12-10). CloudFront answers an error for a request it cannot run the function for. AWS's usual limit is 1,000.
+- **Deploy first, then apply.** `www` serves the old release and its `r:` keys until promotion. Old URLs return 404 from the promotion until the apply finishes, because the old router looks for `r:` keys the new release does not have. Applying first would break old URLs for the whole build and upload.
+- **Run no redirect build between the promotion and the end of the apply.** `www` cannot serve `/_redirect-map.json` until the origin group exists.
+- **Keep the `r:` keys until the owner closes the rollback window.** The previous router reads them.
+- **To roll back**, promote the earlier release with the previous `scripts/promote.sh`, then restore the routers and both distributions with the targeted apply in `openspec/changes/release-hosts/verify.md`, step 12. Both run from a worktree of the commit before the merge. Old URLs return 404 until that apply finishes. The new functions stay in place unused.
 
 ## Alternatives considered
 
@@ -260,14 +278,14 @@ One Terraform apply after merge covers this change and `release-hosts` (plan.md,
 - Copying overrides on promotion: not done. Each release renders its own content from data.
 - Redirects in the KVS (`r:` keys) vs redirect files: files chosen (owner decision, 2026-11-22). One release's keys fill most of the 5 MB store.
 - Astro `redirects` vs redirect files: Astro writes meta-refresh pages with status 200, not 301.
-- Expanding `/*` entries from database counts, or a retired prefix list in the router, vs no wildcards: no wildcards (owner decision, 2026-11-22, "wildcard patterns go away"). Old video URLs and old page numbers that no sitemap listed return 404.
-- A page map (old URL to record) vs reading the record from the old page: the old page (owner decision, 2026-11-22, "no page map").
+- Expanding `/*` entries from database counts, or a retired prefix list in the router, vs no wildcards: no wildcards. One pattern sends many old URLs to one page, and the check cannot compare old and new URL by URL (owner decision, 2026-11-22, "wildcard patterns go away"). Old video URLs and old page numbers that no sitemap listed return 404.
+- A page map (old URL to record) vs reading the record from the old page: the old page. A map is a second copy of each URL's record that can drift from the page (owner decision, 2026-11-22, "no page map").
 - A redirect list committed in this repository, or redirect files written into `<folder>/build/` by the release build, vs a separate redirect build with its own sibling folder: the redirect build (owner decision "Redirect layer", 2026-11-22). A rebuild of a commit never touches its redirects, and the release build never depends on `www`.
-- Redirect lookup in the router (KVS keys or a HEAD per request) vs an origin group that checks `<folder>/redirect/` only for a missing page: origin group (same decision).
+- Redirect lookup in the router (KVS keys or a HEAD per request) vs an origin group that checks `<folder>/redirect/` only for a missing page: origin group (same decision). A router lookup would add work to every request.
 - A top-level `redirect/<folder>/build/` folder reached with `origin_path = "/redirect"` and no edge function vs the sibling `<folder>/redirect/` with a Lambda@Edge rewrite: sibling (owner, 2026-11-22 and 2026-12-10). One folder then holds everything a host serves.
 - Setting the folder on each origin from the router (`updateRequestOrigin`, `createRequestOriginGroup`) vs Lambda@Edge: Lambda@Edge. The first changes only the primary origin of a group, and the second accepts no path per origin.
 - Failover on 404 only vs 403 and 404: both. S3 answers 403 for a missing file without `s3:ListBucket`.
-- Carry-forward by listing the served redirect folder and reading each object vs one published list: the list (owner decision, 2026-11-22, allowed either). `www` already publishes `/_redirect-map.json`, so the first run needs no special case and no run reads the production bucket. Listing needs one request per redirect, about 25,600. The list is written last and only after the folder's keys are checked against it.
+- Carry-forward by listing the served redirect folder and reading each object vs one published list: the list (owner decision, 2026-11-22, allowed either). `www` already publishes `/_redirect-map.json`, so the first run needs no special case and no run reads the production bucket. Listing needs one request per redirect, about 25,600. The list is written last.
 - Redirects on previews: served (owner decision, 2026-11-22). A PR shows the redirects it would get as a release.
 - A new committed file of retired URLs vs `route-absences.json`: `route-absences.json` (owner decision, 2026-11-22). It already holds exact paths with reasons for old URLs that may return 404, so it becomes the list of redirect exclusions instead of being deleted.
 
@@ -278,17 +296,19 @@ One Terraform apply after merge covers this change and `release-hosts` (plan.md,
 - Rewriting a served folder is not atomic: when a commit that `www` serves is rebuilt, the upload rewrites the folder `www` is reading. Visitors can see a mix of old and new files during the upload, and cached pages stay old until the `/*` invalidation after promotion. Mitigation: promotion invalidates `/*` once the upload is complete.
 - Daily output on a rebuild: a rebuild never touches `<commit>/override/` or `builds/<commit>/data/`. An override built from the old original stays served for its path until the daily job republishes it from the new original.
 - Concurrent deploys: two deploys of the same commit write the same folder, and it can hold a mix of both builds until the last one finishes. Run one deploy of a commit at a time; rerun the deploy to make the folder equal one build. Pointer updates use the KVS ETag; the second writer fails and must rerun.
-- Redirect cutover gap: between the Terraform apply and the next production deploy, the promoted release serves no redirects. Run the deploy right after the apply.
+- Redirect cutover gap: old URLs return 404 between the first promotion and the end of the Terraform apply. Review the Terraform plan before the deploy, so the apply follows at once. The certificate is replaced and validated before the deploy, so the last apply does not wait for it. If the last apply stops partway, fix the cause and rerun it, or roll back.
 - Preview redirect build not yet run: a preview serves 404 for old URLs until `npm run redirects:build:preview -- <N>` runs once. A push that moves pages needs another run.
-- Exclusion hides a move: a path listed in `route-absences.json` gets no redirect even when its record has a page in the target. Delete the entry, and the next redirect build redirects it.
+- Exclusion hides a move: a path in `route-absences.json` gets no redirect even when its record has a page in the target. Delete the entry before the next promotion to get one; after it, the old path is no longer in either source.
 - Exclusions come from the checkout: the command reads `route-absences.json` from the folder it runs in, not from the target commit. Run release redirect builds from the `main` folder; `npm run deploy -- prod` does.
-- Promoting a release whose redirect build never ran: every old URL returns 404. `npm run deploy -- prod` always runs the redirect build before promotion, so this happens only with a release uploaded before this change.
+- A first redirect build that stops before the list is written leaves a folder `scripts/promote.sh` refuses, so `www` always has a list for the next redirect build.
 - `www` down: the redirect build writes nothing, and `npm run deploy -- prod` stops before promotion. Rerun when `www` answers.
-- Latency: a missing page makes a second S3 request, and the Lambda@Edge function runs on each request CloudFront sends to S3. Error answers stay cached for 60 seconds (`error_caching_min_ttl`).
-- Redirect build time: the first run for a folder puts about 25,600 objects. A rerun puts only changed ones.
+- Latency: a missing page makes a second S3 request, and the Lambda@Edge function runs on each request CloudFront sends to S3. Error answers stay cached for 60 seconds (`error_caching_min_ttl`). `no-cache` on every file is why most views reach S3; a longer edge lifetime is a separate change.
+- Redirect build time: each run puts about 25,600 objects. Task 7.10 records the time.
 - Lambda@Edge failure: an error in the function fails every page view that reaches S3, not only redirects. The function has no dependency and no I/O, is tested with both origins, and reaches production only after the preview proof.
+- Lambda limit: `www` had at most 1,707 requests in one minute in the week to 2026-12-09, and 4.9 million in 30 days. At about 10 ms each that is under one execution at a time on average, but one page view asks for many files at once and can pass 10. The limit increase comes before task 7.1.
+- Redirect rewrite on the commit `www` serves: between writing the redirects and the end of the run, `www` can serve a mix. Rebuilding the live commit already has this property (see "Rewriting a served folder is not atomic").
 - Wrong identity on an old page gives a wrong redirect that the coverage check cannot detect, because the target is a real page. The identity comes from `page_path`; fix it in intake, rebuild and rerun.
-- Unresolved old pages are asked about again on every run until a release with page identifiers is promoted. At the end of input the rest stay unresolved and the check fails.
+- Until a release with page identifiers is promoted, unresolved old pages are asked about again on every run. At the end of input the rest stay unresolved and the check fails.
 - Lost wildcards: `/videos/*`, `/video/*` and the pagination wildcards are dropped. Old URLs they matched that no sitemap listed return 404 from the first release served with this change.
 - Completion marker on a rebuild: `release.json` from the earlier build stays in place until the rebuild's last step. An interrupted rebuild leaves a folder that mixes both builds and still passes the `promote.sh` marker check, so `npm run deploy:promote` would accept it. The marker is not deleted first, because the Forms API release check and `release-hosts` read it while the folder serves. Accepted (the owner accepts breakage that is fixed later). Recovery: rerun `npm run deploy -- <environment> --skip-build` with the same build.
 - A rebuild replaces the earlier build of that commit. Nothing keeps the earlier build. If a rebuild of the live commit uses bad data, rollback means promoting an earlier release (older code) or rebuilding the commit again after the data is fixed.

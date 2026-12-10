@@ -42,7 +42,7 @@ reads this root's outputs by the name `bootstrap-policeconduct`.
 ### Subdirectories
 
 - [functions](./functions/EGM.md): the shared CloudFront viewer-request router
-  (`router.js`) and the preview-only `noindex` viewer-response function.
+  (`router.js`) and the viewer-response function that answers redirects.
 - [lambdas](./lambdas/EGM.md): the Forms API Lambda
   ([forms-api](./lambdas/forms-api/EGM.md)) and the release API Lambda
   ([release-api](./lambdas/release-api/EGM.md)).
@@ -294,7 +294,8 @@ Edge and network:
   `*.release.<domain>` and the optional `www` name; the `preview` distribution
   serves only `*.preview.<domain>`. `[main.tf:concat([var.domain_name], local.certificate_san_names)]` `[main.tf:preview_distribution_aliases         = [local.preview_wildcard_domain]]` `[main.tf:Managed-CachingDisabled]` `[main.tf:resource "aws_cloudfront_distribution" "site"]` `[main.tf:resource "aws_cloudfront_distribution" "preview"]` `[main.tf:path_pattern]`
 - `aws_cloudfront_function`: `index_rewrite` and `preview_router` (both the
-  rendered `functions/router.js`), and `preview_noindex`. `[main.tf:shared_router_code]` `[main.tf:resource "aws_cloudfront_function" "preview_noindex"]`
+  rendered `functions/router.js`), and `viewer_response`. `[main.tf:shared_router_code]` `[main.tf:resource "aws_cloudfront_function" "viewer_response"]`
+- `aws_lambda_function.redirect_origin` in us-east-1, with its role and log policy. `[main.tf:resource "aws_lambda_function" "redirect_origin"]`
 - `aws_cloudfront_key_value_store`: `site_redirects`, `preview_redirects`. `[main.tf:resource "aws_cloudfront_key_value_store" "site_redirects"]` `[main.tf:resource "aws_cloudfront_key_value_store" "preview_redirects"]`
 - `aws_cloudfront_origin_access_control.site` and
   `aws_cloudfront_response_headers_policy.site_security_headers` (CSP,
@@ -461,7 +462,8 @@ calls it.
   store controls live-site routing and is excluded. `[main.tf:CloudFrontKeyValueStorePreviewAccess]`
 - `KVS_ARN_PREVIEW` is published to GitHub only after the role policy that
   grants the store access exists. `[main.tf:depends_on = [aws_iam_role_policy.github_actions_permissions]]`
-- The `noindex` function is attached only to the preview distribution. `[main.tf:resource "aws_cloudfront_function" "preview_noindex"]`
+- Only the preview distribution sends `X-Robots-Tag: noindex, nofollow`, through `aws_cloudfront_response_headers_policy.preview_security_headers`. `[main.tf:resource "aws_cloudfront_response_headers_policy" "preview_security_headers"]`
+- On both distributions the default behavior uses an origin group: the site bucket, then, on 403 or 404, the redirect origin. `[main.tf:page-or-redirect]`
 - One router template and one response headers policy serve both
   distributions, so a change to either affects production and preview
   together. `[main.tf:shared_router_code]`
@@ -522,7 +524,7 @@ calls it.
   records, ACM validation records, SES and email-provider records, the adopted
   Google records and any `extra_dns_records`. `[main.tf:preview_wildcard_domain]` `[main.tf:release_wildcard_domain]`
 - CloudFront Functions are created with `publish = true`, so a change to
-  `functions/router.js` or `functions/noindex.js` goes live on apply. `[main.tf:publish = true]`
+  `functions/router.js` or `functions/viewer-response.js` goes live on apply. `[main.tf:publish = true]`
 - Email: creating an alert subscription makes SNS send a confirmation email to
   each address; afterwards alarm and OK transitions notify them. `[main.tf:effective_alarm_actions]`
 - SES: turns on Virtual Deliverability Manager account-wide and publishes

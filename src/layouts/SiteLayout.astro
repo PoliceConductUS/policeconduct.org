@@ -1,5 +1,6 @@
 ---
 import { releaseId } from "#src/lib/release-id.js";
+import { loadPageIdentity } from "#src/lib/data/page-identity.js";
 import "#src/styles/theme.css";
 import { execFileSync } from "node:child_process";
 import AnalyticsConsent from "#src/components/AnalyticsConsent.astro";
@@ -46,11 +47,27 @@ const socialImageUrl = (() => {
   }
 })();
 const robotsContent = robots || "index,follow";
-const structuredDataEntries = structuredData
-  ? Array.isArray(structuredData)
-    ? structuredData
-    : [structuredData]
-  : [];
+// Names the record this page shows, so a later redirect build can find where the
+// page moved. Pages without a page_path row have none.
+const pageIdentity = await loadPageIdentity(new URL(canonicalHref).pathname);
+const structuredDataEntries = [
+  ...(structuredData
+    ? Array.isArray(structuredData)
+      ? structuredData
+      : [structuredData]
+    : []),
+  ...(pageIdentity
+    ? [
+        {
+          "@context": "https://schema.org",
+          "@type": "WebPage",
+          "@id": canonicalHref,
+          url: canonicalHref,
+          identifier: { "@type": "PropertyValue", ...pageIdentity },
+        },
+      ]
+    : []),
+];
 const fullCommitSha = (
   (import.meta.env.DEV
     ? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" })

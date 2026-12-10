@@ -36,7 +36,17 @@ import SiteLayout from "#src/layouts/SiteLayout.astro";
         configFile: false,
         site: "https://www.policeconduct.org",
         build: { inlineStylesheets: "never" },
-        vite: { resolve: { alias: { "#src": path.join(root, "src") } } },
+        vite: {
+          resolve: {
+            alias: {
+              "#src/lib/data/page-identity.js": path.join(
+                root,
+                "scripts/page-identity-fixture.mjs",
+              ),
+              "#src": path.join(root, "src"),
+            },
+          },
+        },
       });
       const html = await readFile(
         path.join(fixture, "dist/about/index.html"),

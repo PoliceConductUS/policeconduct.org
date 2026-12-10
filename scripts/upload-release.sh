@@ -4,7 +4,7 @@ set -euo pipefail
 namespace="${1:?deployment target}"
 bucket="${2:?site bucket}"
 private_bucket="${3:?release data bucket}"
-store="${4:?redirect store}"
+store="${4:?release pointer store}"
 release_id="$(cat .release/id)"
 case "${release_id}" in
   ""|.|..|*/*|*\\*) echo "Expected a single deployment folder name." >&2; exit 1 ;;
@@ -48,5 +48,9 @@ sync_files dist/ "s3://${bucket}/${prefix}/build/" "${build_sync_options[@]}" --
 sync_files .release/data/ "s3://${private_bucket}/builds/${release_id}/data/" --no-overwrite --exclude dynamic.json
 # The roster is also the completed-release marker. Upload last.
 sync_files .release/data/ "s3://${private_bucket}/builds/${release_id}/data/" --no-overwrite --exclude '*' --include dynamic.json
+if [[ "${namespace}" == prod ]]; then
+  # Writes the set deploy.sh checked, after the pages it points to.
+  S3_BUCKET="${bucket}" node scripts/build-redirects.mjs "${release_id}" --write
+fi
 S3_BUCKET="${bucket}" KVS_ARN="${store}" RELEASE_DATA_BUCKET="${private_bucket}" \
   bash scripts/promote.sh "${release_id}" "${namespace}"

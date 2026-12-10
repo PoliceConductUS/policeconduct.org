@@ -101,7 +101,7 @@ If reCAPTCHA apply fails with Google auth errors (`invalid_grant` /
 
 - **Inputs** for each stack are tracked in its `*.auto.tfvars` file.
 - **Secrets** live only in AWS Systems Manager Parameter Store, as SecureString parameters. A secret every environment shares is named `/policeconduct.org/default/secrets/<NAME>`. A secret that differs by environment is named `/policeconduct.org/<environment>/secrets/<NAME>`, where the environment is `production` or `preview`.
-- **Deployed resource names** (buckets, CloudFront IDs, redirect stores, the preview forms API URL, the reCAPTCHA site key) are Terraform outputs. Scripts read them at run time through `scripts/terraform-outputs.mjs`; nothing copies them into a file. A value already set in the environment is kept, which is how CI passes them in.
+- **Deployed resource names** (buckets, CloudFront IDs, release pointer stores, the preview forms API URL, the reCAPTCHA site key) are Terraform outputs. Scripts read them at run time through `scripts/terraform-outputs.mjs`; nothing copies them into a file. A value already set in the environment is kept, which is how CI passes them in.
 - **Machine settings** go in the git-ignored `.env` at the repo root: `AWS_PROFILE`, `DATABASE_URL`, `INTAKE_WORKSPACE`, and the public `PUBLIC_GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN` and `PUBLIC_SENTRY_ENVIRONMENT`.
 
 Reading a Terraform output needs AWS credentials for the account that holds the state. The first read in a new checkout runs `terraform init` for that stack.
@@ -115,18 +115,9 @@ Before it changes anything, `scripts/apply.sh`:
 
 `extra_dns_records` must not repeat a record that `existing-dns.tf` manages; the plan fails if it does.
 
-## Shared redirect rollout
+## Redirects
 
-Production and preview use `functions/router.js` with separate CloudFront KeyValueStores. Local deployments load the built `_redirect-map.json` after uploading content. `KVS_ARN` selects the production store (`r:prod:`); `KVS_ARN_PREVIEW` selects the preview store (`r:pr-N:`). `scripts/deploy.sh` reads these values from Terraform outputs, and GitHub Actions reads them from the environment variables Terraform writes.
-
-For the first activation in each environment, **populate the store before publishing the router**. Do not run a full Terraform apply against an empty store: both function resources publish immediately. Use this order:
-
-1. Provision only that environment's store (`aws_cloudfront_key_value_store.site_redirects` or `aws_cloudfront_key_value_store.preview_redirects`). Keep the current live function active.
-2. Use the redirect map belonging to that environment's deployed content. Verify every destination exists, then run `node scripts/load-redirects.mjs <store-arn> <r:prod:|r:pr-N:> <map-path>` with the environment's actual namespace.
-3. Update and test the matching function in CloudFront's DEVELOPMENT stage with its populated store association. Verify exact redirects, pagination patterns, repeated query parameters, ordinary pages, and assets.
-4. Publish only that environment's tested function, then verify live 301 responses and their destinations.
-
-Preview activation does not authorize production activation. Never load a preview build's map into the production namespace. Subsequent local content deployments use the same loader automatically.
+Redirects are files in the site buckets, one empty file per old URL in `<folder>/redirect/`, with the new path in the object's `redirect-location` metadata. Nothing in Terraform lists them. Both distributions ask for the page first; when it is missing, their origin group asks the same bucket again and `lambdas/redirect-origin` points that request at the `redirect/` folder. `functions/viewer-response.js` turns the file into a 301. `scripts/build-redirects.mjs` writes the files.
 
 ## Which AWS Account Is Used?
 

@@ -3,6 +3,7 @@ import Pagination from "#src/components/Pagination.astro";
 import PageShell from "#src/layouts/PageShell.astro";
 import type { CivicIndexModel } from "#src/lib/data/civic-index.js";
 import { PAGE_SIZE } from "#src/lib/pagination.js";
+import { buildCollectionPage, getSiteUrl } from "#src/lib/structured-data.js";
 import "#src/styles/civic-ledger.css";
 
 const { currentPage, model, pagePath, label } = Astro.props as {
@@ -53,6 +54,15 @@ for (const row of page.data) {
   group.push(row);
   alphaGroups.set(letter, group);
 }
+
+const siteUrl = getSiteUrl(Astro.site);
+const structuredData = buildCollectionPage({
+  siteUrl,
+  pageUrl: new URL(canonicalPath, siteUrl).toString(),
+  name: `${heading} ${label} | PoliceConduct.org`,
+  description,
+  items: page.data.map((row) => ({ href: row.href, name: row.label })),
+});
 ---
 
 <PageShell
@@ -60,6 +70,7 @@ for (const row of page.data) {
   description={`${label} within ${heading}.`}
   pagePath={pagePath}
   canonicalUrl={canonicalPath}
+  structuredData={structuredData}
   breadcrumbs={[
     ...model.breadcrumbs.map((item) => ({ ...item, current: false })),
     { label, href: pagePath, current: true },

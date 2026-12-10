@@ -9,6 +9,7 @@ import {
   type CivilCaseListItem,
 } from "#src/lib/data/civil-cases.js";
 import { formatLongDate } from "#src/lib/format.js";
+import { buildCollectionPage, getSiteUrl } from "#src/lib/structured-data.js";
 
 type PaginatedCivilCasesPage = {
   data: CivilCaseListItem[];
@@ -36,6 +37,17 @@ const pagePath = `/civil-cases/page/${page.currentPage}/`;
 const title = `Civil cases - Page ${page.currentPage}`;
 const pageDescription =
   "Civil litigation records involving law enforcement, sorted by filing date.";
+const siteUrl = getSiteUrl(Astro.site);
+const structuredData = buildCollectionPage({
+  siteUrl,
+  pageUrl: new URL(pagePath, siteUrl).toString(),
+  name: `${title} | PoliceConduct.org`,
+  description: pageDescription,
+  items: page.data.map((caseItem) => ({
+    href: caseItem.path,
+    name: caseItem.title,
+  })),
+});
 ---
 
 <PageShell
@@ -43,6 +55,7 @@ const pageDescription =
   description={pageDescription}
   pagePath={pagePath}
   canonicalUrl={pagePath}
+  structuredData={structuredData}
   breadcrumbs={[
     { label: "Home", href: "/" },
     { label: "Civil cases", href: "/civil-cases/" },
