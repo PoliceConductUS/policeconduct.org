@@ -440,17 +440,19 @@ async function serve(t, respond) {
 }
 
 test("the sitemap is read through its index", async (t) => {
-  const { reader } = await serve(t, (request, response) =>
-    response.end(
-      request.url === "/sitemap-index.xml"
-        ? `<loc>${site}/sitemap-0.xml</loc><loc>${site}/sitemap-1.xml</loc>`
-        : `<loc>${site}/from${request.url}/</loc>`,
-    ),
-  );
-  assert.deepEqual(await reader.sitemapPaths(), [
-    "/from/sitemap-0.xml/",
-    "/from/sitemap-1.xml/",
+  const files = new Map([
+    [
+      "/sitemap-index.xml",
+      `<loc>${site}/sitemap-0.xml</loc><loc>${site}/sitemap-1.xml</loc>`,
+    ],
+    ["/sitemap-0.xml", `<loc>${site}/first/</loc>`],
+    ["/sitemap-1.xml", `<loc>${site}/second/</loc>`],
   ]);
+  const { reader } = await serve(t, (request, response) => {
+    if (!files.has(request.url)) response.statusCode = 404;
+    response.end(files.get(request.url));
+  });
+  assert.deepEqual(await reader.sitemapPaths(), ["/first/", "/second/"]);
 });
 
 test("www that keeps failing stops the build after three tries", async (t) => {
