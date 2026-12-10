@@ -84,7 +84,6 @@ Skips: none. Every suite reports 0 skipped, and Playwright reports no skipped or
 ## Open items
 
 - The routing doc says forms "retain their existing behavior". The owner ruling keeps the forms-origin requirement in this change; the routing doc text is unchanged.
-- The `atomic-sha-deploys` shared-redirects requirements describe redirect files served through an origin group. The routing doc describes redirect transport differently; the two need one owner decision before either is implemented further.
 
 ## Owner steps (not run by the agent)
 
@@ -159,21 +158,20 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
      if grep -Fxq "$label/" "$work/preview-folders"; then
        echo "STOP: $label/ is an existing legacy folder"; collisions=$((collisions + 1))
      fi
-     if cut -f1 "$work/preview-keys" | grep -Eq "^[ro]:$label:"; then
-       echo "STOP: r:$label: or o:$label: keys already exist"; collisions=$((collisions + 1))
+     if cut -f1 "$work/preview-keys" | grep -Eq "^o:$label:"; then
+       echo "STOP: o:$label: keys already exist"; collisions=$((collisions + 1))
      fi
    done < "$work/label-folder"
    echo "collisions: $collisions"
    ```
 
-6. Stage each label: copy its folder, save its redirect manifest, then copy its redirect and override keys. Old objects and keys stay.
+6. Stage each label: copy its folder, then copy its override keys. Old objects and keys stay. Redirect files are not copied: after the apply, `npm run redirects:build:preview -- <pr-number>` writes them for a pull request preview.
 
    ```bash
    while IFS=$'\t' read -r label folder; do
      [[ "$label" == "$folder" ]] && continue
      aws s3 cp --recursive "s3://$S3_BUCKET_PREVIEW/$folder/build/" "s3://$S3_BUCKET_PREVIEW/$label/build/" --metadata-directive COPY < /dev/null
      aws s3 cp --recursive "s3://$S3_BUCKET_PREVIEW/$folder/override/" "s3://$S3_BUCKET_PREVIEW/$label/override/" --metadata-directive COPY < /dev/null
-     aws s3 cp "s3://$S3_BUCKET_PREVIEW/$folder/build/_redirect-map.json" "s3://$S3_BUCKET_PREVIEW/$label/redirect/_redirect-map.json" < /dev/null
    done < "$work/label-folder"
    node -e '
      const fs = require("node:fs");
@@ -182,9 +180,8 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
      const puts = [];
      for (const [label, folder] of pairs)
        for (const [key, value] of keys)
-         for (const kind of ["r", "o"])
-           if (key.startsWith(`${kind}:${folder}:`))
-             puts.push({ Key: `${kind}:${label}:` + key.slice(kind.length + folder.length + 2), Value: value });
+         if (key.startsWith(`o:${folder}:`))
+           puts.push({ Key: `o:${label}:` + key.slice(folder.length + 3), Value: value });
      const bytes = keys.reduce((n, [k, v]) => n + Buffer.byteLength(k) + Buffer.byteLength(v), 0)
        + puts.reduce((n, p) => n + Buffer.byteLength(p.Key) + Buffer.byteLength(p.Value), 0);
      console.error(`${puts.length} keys to copy; store after copy: ${bytes} bytes of 5 MiB`);
@@ -204,18 +201,18 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
 7. Read-only plan. Run the wrapper and read the printed plan; answer anything but `yes` at the prompt.
 
    ```bash
-   TERRAFORM_APPROVED_DESTROYS=$'aws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.preview_root["A"]\naws_route53_record.preview_root["AAAA"]' \
+   TERRAFORM_APPROVED_DESTROYS=$'aws_cloudfront_function.preview_noindex\naws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.preview_root["A"]\naws_route53_record.preview_root["AAAA"]' \
      PHASE=full bash infrastructure/bootstrap-policeconduct/scripts/apply.sh
    ```
 
    Pass, for this change's resources: design.md Decision 6. When the plan shows `aws_route53_record.acm_validation["policeconduct.org"]` and `aws_route53_record.acm_validation["www.policeconduct.org"]` as replace, run the same command with those two addresses appended to the list:
 
    ```bash
-   TERRAFORM_APPROVED_DESTROYS=$'aws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.preview_root["A"]\naws_route53_record.preview_root["AAAA"]\naws_route53_record.acm_validation["policeconduct.org"]\naws_route53_record.acm_validation["www.policeconduct.org"]' \
+   TERRAFORM_APPROVED_DESTROYS=$'aws_cloudfront_function.preview_noindex\naws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.preview_root["A"]\naws_route53_record.preview_root["AAAA"]\naws_route53_record.acm_validation["policeconduct.org"]\naws_route53_record.acm_validation["www.policeconduct.org"]' \
      PHASE=full bash infrastructure/bootstrap-policeconduct/scripts/apply.sh
    ```
 
-   The plan also carries the other changes on this branch (`atomic-sha-deploys`, `publish-release-news`); read their expected plans before approving any other destroy.
+   `aws_cloudfront_function.preview_noindex` belongs to `atomic-sha-deploys`; leave it out when the preview apply in its task 7.1 already removed it. Read the expected plans of `atomic-sha-deploys` and `publish-release-news` before approving any other destroy.
 
 8. Apply. Run the step 7 command that matched the plan and answer `yes`. If the apply stops on certificate validation, read the `*.release.policeconduct.org` validation record, then rerun the same command:
 
@@ -224,7 +221,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
      --query "ResourceRecordSets[?contains(Name, 'release.policeconduct.org')]"
    ```
 
-9. Invalidate both distributions and wait for them.
+9. Run `npm run deploy -- prod` from this checkout, so `www` gets a release with redirect files (`atomic-sha-deploys/plan.md`, "Redirect cutover"). Then invalidate both distributions and wait for them.
 
    ```bash
    for dist in "$CLOUDFRONT_DIST_ID" "$CLOUDFRONT_DIST_PREVIEW"; do
@@ -239,7 +236,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     ```bash
     release_id="$(aws cloudfront-keyvaluestore get-key --kvs-arn "$KVS_ARN" --key current --query Value --output text)"
     IFS=$'\t' read -r label folder < "$work/label-folder"
-    redirect_path="$(awk -F'\t' -v p="r:$folder:" 'index($1, p) == 1 && $1 !~ /\*$/ {print substr($1, length(p) + 1); exit}' "$work/preview-keys")"
+    redirect_path="$(curl -s https://www.policeconduct.org/_redirect-map.json | node -e 'let s="";process.stdin.on("data",(c)=>(s+=c)).on("end",()=>console.log(JSON.parse(s).redirects[0].from))')"
     override_path="$(awk -F'\t' -v p="o:$folder:" 'index($1, p) == 1 {sub(/index\.html$/, "", $1); print substr($1, length(p) + 1); exit}' "$work/preview-keys")"
     code() { curl -s -o /dev/null -w "%{http_code} $1\n" "$1"; }
     curl -sI https://policeconduct.org/ | head -1                          # 301 (200 when www_record_mode is none)
@@ -253,7 +250,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     code "https://$release_id.release.policeconduct.org/$release_id/redirect/_redirect-map.json"  # 404
     code https://gfn.preview.policeconduct.org/data/                        # 404
     code https://0000000.release.policeconduct.org/                         # 404
-    if [[ -n "$label" && -n "$redirect_path" ]]; then code "https://$label.preview.policeconduct.org$redirect_path"; else echo "no migrated redirect"; fi   # 301
+    code "https://www.policeconduct.org$redirect_path"                      # 301
     if [[ -n "$label" && -n "$override_path" ]]; then code "https://$label.preview.policeconduct.org$override_path"; else echo "no migrated override"; fi  # 200
     for origin in "https://$release_id.release.policeconduct.org" https://www.policeconduct.org https://gfn.preview.policeconduct.org; do
       curl -s -o /dev/null -w "$origin %{http_code}\n" -X OPTIONS -H "Origin: $origin" https://www.policeconduct.org/api/forms/submit
@@ -279,7 +276,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     cp .env "$rollback/.env"
     cp infrastructure/bootstrap-policeconduct/terraform.tfvars "$rollback/infrastructure/bootstrap-policeconduct/terraform.tfvars"
     terraform -chdir="$rollback/infrastructure/bootstrap-policeconduct" init
-    TERRAFORM_APPROVED_DESTROYS=$'aws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.release_wildcard["A"]\naws_route53_record.release_wildcard["AAAA"]\naws_route53_record.acm_validation["*.release.policeconduct.org"]' \
+    TERRAFORM_APPROVED_DESTROYS=$'aws_cloudfront_function.preview_noindex\naws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.release_wildcard["A"]\naws_route53_record.release_wildcard["AAAA"]\naws_route53_record.acm_validation["*.release.policeconduct.org"]' \
       PHASE=full bash "$rollback/infrastructure/bootstrap-policeconduct/scripts/apply.sh" \
       -target=aws_cloudfront_function.index_rewrite \
       -target=aws_cloudfront_function.preview_router \

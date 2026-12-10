@@ -2,11 +2,11 @@ Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intak
 
 ## 1. Redirect check reads the page list
 
-- [ ] 1.1 `scripts/verify-redirect-coverage.mjs` reads `.release/page-path.json`; a missing or malformed file fails; a removed URL passes when its row (after dropping a trailing `page/N/` or `watch/{videoId}/`) is `aged_out`, or when it was a `page/N/` page of a built list; every failure is printed. Tests in `scripts/verify-redirect-coverage.test.mjs`.
+- [x] 1.1 `scripts/verify-redirect-coverage.mjs` reads `.release/page-path.json`; a missing or malformed file fails; a removed URL passes when its row (after dropping a trailing `page/N/` or `watch/{videoId}/`) is `aged_out`, or when it was a `page/N/` page of a built list; every failure is printed. Tests in `scripts/verify-redirect-coverage.test.mjs`.
 
 ## 2. Build fails when another refresh ran
 
-- [ ] 2.1 New `scripts/verify-refresh-unchanged.mjs` exits non-zero when `site_refresh.refreshed_at` differs from `.release/refreshed-at`, with its own test; `scripts/build-release.mjs` removes `.release/refreshed-at` and `.release/page-path.json` at start and runs it after `scripts/write-release-news.mjs`; `scripts/deploy-release-guard.test.mjs` stubs it in the successful-builds and Sentry tests and proves a failing check fails the build.
+- [x] 2.1 New `scripts/verify-refresh-unchanged.mjs` exits non-zero when `site_refresh.refreshed_at` differs from `.release/refreshed-at`, with its own test; `scripts/build-release.mjs` removes `.release/refreshed-at` and `.release/page-path.json` at start and runs it after `scripts/write-release-news.mjs`; `scripts/deploy-release-guard.test.mjs` stubs it in the successful-builds and Sentry tests and proves a failing check fails the build.
 
 ## 3. Refresh caller
 
@@ -18,7 +18,7 @@ Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intak
 
 ## 5. Redirect map targets published pages
 
-- [ ] 5.1 `scripts/generate-redirect-map.mjs`'s agency, civil-case and report queries inner-join `published` `page_path` rows; fixed redirects unchanged. Update `scripts/generate-redirect-map.test.mjs` and its fake `db.js`.
+- [x] 5.1 `scripts/generate-redirect-map.mjs`'s agency, civil-case and report queries inner-join `published` `page_path` rows; fixed redirects unchanged. Update `scripts/generate-redirect-map.test.mjs` and its fake `db.js`.
 
 ## 6. Annotations
 
@@ -51,4 +51,4 @@ Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intak
 
 ## 13. First deploy and final validation
 
-- [ ] 13.1 Delete the 139 `route-absences.json` entries whose reason begins "The agency has no current personnel assignment"; `SITE_AS_OF=2026-12-03 npm run build`; `npm run validate:redirects`; add one entry per failing URL with the reason "Not reached from a selected agency (publish-from-selected-agencies)."; rerun `npm run validate:redirects` until it passes; commit; `npm run validate` passes on the final head.
+- [x] 13.1 Delete the 139 `route-absences.json` entries whose reason begins "The agency has no current personnel assignment"; `SITE_AS_OF=2026-12-03 npm run build`; `npm run validate:redirects`; add one entry per failing URL with the reason "Not reached from a selected agency (publish-from-selected-agencies)."; rerun `npm run validate:redirects` until it passes; commit; `npm run validate` passes on the final head.

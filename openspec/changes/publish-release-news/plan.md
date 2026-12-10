@@ -71,19 +71,19 @@ Probe URL table (step 3 of 6.4). `<id>` is the folder `current` names.
 
 | Host                                                    | Path                                                   | Expected                                             |
 | ------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------- |
-| `https://policeconduct.org`                             | `/`                                                    | 200, `data-release-id="<id>"`                        |
-| `https://policeconduct.org`                             | a personnel profile from the roster                    | 200                                                  |
-| `https://policeconduct.org`                             | an old path with a redirect file in `redirect/<id>/`   | 301 to its target, no `x-amz-meta-redirect-location` |
-| `https://policeconduct.org`                             | `/builds/<id>/data/dynamic.json`                       | 404                                                  |
-| `https://policeconduct.org`                             | `/builds/<id>/build/release.json`                      | 404                                                  |
-| `https://policeconduct.org`                             | `/data/`                                               | 404                                                  |
-| `https://policeconduct.org`                             | `/<id>/build/index.html`                               | 404                                                  |
-| `https://policeconduct.org`                             | `/<id>/override/index.html`                            | 404                                                  |
-| `https://policeconduct.org`                             | `/com/serpapi/landing-page-search/`                    | 404                                                  |
-| `https://policeconduct.org`                             | a path that does not exist                             | 404 with the site 404 page                           |
+| `https://www.policeconduct.org`                         | `/`                                                    | 200, `data-release-id="<id>"`                        |
+| `https://www.policeconduct.org`                         | a personnel profile from the roster                    | 200                                                  |
+| `https://www.policeconduct.org`                         | an old path with a redirect file in `<id>/redirect/`   | 301 to its target, no `x-amz-meta-redirect-location` |
+| `https://www.policeconduct.org`                         | `/builds/<id>/data/dynamic.json`                       | 404                                                  |
+| `https://www.policeconduct.org`                         | `/builds/<id>/build/release.json`                      | 404                                                  |
+| `https://www.policeconduct.org`                         | `/data/`                                               | 404                                                  |
+| `https://www.policeconduct.org`                         | `/<id>/build/index.html`                               | 404                                                  |
+| `https://www.policeconduct.org`                         | `/<id>/override/index.html`                            | 404                                                  |
+| `https://www.policeconduct.org`                         | `/com/serpapi/landing-page-search/`                    | 404                                                  |
+| `https://www.policeconduct.org`                         | a path that does not exist                             | 404 with the site 404 page                           |
 | `https://<id>.release.policeconduct.org`                | the same private paths                                 | 404                                                  |
 | `https://pr-<N>.preview.policeconduct.org` (an open PR) | the same private paths, with that preview's release ID | 404                                                  |
-| `https://preview.policeconduct.org`                     | `/`                                                    | 301 to `https://www.policeconduct.org/`              |
+| `https://preview.policeconduct.org`                     | `/`                                                    | no DNS record                                        |
 
 Legacy-prefix allow-list (step 4 of 6.4). Delete only root objects written by the old root-served layout: root-level files other than `/404.html`, and root-level folders that are not release folders (a full commit hash or the cutover placeholder folder recorded in task 6.4 step (1)). Record the exact list from `aws s3 ls s3://<site bucket>/` in verify.md before deleting. Never delete `/404.html`, any `*/build/` or `*/override/` prefix, or any release folder.
 

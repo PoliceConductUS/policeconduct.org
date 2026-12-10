@@ -428,8 +428,8 @@ list on 2026-11-18; the spec applies it to every list.
 - [Names on roster pages can no longer be found with the site search] → This is
   the owner's decision (D5); profile pages already left the index in `b41ae26`.
 - [A list shrinks later and a page number disappears] →
-  `scripts/verify-redirect-coverage.mjs` fails the deploy until an absence entry
-  is added. This is the existing gate for every paged list; no new handling.
+  The redirect build sends the old page to the page that now lists its first
+  entry (`atomic-sha-deploys`, "Redirect build"). No absence entry is needed.
 
 ## Migration Plan
 

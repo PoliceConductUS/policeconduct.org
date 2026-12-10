@@ -125,9 +125,9 @@ Any other destroy or replace from this change means an input is wrong. The wrapp
 The cutover is the routing doc's step 5 (lines 51-57). The owner runs it from the release checkout after merge. verify.md, "Owner steps", lists the commands in order. In short:
 
 1. Inventory the public site-bucket folders before enabling release wildcard DNS.
-2. Pause preview publishers and PR-close cleanup. Capture the old preview keys and stage the migrated folders and keys, within the 5 MiB store limit.
+2. Pause preview publishers and PR-close cleanup. Capture the old preview keys and stage the migrated folders and override keys.
 3. Read the plan, then apply (Decision 6). Invalidate both distributions.
-4. Check: apex, `www`, `gfn.preview.policeconduct.org`, DNS absence for the bare preview and release names, a migrated redirect and override, valid and missing release labels. Forms: an `OPTIONS` request to `https://www.policeconduct.org/api/forms/submit` with `Origin: https://<folder>.release.policeconduct.org` returns 204, and with `Origin: https://pr-<N>.preview.policeconduct.org` returns 403; the same request to `https://pr-<N>.preview.policeconduct.org/api/forms/submit` returns 204 for its own origin and 403 for `https://www.policeconduct.org`. A release-host page of a release built after merge loads no Google tag and makes no Sentry request.
+4. Check: apex, `www`, `gfn.preview.policeconduct.org`, DNS absence for the bare preview and release names, a redirect on `www`, a migrated override, valid and missing release labels. Forms: an `OPTIONS` request to `https://www.policeconduct.org/api/forms/submit` with `Origin: https://<folder>.release.policeconduct.org` returns 204, and with `Origin: https://pr-<N>.preview.policeconduct.org` returns 403; the same request to `https://pr-<N>.preview.policeconduct.org/api/forms/submit` returns 204 for its own origin and 403 for `https://www.policeconduct.org`. A release-host page of a release built after merge loads no Google tag and makes no Sentry request.
 5. Resume preview publishing and cleanup.
 
 Rollback follows the routing doc (line 56): keep writers paused, restore the prior preview function, deploy scripts and PR-close cleanup together, and remove the release wildcard aliases and restore the previous site certificate with Terraform if needed. Reverting also restores the shared forms origin list.

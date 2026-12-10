@@ -32,7 +32,7 @@ The system SHALL name public production folders by full commit and public previe
 #### Scenario: Redeploying a commit against newer data
 
 - **WHEN** a commit that already has a release folder is deployed again
-- **THEN** the new build uploads into the same `<commit>/build/` and `builds/<commit>/build/` prefixes
+- **THEN** the new build uploads into the same `<folder>/build/` and `builds/<commit>/build/` prefixes
 - **AND** files the new build changed are replaced
 - **AND** files the new build no longer produces are removed from those two prefixes only
 - **AND** `release.json` is uploaded last
@@ -61,7 +61,7 @@ The system SHALL name public production folders by full commit and public previe
 
 ### Requirement: A rebuild never touches daily output
 
-A build or rebuild SHALL NOT write, delete or read `<commit>/override/` in the site bucket or `builds/<commit>/data/` in the release data bucket. Those prefixes belong to the daily job.
+A build or rebuild SHALL NOT write, delete or read `<folder>/override/` or `<folder>/redirect/` in the site bucket or `builds/<commit>/data/` in the release data bucket. The daily job and the redirect build own those prefixes.
 
 #### Scenario: A rebuild leaves daily output alone
 
@@ -89,9 +89,14 @@ Production promotion SHALL check the completed release, copy its `404.html` to t
 - **WHEN** a named preview is redeployed
 - **THEN** its public build files are refreshed in the same host folder and its overrides are preserved
 
-### Requirement: The router serves the promoted release per host
+#### Scenario: Incomplete release or release from before the storage split
 
-The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. The preview and release distributions SHALL map wildcard hostname labels directly to exact S3 folder names. Terraform SHALL publish only wildcard DNS and CloudFront aliases for preview and release hosting. Folder selection for preview and release hosts SHALL use zero KVS lookups.
+- **WHEN** promotion is asked for a release that has no `builds/<commit>/build/release.json`
+- **THEN** it stops before changing the `current` key or any file
+
+### Requirement: The router selects one folder per host
+
+The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. Preview and release hosts SHALL map the hostname label directly to the folder with that exact name. Terraform SHALL publish only wildcard DNS and CloudFront aliases for preview and release hosting. Folder selection for preview and release hosts SHALL use zero KVS lookups.
 
 #### Scenario: Preview root
 
@@ -112,8 +117,8 @@ The apex and canonical host SHALL use the production `current` key when serving 
 
 #### Scenario: Folder-specific updates
 
-- **WHEN** a route in a selected folder has a redirect or an HTML override
-- **THEN** it uses the redirect or override belonging to that folder
+- **WHEN** a path in the selected folder has an HTML override, or has no page and has a redirect file
+- **THEN** the override or redirect belonging to that folder is used
 
 ### Requirement: Overrides stay with their release
 
@@ -132,16 +137,16 @@ An override SHALL serve wherever its folder is served: on the apex and canonical
 
 ### Requirement: Non-production hosts are not indexed
 
-The system SHALL send `X-Robots-Tag: noindex, nofollow` on every preview distribution response and SHALL answer `/robots.txt` with deny-all on every host except the apex and the canonical host.
+The system SHALL send `X-Robots-Tag: noindex, nofollow` on every page and redirect the preview distribution serves and SHALL answer `/robots.txt` with deny-all on every named preview and release host.
 
 #### Scenario: Preview distribution response
 
-- **WHEN** any response is served by the preview distribution
+- **WHEN** a page or a redirect is served by the preview distribution
 - **THEN** it carries `X-Robots-Tag: noindex, nofollow`
 
 #### Scenario: robots.txt on a non-production host
 
-- **WHEN** `/robots.txt` is requested on a host other than the apex or canonical host
+- **WHEN** `/robots.txt` is requested on a named preview or release host
 - **THEN** the router returns a deny-all `robots.txt`
 
 #### Scenario: Production host
@@ -151,12 +156,12 @@ The system SHALL send `X-Robots-Tag: noindex, nofollow` on every preview distrib
 
 ### Requirement: Releases are kept and previews end with their PR
 
-Production releases SHALL remain in the site bucket. Closing a PR SHALL remove only the exact public `pr-<N>/` folder and its redirect and override keys from the preview environment. The cleanup SHALL invalidate the preview distribution. Shared private commit data SHALL remain available.
+Production releases SHALL remain in the site bucket. Closing a PR SHALL remove only the exact public `pr-<N>/` folder (build, overrides and redirect files) and its override keys from the preview environment. The cleanup SHALL invalidate the preview distribution. Shared private commit data SHALL remain available.
 
 #### Scenario: PR closes
 
 - **WHEN** PR 12 closes
-- **THEN** the public `pr-12/` folder and its redirect and override keys are removed
+- **THEN** the public `pr-12/` folder and its override keys are removed
 - **AND** `pr-123/`, other preview folders, private commit data and production remain untouched
 
 #### Scenario: Cleanup retries
