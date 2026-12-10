@@ -24,7 +24,6 @@ export const TERRAFORM_ENV = {
     "preview_release_data_bucket_name",
   ],
   KVS_ARN: [policeconduct, "site_redirects_kvs_arn"],
-  KVS_ARN_PREVIEW: [policeconduct, "preview_redirects_kvs_arn"],
   CLOUDFRONT_DIST_ID: [policeconduct, "cloudfront_distribution_id"],
   CLOUDFRONT_DIST_PREVIEW: [
     policeconduct,

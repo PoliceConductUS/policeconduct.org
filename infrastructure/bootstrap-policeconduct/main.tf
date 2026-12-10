@@ -43,8 +43,6 @@ locals {
   certificate_san_names                = concat([local.release_wildcard_domain], local.include_www ? [local.www_domain] : [])
   origin_id                            = "s3-${local.site_bucket_name}"
   preview_origin_id                    = "s3-${local.preview_bucket_name}"
-  redirect_origin_id                   = "s3-${local.site_bucket_name}-redirect"
-  preview_redirect_origin_id           = "s3-${local.preview_bucket_name}-redirect"
   forms_api_origin_id                  = "forms-api-prod-url"
   forms_api_preview_origin_id          = "forms-api-preview-url"
   forms_api_origin_domain_name         = trimsuffix(replace(aws_lambda_function_url.forms_api_prod.function_url, "https://", ""), "/")
@@ -1991,26 +1989,6 @@ data "aws_iam_policy_document" "github_actions_permissions" {
     resources = ["*"]
   }
 
-  # The KeyValueStore data plane is a separate service prefix from cloudfront:*,
-  # so CloudFrontAccess above does not reach it. Without this statement the
-  # preview cleanup workflow's redirect-pruning step fails with AccessDenied
-  # (INS-106). These three actions are exactly what scripts/cleanup-preview.mjs
-  # invokes: list-keys, describe-key-value-store (for the ETag), and update-keys.
-  #
-  # Preview store only. No CI workflow deploys production, and the site store
-  # controls live-site routing, so CI has no reason to hold write access to it.
-  statement {
-    sid    = "CloudFrontKeyValueStorePreviewAccess"
-    effect = "Allow"
-
-    actions = [
-      "cloudfront-keyvaluestore:ListKeys",
-      "cloudfront-keyvaluestore:DescribeKeyValueStore",
-      "cloudfront-keyvaluestore:UpdateKeys",
-    ]
-    resources = [aws_cloudfront_key_value_store.preview_redirects.arn]
-  }
-
   statement {
     sid    = "AcmAccess"
     effect = "Allow"
@@ -2355,6 +2333,8 @@ locals {
   })
 }
 
+# Holds one value, "current": the release folder the production hosts serve.
+# AWS cannot rename a store, so it keeps the name it was created with.
 resource "aws_cloudfront_key_value_store" "site_redirects" {
   name    = "${var.project_name}-site-redirects"
   comment = "Production site redirects managed by bootstrap-policeconduct Terraform"
@@ -2363,7 +2343,7 @@ resource "aws_cloudfront_key_value_store" "site_redirects" {
 resource "aws_cloudfront_function" "index_rewrite" {
   name    = local.index_rewrite_function_name
   runtime = "cloudfront-js-2.0"
-  comment = "Apply build redirects and rewrite site file paths."
+  comment = "Rewrite a request to its file in the release folder."
   publish = true
   key_value_store_associations = [
     aws_cloudfront_key_value_store.site_redirects.arn,
@@ -2485,49 +2465,7 @@ resource "aws_cloudfront_response_headers_policy" "preview_security_headers" {
   }
 }
 
-# Both distributions ask the site bucket for a page first. When it is missing,
-# the origin group sends the same path to the redirect origin: the same bucket
-# with a header that tells lambdas/redirect-origin to look in <folder>/redirect/.
-# functions/viewer-response.js turns the file it finds into a 301.
-data "archive_file" "redirect_origin" {
-  type        = "zip"
-  source_file = "${path.module}/lambdas/redirect-origin/index.mjs"
-  output_path = "${path.module}/lambdas/redirect-origin.zip"
-}
-
-data "aws_iam_policy_document" "redirect_origin_trust" {
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "Service"
-      identifiers = ["lambda.amazonaws.com", "edgelambda.amazonaws.com"]
-    }
-  }
-}
-
-resource "aws_iam_role" "redirect_origin" {
-  name               = "${var.project_name}-redirect-origin"
-  assume_role_policy = data.aws_iam_policy_document.redirect_origin_trust.json
-}
-
-resource "aws_iam_role_policy_attachment" "redirect_origin_logs" {
-  role       = aws_iam_role.redirect_origin.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-}
-
-# Lambda@Edge accepts only numbered versions in us-east-1.
-resource "aws_lambda_function" "redirect_origin" {
-  provider         = aws.us_east_1
-  function_name    = "${var.project_name}-redirect-origin"
-  role             = aws_iam_role.redirect_origin.arn
-  handler          = "index.handler"
-  runtime          = var.lambda_nodejs_runtime
-  filename         = data.archive_file.redirect_origin.output_path
-  source_code_hash = data.archive_file.redirect_origin.output_base64sha256
-  publish          = true
-  timeout          = 5
-}
-
+# A redirect is an empty file at its old path, in the same folder as the pages.
 resource "aws_cloudfront_function" "viewer_response" {
   name    = "${var.project_name}-viewer-response"
   runtime = "cloudfront-js-2.0"
@@ -2554,33 +2492,6 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   origin {
-    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
-    origin_id                = local.redirect_origin_id
-    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
-
-    custom_header {
-      name  = "x-site-origin"
-      value = "redirect"
-    }
-  }
-
-  origin_group {
-    origin_id = "page-or-redirect"
-
-    failover_criteria {
-      status_codes = [403, 404]
-    }
-
-    member {
-      origin_id = local.origin_id
-    }
-
-    member {
-      origin_id = local.redirect_origin_id
-    }
-  }
-
-  origin {
     domain_name = local.forms_api_origin_domain_name
     origin_id   = local.forms_api_origin_id
 
@@ -2593,7 +2504,7 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   default_cache_behavior {
-    target_origin_id       = "page-or-redirect"
+    target_origin_id       = local.origin_id
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
@@ -2610,11 +2521,6 @@ resource "aws_cloudfront_distribution" "site" {
     function_association {
       event_type   = "viewer-response"
       function_arn = aws_cloudfront_function.viewer_response.arn
-    }
-
-    lambda_function_association {
-      event_type = "origin-request"
-      lambda_arn = aws_lambda_function.redirect_origin.qualified_arn
     }
   }
 
@@ -2662,21 +2568,13 @@ resource "aws_cloudfront_distribution" "site" {
   }
 }
 
-# Preview uses the same router as production with a separate key value store.
-resource "aws_cloudfront_key_value_store" "preview_redirects" {
-  name    = "${var.project_name}-preview-redirects"
-  comment = "Redirect maps for preview builds using the shared site router."
-}
-
+# Preview uses the same router as production. A preview host names its folder, so
+# this function needs no key value store.
 resource "aws_cloudfront_function" "preview_router" {
   name    = local.preview_router_function_name
   runtime = "cloudfront-js-2.0"
-  comment = "Route preview subdomains to their S3 prefix; apply per-build redirects."
+  comment = "Route preview subdomains to their S3 folder."
   publish = true
-
-  key_value_store_associations = [
-    aws_cloudfront_key_value_store.preview_redirects.arn,
-  ]
 
   code = local.shared_router_code
 
@@ -2702,33 +2600,6 @@ resource "aws_cloudfront_distribution" "preview" {
   }
 
   origin {
-    domain_name              = aws_s3_bucket.preview.bucket_regional_domain_name
-    origin_id                = local.preview_redirect_origin_id
-    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
-
-    custom_header {
-      name  = "x-site-origin"
-      value = "redirect"
-    }
-  }
-
-  origin_group {
-    origin_id = "page-or-redirect"
-
-    failover_criteria {
-      status_codes = [403, 404]
-    }
-
-    member {
-      origin_id = local.preview_origin_id
-    }
-
-    member {
-      origin_id = local.preview_redirect_origin_id
-    }
-  }
-
-  origin {
     domain_name = local.forms_api_preview_origin_domain_name
     origin_id   = local.forms_api_preview_origin_id
 
@@ -2741,7 +2612,7 @@ resource "aws_cloudfront_distribution" "preview" {
   }
 
   default_cache_behavior {
-    target_origin_id       = "page-or-redirect"
+    target_origin_id       = local.preview_origin_id
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
@@ -2758,11 +2629,6 @@ resource "aws_cloudfront_distribution" "preview" {
     function_association {
       event_type   = "viewer-response"
       function_arn = aws_cloudfront_function.viewer_response.arn
-    }
-
-    lambda_function_association {
-      event_type = "origin-request"
-      lambda_arn = aws_lambda_function.redirect_origin.qualified_arn
     }
   }
 
@@ -2820,7 +2686,7 @@ data "aws_iam_policy_document" "site_bucket_policy" {
     }
 
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*/build/*", "${aws_s3_bucket.site.arn}/*/override/*", "${aws_s3_bucket.site.arn}/*/redirect/*", "${aws_s3_bucket.site.arn}/404.html"]
+    resources = ["${aws_s3_bucket.site.arn}/*"]
 
     condition {
       test     = "StringEquals"
@@ -2851,7 +2717,7 @@ data "aws_iam_policy_document" "preview_bucket_policy" {
     }
 
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.preview.arn}/*/build/*", "${aws_s3_bucket.preview.arn}/*/override/*", "${aws_s3_bucket.preview.arn}/*/redirect/*", "${aws_s3_bucket.preview.arn}/404.html"]
+    resources = ["${aws_s3_bucket.preview.arn}/*"]
 
     condition {
       test     = "StringEquals"
@@ -3034,22 +2900,6 @@ resource "github_actions_environment_variable" "environment_variables" {
   value         = each.value.value
 
   depends_on = [github_repository_environment.environments]
-}
-
-# Keep cleanup configuration independent of distribution and Lambda releases.
-# The variable is usable only after the preview store permissions exist.
-moved {
-  from = github_actions_environment_variable.environment_variables["preview:KVS_ARN_PREVIEW"]
-  to   = github_actions_environment_variable.preview_kvs_arn
-}
-
-resource "github_actions_environment_variable" "preview_kvs_arn" {
-  repository    = var.github_repo
-  environment   = github_repository_environment.environments["preview"].environment
-  variable_name = "KVS_ARN_PREVIEW"
-  value         = aws_cloudfront_key_value_store.preview_redirects.arn
-
-  depends_on = [aws_iam_role_policy.github_actions_permissions]
 }
 
 resource "github_actions_environment_secret" "sentry_auth_token" {

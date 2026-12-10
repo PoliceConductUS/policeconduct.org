@@ -4,7 +4,6 @@ set -euo pipefail
 namespace="${1:?deployment target}"
 bucket="${2:?site bucket}"
 private_bucket="${3:?release data bucket}"
-store="${4:?release pointer store}"
 release_id="$(cat .release/id)"
 case "${release_id}" in
   ""|.|..|*/*|*\\*) echo "Expected a single deployment folder name." >&2; exit 1 ;;
@@ -18,15 +17,15 @@ esac
   exit 1
 }
 node scripts/release-files.mjs --verify "${release_id}" "${namespace}"
+# The folder a host serves. Pages and redirects share it.
 prefix="${release_id}"
-build_sync_options=(--no-overwrite)
+redirect_target=("${release_id}")
 if [[ "${namespace}" != prod ]]; then
-  # Named preview hosts serve their own folder and are updated in place.
   prefix="${namespace}"
-  build_sync_options=(--delete)
+  redirect_target=(--preview "${namespace}")
 fi
-if [[ "${5:-}" == "--dry-run" ]]; then
-  echo "Would upload dist/ to s3://${bucket}/${prefix}/build/ and .release/data/ to s3://${private_bucket}/builds/${release_id}/data/."
+if [[ "${4:-}" == "--dry-run" ]]; then
+  echo "Would upload dist/ to s3://${bucket}/${prefix}/ and .release/data/ to s3://${private_bucket}/builds/${release_id}/data/."
   if [[ "${namespace}" == prod ]]; then echo "Would select production release ${release_id}."; fi
   exit 0
 fi
@@ -44,13 +43,13 @@ sync_files() {
 }
 # The Astro server bundle is build input, not a public site asset.
 metadata="build-commit=${release_id},build-dirty=0"
-sync_files dist/ "s3://${bucket}/${prefix}/build/" "${build_sync_options[@]}" --exclude '.prerender/*' --cache-control no-cache --metadata "${metadata}"
+# The folder becomes exactly this build. That also removes its redirects, which
+# are written again below, and any page the daily job replaced.
+sync_files dist/ "s3://${bucket}/${prefix}/" --delete --exclude '.prerender/*' --cache-control no-cache --metadata "${metadata}"
 sync_files .release/data/ "s3://${private_bucket}/builds/${release_id}/data/" --no-overwrite --exclude dynamic.json
 # The roster is also the completed-release marker. Upload last.
 sync_files .release/data/ "s3://${private_bucket}/builds/${release_id}/data/" --no-overwrite --exclude '*' --include dynamic.json
-if [[ "${namespace}" == prod ]]; then
-  # Writes the set deploy.sh checked, after the pages it points to.
-  S3_BUCKET="${bucket}" node scripts/build-redirects.mjs "${release_id}" --write
-fi
-S3_BUCKET="${bucket}" KVS_ARN="${store}" RELEASE_DATA_BUCKET="${private_bucket}" \
+# Writes the set deploy.sh checked, after the pages it points to.
+node scripts/build-redirects.mjs "${redirect_target[@]}" --write
+S3_BUCKET="${bucket}" RELEASE_DATA_BUCKET="${private_bucket}" \
   bash scripts/promote.sh "${release_id}" "${namespace}"

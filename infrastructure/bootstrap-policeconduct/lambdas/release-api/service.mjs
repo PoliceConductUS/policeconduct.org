@@ -1,8 +1,7 @@
 export function createHandler({
   privateBucket,
   readCurrent,
-  verifyOverride,
-  releasePage,
+  verifyPage,
   invalidate,
 }) {
   return async (event) => {
@@ -29,11 +28,8 @@ export function createHandler({
       throw new Error("Expected a canonical page path");
     }
     const file = path + "index.html";
-    const prefix = "/" + encodeURIComponent(current);
-    const override = prefix + "/override" + file;
-    await verifyOverride(current + "/override" + file);
-    await releasePage("o:" + current + ":" + file);
-    const paths = [path, file, override, prefix + "/build" + file];
+    await verifyPage(current + file);
+    const paths = [path, file, "/" + encodeURIComponent(current) + file];
     if (path !== "/") paths.push(path.slice(0, -1));
     return { invalidationId: await invalidate(paths) };
   };

@@ -100,16 +100,12 @@ resource "aws_iam_role" "release_api" {
 
 data "aws_iam_policy_document" "release_api" {
   statement {
-    actions = [
-      "cloudfront-keyvaluestore:GetKey",
-      "cloudfront-keyvaluestore:DescribeKeyValueStore",
-      "cloudfront-keyvaluestore:UpdateKeys",
-    ]
+    actions   = ["cloudfront-keyvaluestore:GetKey"]
     resources = [aws_cloudfront_key_value_store.site_redirects.arn]
   }
   statement {
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*/override/*"]
+    resources = ["${aws_s3_bucket.site.arn}/*/index.html"]
   }
   statement {
     actions   = ["cloudfront:CreateInvalidation"]
@@ -188,16 +184,14 @@ data "aws_iam_policy_document" "intake_news" {
     resources = [aws_s3_bucket.site.arn, aws_s3_bucket.release_data["prod"].arn]
   }
   statement {
-    actions = ["s3:GetObject"]
-    resources = [
-      "${aws_s3_bucket.site.arn}/*/build/*",
-      "${aws_s3_bucket.site.arn}/*/override/*",
-    ]
+    # A page the daily job replaced keeps the built page as an earlier version.
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["${aws_s3_bucket.site.arn}/*/index.html"]
   }
   statement {
     actions = ["s3:PutObject"]
     resources = [
-      "${aws_s3_bucket.site.arn}/*/override/*",
+      "${aws_s3_bucket.site.arn}/*/index.html",
       "${aws_s3_bucket.release_data["prod"].arn}/builds/*/data/*",
       "${aws_s3_bucket.release_data["prod"].arn}/com/serpapi/landing-page-search/*",
     ]

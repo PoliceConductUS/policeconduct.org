@@ -523,7 +523,9 @@ test("route-absences.json entries need an exact path and a reason", () => {
 
 // --- writing ---------------------------------------------------------------
 
-function memoryBucket(keys = [], failOn) {
+const listOf = (...paths) =>
+  JSON.stringify({ redirects: paths.map((from) => ({ from })) });
+function memoryBucket(list = null, failOn) {
   const calls = [];
   return {
     calls,
@@ -531,9 +533,9 @@ function memoryBucket(keys = [], failOn) {
       if (key === failOn) throw new Error(`put ${key} failed`);
       calls.push(["put", key, options]);
     },
-    list: async (prefix) => {
-      calls.push(["list", prefix]);
-      return keys;
+    read: async (key) => {
+      calls.push(["read", key]);
+      return list;
     },
     remove: async (removed) => {
       if (removed.includes(failOn)) throw new Error("delete failed");
@@ -547,12 +549,8 @@ const redirects = new Map([
 ]);
 const now = new Date("2026-12-10T00:00:00Z");
 
-test("every redirect file is written, stale files go, and the list is last", async () => {
-  const bucket = memoryBucket([
-    "pr-1/redirect/_redirect-map.json",
-    "pr-1/redirect/old/index.html",
-    "pr-1/redirect/stale/index.html",
-  ]);
+test("every redirect file is written, earlier redirects go, and the list is last", async () => {
+  const bucket = memoryBucket(listOf("/old/", "/stale/"));
   assert.deepEqual(
     await writeRedirects({ bucket, folder: "pr-1", redirects, now }),
     { written: 2, deleted: 1 },
@@ -560,7 +558,7 @@ test("every redirect file is written, stale files go, and the list is last", asy
   const puts = bucket.calls.filter(([call]) => call === "put");
   assert.deepEqual(puts[0], [
     "put",
-    "pr-1/redirect/old/index.html",
+    "pr-1/old/index.html",
     {
       ContentType: "text/html; charset=utf-8",
       Metadata: { "redirect-location": austin },
@@ -568,12 +566,9 @@ test("every redirect file is written, stale files go, and the list is last", asy
       ContentLength: 0,
     },
   ]);
-  assert.equal(puts[1][1], "pr-1/redirect/old.html");
-  assert.deepEqual(bucket.calls.at(-2), [
-    "remove",
-    ["pr-1/redirect/stale/index.html"],
-  ]);
-  assert.equal(bucket.calls.at(-1)[1], "pr-1/redirect/_redirect-map.json");
+  assert.equal(puts[1][1], "pr-1/old.html");
+  assert.deepEqual(bucket.calls.at(-2), ["remove", ["pr-1/stale/index.html"]]);
+  assert.equal(bucket.calls.at(-1)[1], "pr-1/_redirect-map.json");
   assert.deepEqual(JSON.parse(bucket.calls.at(-1)[2].Body), {
     generatedAt: "2026-12-10T00:00:00.000Z",
     redirects: [
@@ -583,19 +578,16 @@ test("every redirect file is written, stale files go, and the list is last", asy
   });
 });
 
-for (const failOn of [
-  "pr-1/redirect/old/index.html",
-  "pr-1/redirect/stale/index.html",
-]) {
+for (const failOn of ["pr-1/old/index.html", "pr-1/stale/index.html"]) {
   test(`the list is not written when ${failOn} fails`, async () => {
-    const bucket = memoryBucket(["pr-1/redirect/stale/index.html"], failOn);
+    const bucket = memoryBucket(listOf("/stale/"), failOn);
     await assert.rejects(
       writeRedirects({ bucket, folder: "pr-1", redirects, now }),
       /failed/,
     );
     assert.ok(
       !bucket.calls.some(
-        ([, key]) => key === "pr-1/redirect/_redirect-map.json",
+        ([call, key]) => call === "put" && key === "pr-1/_redirect-map.json",
       ),
     );
   });
@@ -603,7 +595,7 @@ for (const failOn of [
 
 // --- the command -----------------------------------------------------------
 
-async function command(t, { built = "c1", served = "c1" } = {}) {
+async function command(t, { built = "c1", uploaded = "c1" } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "redirect-command-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "dist/new"), { recursive: true });
@@ -630,11 +622,14 @@ async function command(t, { built = "c1", served = "c1" } = {}) {
       redirects: async () => [{ from: "/old/", to: "/new/" }],
     },
     owner: () => ({ ask: async () => undefined, close: () => {} }),
-    read: async () => `<html data-release-id="${served}">`,
     site: async (environment) => ({
       bucket: {
         put: async (key) => calls.push(`${environment} put ${key}`),
-        list: async () => [],
+        read: async () => null,
+        commitOf: async (key) => {
+          calls.push(`${environment} head ${key}`);
+          return uploaded;
+        },
       },
       invalidate: () => calls.push(`${environment} invalidate`),
     }),
@@ -644,12 +639,13 @@ async function command(t, { built = "c1", served = "c1" } = {}) {
 
 test("a preview is written to its own folder in the preview bucket", async (t) => {
   const { calls, run } = await command(t);
-  await run("--preview", "58");
+  await run("--preview", "pr-58");
   assert.deepEqual(calls, [
     "verify c1 pr-58",
     "www",
-    "preview put pr-58/redirect/old/index.html",
-    "preview put pr-58/redirect/_redirect-map.json",
+    "preview head pr-58/404.html",
+    "preview put pr-58/old/index.html",
+    "preview put pr-58/_redirect-map.json",
     "preview invalidate",
   ]);
 });
@@ -662,8 +658,9 @@ test("--derive writes nothing to the site, and --write does not derive again", a
   await run("c1", "--write");
   assert.deepEqual(calls, [
     "verify c1 prod",
-    "prod put c1/redirect/old/index.html",
-    "prod put c1/redirect/_redirect-map.json",
+    "prod head c1/404.html",
+    "prod put c1/old/index.html",
+    "prod put c1/_redirect-map.json",
     "prod invalidate",
   ]);
 });
@@ -681,26 +678,36 @@ test("the saved set of another commit is refused", async (t) => {
     path.join(root, ".release/redirect-build/pr-58.json"),
     JSON.stringify({ commit: "c0", redirects: {} }),
   );
-  await assert.rejects(run("--preview", "58", "--write"), /is for c0, not c1/);
+  await assert.rejects(
+    run("--preview", "pr-58", "--write"),
+    /is for c0, not c1/,
+  );
   assert.deepEqual(calls, ["verify c1 pr-58"]);
 });
 
-test("a preview that does not serve the commit is refused", async (t) => {
-  const { calls, run } = await command(t, { served: "c0" });
-  await assert.rejects(run("--preview", "58"), /does not serve c1/);
-  assert.deepEqual(calls, ["verify c1 pr-58", "www"]);
+test("a folder that holds another commit's build is refused", async (t) => {
+  const { calls, run } = await command(t, { uploaded: "c0" });
+  await assert.rejects(
+    run("--preview", "pr-58"),
+    /pr-58\/ holds the build of c0, not c1/,
+  );
+  assert.deepEqual(calls, [
+    "verify c1 pr-58",
+    "www",
+    "preview head pr-58/404.html",
+  ]);
 });
 
 for (const args of [
   ["--preview"],
-  ["--preview", "x"],
+  ["--preview", "X"],
   ["a", "b"],
   ["--force"],
   ["--derive", "--write"],
 ]) {
   test(`${args.join(" ")} is refused`, async (t) => {
     const { calls, run } = await command(t);
-    await assert.rejects(run(...args), /Usage|Invalid pull request number/);
+    await assert.rejects(run(...args), /Usage|Invalid preview label/);
     assert.deepEqual(calls, []);
   });
 }

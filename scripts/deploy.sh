@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploy the current commit to one environment: build it, upload the build to
-# <environment site bucket>/<folder>/build/. Production selects its commit;
+# <environment site bucket>/<folder>/. Production selects its commit;
 # previews serve the folder named by their host label.
 #
 # Usage: deploy.sh <environment> [--skip-build] [--dry-run]
@@ -43,18 +43,17 @@ fi
 # Production names have no suffix; every other environment's names end in its
 # name, such as S3_BUCKET_PREVIEW.
 if [[ "${environment}" == prod ]]; then
-  site_var=S3_BUCKET data_var=RELEASE_DATA_BUCKET store_var=KVS_ARN dist_var=CLOUDFRONT_DIST_ID
-  names=("${site_var}" "${data_var}" "${store_var}" "${dist_var}")
+  site_var=S3_BUCKET data_var=RELEASE_DATA_BUCKET dist_var=CLOUDFRONT_DIST_ID
+  names=("${site_var}" "${data_var}" "${dist_var}" KVS_ARN)
 else
   suffix="$(printf '%s' "${environment}" | tr 'a-z-' 'A-Z_')"
-  site_var="S3_BUCKET_${suffix}" data_var="RELEASE_DATA_BUCKET_${suffix}" store_var="KVS_ARN_${suffix}" dist_var="CLOUDFRONT_DIST_${suffix}"
-  names=("${site_var}" "${data_var}" "${store_var}" "${dist_var}")
+  site_var="S3_BUCKET_${suffix}" data_var="RELEASE_DATA_BUCKET_${suffix}" dist_var="CLOUDFRONT_DIST_${suffix}"
+  names=("${site_var}" "${data_var}" "${dist_var}")
 fi
 tf_env="$(node scripts/terraform-outputs.mjs "${names[@]}")"
 eval "${tf_env}"
 bucket="${!site_var:?${site_var} is required}"
 data_bucket="${!data_var:?${data_var} is required}"
-store="${!store_var:?${store_var} is required}"
 distribution="${!dist_var:?${dist_var} is required}"
 
 # Production is selected as the live site. Any other environment serves the
@@ -84,13 +83,15 @@ if [[ "${skip_build}" == false ]]; then
   fi
 fi
 
+# A bad redirect set stops the deploy before the upload.
 if [[ "${environment}" == prod ]]; then
-  # A bad redirect set stops the deploy before the upload.
   node scripts/build-redirects.mjs "$(cat .release/id)" --derive
+else
+  node scripts/build-redirects.mjs --preview "${namespace}" --derive
 fi
 args=()
 if [[ "${dry_run}" == true ]]; then args+=(--dry-run); fi
-CLOUDFRONT_DIST_ID="${distribution}" bash scripts/upload-release.sh "${namespace}" "${bucket}" "${data_bucket}" "${store}" ${args[@]+"${args[@]}"}
+CLOUDFRONT_DIST_ID="${distribution}" bash scripts/upload-release.sh "${namespace}" "${bucket}" "${data_bucket}" ${args[@]+"${args[@]}"}
 
 if [[ "${dry_run}" == false && "${environment}" != prod ]]; then
   echo "Published ${site_url}"

@@ -23,7 +23,7 @@ import fs from 'node:fs';
 const a=process.argv.slice(2);
 fs.appendFileSync(process.env.CALL_LOG, JSON.stringify(a)+'\\n');
 if (a[1] === 'get-key' && process.env.FAIL_READ === '1') process.exit(1);
-console.log(JSON.stringify(a[1] === 'get-key' ? {Value:process.env.CURRENT} : a[1] === 'list-keys' ? {Items:[{Key:'r:prod-temp:/old/'},{Key:'o:prod-temp:/index.html'},{Key:'r:prod-temp:other:/old/'}]} : {ETag:'etag'}));
+console.log(JSON.stringify(a[1] === 'get-key' ? {Value:process.env.CURRENT} : {}));
 `,
       { mode: 0o755 },
     );
@@ -56,12 +56,6 @@ console.log(JSON.stringify(a[1] === 'get-key' ? {Value:process.env.CURRENT} : a[
         assert.deepEqual(
           removals.map((a) => a[2]),
           ["s3://site/prod-temp/", "s3://private/builds/prod-temp/"],
-        );
-        const update = calls.find((a) => a[1] === "update-keys");
-        assert.equal(
-          JSON.parse(update[update.indexOf("--cli-input-json") + 1]).Deletes
-            .length,
-          2,
         );
       } else
         assert.equal(

@@ -47,7 +47,6 @@ crash.log
 infrastructure/bootstrap/lambdas/*.zip
 forms-api.zip
 release-api.zip
-redirect-origin.zip
 notification-canary.zip
 upgrade.log
 test-results/

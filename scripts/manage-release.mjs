@@ -43,41 +43,6 @@ if (operation === "promote") {
     throw new Error("Could not read the live production folder");
   if (Value === folder)
     throw new Error("Cannot delete the active production folder");
-  const keys = [];
-  let token;
-  do {
-    const page = aws([
-      "cloudfront-keyvaluestore",
-      "list-keys",
-      "--kvs-arn",
-      KVS_ARN,
-      "--no-paginate",
-      ...(token ? ["--next-token", token] : []),
-    ]);
-    for (const { Key } of page.Items ?? []) {
-      if (Key.startsWith(`r:${folder}:/`) || Key.startsWith(`o:${folder}:/`))
-        keys.push({ Key });
-    }
-    token = page.NextToken;
-  } while (token);
-  for (let offset = 0; offset < keys.length; offset += 50) {
-    const { ETag } = aws([
-      "cloudfront-keyvaluestore",
-      "describe-key-value-store",
-      "--kvs-arn",
-      KVS_ARN,
-    ]);
-    aws([
-      "cloudfront-keyvaluestore",
-      "update-keys",
-      "--cli-input-json",
-      JSON.stringify({
-        KvsARN: KVS_ARN,
-        IfMatch: ETag,
-        Deletes: keys.slice(offset, offset + 50),
-      }),
-    ]);
-  }
   for (const path of [
     `s3://${S3_BUCKET}/${folder}/`,
     `s3://${RELEASE_DATA_BUCKET}/builds/${folder}/`,

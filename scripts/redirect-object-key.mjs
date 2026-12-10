@@ -28,7 +28,7 @@ export const withTrailingSlash = (path) =>
     ? path
     : `${path}/`;
 
-/** The file name below <folder>/redirect/ for a page path. */
+/** The file name below <folder>/ for a page path. */
 export const redirectObjectKey = (path) => {
   const withSlash = withTrailingSlash(path);
   return `${withSlash}${withSlash.endsWith("/") ? "index.html" : ""}`.slice(1);

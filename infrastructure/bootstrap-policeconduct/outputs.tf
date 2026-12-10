@@ -187,13 +187,8 @@ output "submission_notifications_enabled" {
 
 
 output "site_redirects_kvs_arn" {
-  description = "KeyValueStore for production build redirects."
+  description = "KeyValueStore that holds the release folder production serves."
   value       = aws_cloudfront_key_value_store.site_redirects.arn
-}
-
-output "preview_redirects_kvs_arn" {
-  description = "KeyValueStore for preview build redirects."
-  value       = aws_cloudfront_key_value_store.preview_redirects.arn
 }
 
 output "sentry_org" {

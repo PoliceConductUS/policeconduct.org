@@ -1229,6 +1229,14 @@ function normalizedPath(event) {
   return raw.startsWith("/api/") ? raw.slice(4) : raw;
 }
 
+const ROUTES = new Set([
+  "/forms/draft",
+  "/forms/submit",
+  "/forms/verify-link",
+  "/forms/resend-verification",
+]);
+const isRoute = (path) => ROUTES.has(path) || path.startsWith("/status/");
+
 function baseLogContext(event, requestId) {
   const headers = event?.headers || {};
   const lowerCaseHeaders = Object.fromEntries(
@@ -2265,6 +2273,8 @@ export const handler = async (event) => {
   try {
     const method = context.method || "";
     const path = context.path || "";
+
+    if (!isRoute(path)) return json(404, { error: "Not found.", requestId });
 
     if (method === "OPTIONS") {
       if (!allowedOrigin) {

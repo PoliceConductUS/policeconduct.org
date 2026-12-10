@@ -45,11 +45,10 @@ resource "aws_acm_certificate_validation" "preview" {
   validation_record_fqdns = [aws_route53_record.preview_acm_validation[local.preview_wildcard_domain].fqdn]
 }
 
-# Bucket-root pages. The router rewrites every request to
-# /<folder>/build/ or /<folder>/override/, so index.html and pr-13/index.html
-# are never served; 404.html is the distribution's shared not-found page.
+# Bucket-root pages. The router rewrites every request to /<folder>/, so
+# index.html is never served; 404.html is the distribution's shared not-found page.
 resource "aws_s3_object" "preview_entrypoint" {
-  for_each      = toset(["index.html", "pr-13/index.html", "404.html"])
+  for_each      = toset(["index.html", "404.html"])
   bucket        = aws_s3_bucket.preview.id
   key           = each.value
   source        = "${path.module}/preview-pages/${each.value}"

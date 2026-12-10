@@ -383,6 +383,19 @@ test("same-origin GET reads are not gated on Origin", async () => {
   assert.notEqual(status.statusCode, 403);
 });
 
+test("a path the API does not serve is 404 for every method and origin", async () => {
+  for (const path of ["/.env", "/api/.env", "/forms", "/forms/submit/x", "/"])
+    for (const method of ["GET", "POST", "PUT", "OPTIONS"])
+      for (const origin of [undefined, "https://www.policeconduct.org"]) {
+        const result = await handler(apiEvent({ method, path, origin }));
+        assert.equal(result.statusCode, 404, `${method} ${path}`);
+      }
+  const wrongMethod = await handler(
+    apiEvent({ method: "PUT", path: "/forms/submit" }),
+  );
+  assert.equal(wrongMethod.statusCode, 405);
+});
+
 test("path prefix /api is stripped before route matching", async () => {
   // CloudFront routes /api/* to the Lambda; the gate must see the real path.
   const response = await handler({

@@ -1,10 +1,10 @@
 // The redirect build. Compares the www sitemap with the local build of a target,
-// derives the full set of redirects and writes it to <folder>/redirect/ in the
-// target's site bucket. See "Redirect build" in
+// derives the full set of redirects and writes each one at its old path in the
+// folder that holds the target's pages. See "Redirect build" in
 // openspec/changes/atomic-sha-deploys/design.md.
 //
 // Usage: build-redirects.mjs [<commit>] [--derive | --write]
-//        build-redirects.mjs --preview <pr-number> [--derive | --write]
+//        build-redirects.mjs --preview <label> [--derive | --write]
 //
 // --derive derives, checks and saves the set in .release/redirect-build/.
 // --write  writes the saved set. With neither, the command does both.
@@ -293,24 +293,29 @@ async function forEachOf(items, limit, task) {
 }
 
 /**
- * Writes the set to `<folder>/redirect/`: every redirect file, then deletes the
- * files the set does not hold, then the list.
- * @param bucket { put(key, options), list(prefix), remove(keys) }
+ * Writes the set to `<folder>/`: a file at every old path, then the list. The
+ * folder also holds the pages, so a file goes only when the folder's earlier
+ * list names it and the set does not.
+ * @param bucket { put(key, options), read(key), remove(keys) }
  */
 export async function writeRedirects({ bucket, folder, redirects, now }) {
-  const prefix = `${folder}/redirect/`;
-  const keys = new Set([`${prefix}${LIST_KEY}`]);
+  const prefix = `${folder}/`;
+  const keyOf = (from) => prefix + redirectObjectKey(from);
+  const keys = new Set([...redirects.keys()].map(keyOf));
+  const earlier = await bucket.read(prefix + LIST_KEY);
+  const stale = earlier
+    ? JSON.parse(earlier)
+        .redirects.map(({ from }) => keyOf(from))
+        .filter((key) => !keys.has(key))
+    : [];
   await forEachOf(redirects, 64, async ([from, to]) => {
-    const key = prefix + redirectObjectKey(from);
-    keys.add(key);
-    await bucket.put(key, {
+    await bucket.put(keyOf(from), {
       ContentType: "text/html; charset=utf-8",
       Metadata: { "redirect-location": to },
       Body: "",
       ContentLength: 0,
     });
   });
-  const stale = (await bucket.list(prefix)).filter((key) => !keys.has(key));
   for (let start = 0; start < stale.length; start += 1000)
     await bucket.remove(stale.slice(start, start + 1000));
   await bucket.put(`${prefix}${LIST_KEY}`, {
@@ -330,7 +335,8 @@ export async function writeRedirects({ bucket, folder, redirects, now }) {
 async function s3Bucket(name) {
   const {
     DeleteObjectsCommand,
-    ListObjectsV2Command,
+    GetObjectCommand,
+    HeadObjectCommand,
     PutObjectCommand,
     S3Client,
   } = await import("@aws-sdk/client-s3");
@@ -345,17 +351,29 @@ async function s3Bucket(name) {
           ...options,
         }),
       ),
-    async list(Prefix) {
-      const keys = [];
-      let ContinuationToken;
-      do {
-        const page = await client.send(
-          new ListObjectsV2Command({ Bucket: name, Prefix, ContinuationToken }),
+    /** The text of a file, or null when there is none. */
+    async read(Key) {
+      try {
+        const { Body } = await client.send(
+          new GetObjectCommand({ Bucket: name, Key }),
         );
-        for (const { Key } of page.Contents ?? []) keys.push(Key);
-        ContinuationToken = page.NextContinuationToken;
-      } while (ContinuationToken);
-      return keys;
+        return await Body.transformToString();
+      } catch (error) {
+        if (error.name === "NoSuchKey") return null;
+        throw error;
+      }
+    },
+    /** The commit scripts/upload-release.sh recorded on a file. */
+    async commitOf(Key) {
+      try {
+        const { Metadata } = await client.send(
+          new HeadObjectCommand({ Bucket: name, Key }),
+        );
+        return Metadata["build-commit"];
+      } catch (error) {
+        if (error.name === "NotFound") return undefined;
+        throw error;
+      }
     },
     async remove(keys) {
       const { Errors = [] } = await client.send(
@@ -453,15 +471,15 @@ export async function run(args, services) {
     (deriveOnly && writeOnly)
   )
     throw new Error(
-      "Usage: build-redirects.mjs [<commit> | --preview <pr-number>] [--derive | --write]",
+      "Usage: build-redirects.mjs [<commit> | --preview <label>] [--derive | --write]",
     );
-  if (preview && !/^[1-9]\d*$/.test(argument))
-    throw new Error(`Invalid pull request number: ${argument}`);
+  if (preview && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(argument))
+    throw new Error(`Invalid preview label: ${argument}`);
 
   const commit = services.commit(
     preview ? "HEAD" : (argument ?? "origin/main"),
   );
-  const folder = preview ? `pr-${argument}` : commit;
+  const folder = preview ? argument : commit;
   const saved = path.join(root, `.release/redirect-build/${folder}.json`);
   const { commit: built } = JSON.parse(
     readFileSync(path.join(root, ".release/source.json"), "utf8"),
@@ -492,14 +510,15 @@ export async function run(args, services) {
   const set = JSON.parse(readFileSync(saved, "utf8"));
   if (set.commit !== commit)
     throw new Error(`${saved} is for ${set.commit}, not ${commit}.`);
-  if (preview) {
-    const host = `https://${folder}.preview.policeconduct.org/`;
-    if (!(await services.read(host)).includes(`data-release-id="${commit}"`))
-      throw new Error(`${host} does not serve ${commit}. Deploy it first.`);
-  }
   const { bucket, invalidate } = await services.site(
     preview ? "preview" : "prod",
   );
+  // The daily job never replaces the 404 page, so it keeps the upload's commit.
+  const uploaded = await bucket.commitOf(`${folder}/404.html`);
+  if (uploaded !== commit)
+    throw new Error(
+      `${folder}/ holds the build of ${uploaded ?? "no commit"}, not ${commit}. Deploy it first.`,
+    );
   const { written, deleted } = await writeRedirects({
     bucket,
     folder,
@@ -507,7 +526,7 @@ export async function run(args, services) {
     now: new Date(),
   });
   invalidate();
-  log(`Wrote ${written} and deleted ${deleted} in ${folder}/redirect/.`);
+  log(`Wrote ${written} and deleted ${deleted} redirects in ${folder}/.`);
 }
 
 /** The site bucket and distribution of an environment, from Terraform. */
@@ -556,7 +575,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         input: process.stdin,
         log: console.log,
       }),
-    read: async (url) => (await fetch(url)).text(),
     site: terraformSite,
   }).catch((error) => {
     console.error(error.message);

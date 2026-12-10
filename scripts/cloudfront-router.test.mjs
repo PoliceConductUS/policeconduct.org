@@ -18,11 +18,6 @@ function router(entries = {}, options = {}) {
     ...entries,
   };
   const kvs = {
-    async exists(key) {
-      options.onKey?.(key);
-      if (options.existsError) throw options.existsError;
-      return Object.hasOwn(releaseKeys, key);
-    },
     async get(key) {
       options.onKey?.(key);
       if (options.getError) throw options.getError;
@@ -37,7 +32,14 @@ function router(entries = {}, options = {}) {
       "${canonical_host}",
       options.canonicalHost ?? "www.example.org",
     );
-  const context = vm.createContext({ cf: { kvs: () => kvs } });
+  const context = vm.createContext({
+    cf: {
+      kvs: () => {
+        if (options.noStore) throw new Error("No associated store");
+        return kvs;
+      },
+    },
+  });
   vm.runInContext(rendered, context);
   return (host, uri, querystring = {}) =>
     context.handler({
@@ -46,11 +48,11 @@ function router(entries = {}, options = {}) {
 }
 
 for (const [host, prefix] of [
-  ["www.example.org", "/prod-one/build"],
-  ["pr-42.preview.example.org", "/pr-42/build"],
-  ["release-one.release.example.org", "/release-one/build"],
+  ["www.example.org", "/prod-one"],
+  ["pr-42.preview.example.org", "/pr-42"],
+  ["release-one.release.example.org", "/release-one"],
 ]) {
-  test(`${host}: a path becomes its file name in the build`, async () => {
+  test(`${host}: a path becomes its file name in the folder`, async () => {
     const run = router();
     for (const [uri, file] of [
       ["/", "/index.html"],
@@ -65,27 +67,35 @@ for (const [host, prefix] of [
       assert.equal(`/${redirectObjectKey(uri)}`, file);
     }
   });
-
-  test(`${host}: store failures remain errors`, async () => {
-    await assert.rejects(
-      router({}, { existsError: new Error("KVS unavailable") })(
-        host,
-        "/current/",
-      ),
-      /KVS unavailable/,
-    );
-  });
-
-  test(`${host}: redirects are never read from the store`, async () => {
-    const keys = [];
-    await router({}, { onKey: (key) => keys.push(key) })(host, "/old/page/2/");
-    assert.ok(keys.length > 0);
-    assert.deepEqual(
-      keys.filter((key) => key.startsWith("r:")),
-      [],
-    );
-  });
 }
+
+test("a store failure on a production host remains an error", async () => {
+  await assert.rejects(
+    router({}, { getError: new Error("KVS unavailable") })(
+      "www.example.org",
+      "/current/",
+    ),
+    /KVS unavailable/,
+  );
+});
+
+test("the store is read only for the folder production serves", async () => {
+  const keys = [];
+  const run = router({}, { onKey: (key) => keys.push(key) });
+  await run("www.example.org", "/old/page/2/");
+  assert.deepEqual(keys, ["current"]);
+  await run("pr-42.preview.example.org", "/old/page/2/");
+  await run("gfn.release.example.org", "/old/page/2/");
+  assert.deepEqual(keys, ["current"]);
+});
+
+test("a function with no store serves preview hosts", async () => {
+  const run = router({}, { noStore: true });
+  assert.equal(
+    (await run("pr-42.preview.example.org", "/old/")).uri,
+    "/pr-42/old/index.html",
+  );
+});
 
 test("apex canonicalization preserves the original path and repeated query values", async () => {
   const response = await router()("example.org", "/old/", {
@@ -118,72 +128,50 @@ test("unrelated domains and malformed preview hosts cannot read the origin", asy
 test("host selection is case-insensitive", async () => {
   assert.equal(
     (await router()("PR-42.PREVIEW.EXAMPLE.ORG", "/old/")).uri,
-    "/pr-42/build/old/index.html",
+    "/pr-42/old/index.html",
   );
 });
 
-for (const [host, releaseId] of [
-  ["www.example.org", "prod-one"],
-  ["pr-42.preview.example.org", "pr-42"],
-  ["release-one.release.example.org", "release-one"],
+for (const host of [
+  "www.example.org",
+  "pr-42.preview.example.org",
+  "release-one.release.example.org",
 ]) {
-  test(
-    host + " selects overrides without exposing release data or bodies",
-    async () => {
-      const run = router({ ["o:" + releaseId + ":/profile/index.html"]: "1" });
-      for (const path of ["/profile/", "/profile", "/profile/index.html"]) {
-        assert.equal(
-          (await run(host, path)).uri,
-          "/" + releaseId + "/override/profile/index.html",
-        );
-      }
-      for (const path of [
-        "/builds/" + releaseId + "/data/profile/index.json",
-        "/data/dynamic.json",
-        "/evidence/body.txt",
-        "/" + releaseId + "/override/profile/index.html",
-        "/" + releaseId + "/redirect/_redirect-map.json",
-        "/../data/dynamic.json",
-        "/%2e%2e/data/dynamic.json",
-      ]) {
-        assert.equal((await run(host, path)).statusCode, 404, path);
-      }
-    },
-  );
+  test(`${host}: release data and other folders are out of reach`, async () => {
+    const run = router();
+    for (const path of [
+      "/builds/release-one/data/profile/index.json",
+      "/data/dynamic.json",
+      "/evidence/body.txt",
+      "/../data/dynamic.json",
+      "/%2e%2e/data/dynamic.json",
+    ])
+      assert.equal((await run(host, path)).statusCode, 404, path);
+  });
 }
-test("promotion changes the served cache key without leaking prior overrides", async () => {
-  const entries = { "o:prod-one:/index.html": "1" };
-  assert.equal(
-    (await router(entries)("www.example.org", "/")).uri,
-    "/prod-one/override/index.html",
-  );
-  assert.equal(
-    (await router({ ...entries, current: "prod-two" })("www.example.org", "/"))
-      .uri,
-    "/prod-two/build/index.html",
-  );
+
+test("promotion changes the served folder", async () => {
+  for (const current of ["prod-one", "prod-two"])
+    assert.equal(
+      (await router({ current })("www.example.org", "/")).uri,
+      `/${current}/index.html`,
+    );
 });
 
 test("the private snapshot pins the served release, and a publication clears cached versions", async () => {
   const releaseId = "prod temp#%2F";
   let current = releaseId;
   const entries = { current };
-  const savedPaths = new Set();
   const cache = new Map();
   const origin = new Map([
-    ["/" + releaseId + "/build/profile/index.html", "original"],
+    ["/" + releaseId + "/profile/index.html", "original"],
   ]);
-  const override = "/" + releaseId + "/override/profile/index.html";
   const service =
     await import("../infrastructure/bootstrap-policeconduct/lambdas/release-api/service.mjs");
   const invoke = service.createHandler({
     privateBucket: "private-production",
     readCurrent: async () => current,
-    verifyOverride: async (key) => assert.ok(origin.has("/" + key)),
-    releasePage: async (key) => {
-      savedPaths.add(key);
-      entries[key] = "1";
-    },
+    verifyPage: async (key) => assert.ok(origin.has("/" + key)),
     invalidate: async (paths) => {
       for (const path of paths) cache.delete(path);
       return "refresh-id";
@@ -204,7 +192,7 @@ test("the private snapshot pins the served release, and a publication clears cac
   });
   assert.equal(await fetchPage(), "original");
   for (const body of ["first update", "second update"]) {
-    origin.set(override, body);
+    origin.set("/" + releaseId + "/profile/index.html", body);
     assert.deepEqual(
       await invoke({ operation: "publish-page", releaseId, path: "/profile/" }),
       { invalidationId: "refresh-id" },
@@ -216,7 +204,6 @@ test("the private snapshot pins the served release, and a publication clears cac
     invoke({ operation: "publish-page", releaseId, path: "/profile/" }),
     /current production release/,
   );
-  assert.equal(savedPaths.size, 1);
 });
 
 test("preview and release hosts serve their folders without reading a pointer", async () => {
@@ -230,22 +217,16 @@ test("preview and release hosts serve their folders without reading a pointer", 
     ["gfn.release.example.org", "gfn"],
     [`${"a".repeat(63)}.preview.example.org`, "a".repeat(63)],
   ]) {
-    assert.equal(
-      (await run(host, "/")).uri,
-      "/" + folder + "/build/index.html",
-    );
+    assert.equal((await run(host, "/")).uri, "/" + folder + "/index.html");
   }
 });
 
-test("named folders remain one URL segment while override keys use the literal name", async () => {
+test("a named folder remains one URL segment", async () => {
   const folder = "release 1#%2F";
-  const run = router({
-    current: folder,
-    ["o:" + folder + ":/index.html"]: "1",
-  });
+  const run = router({ current: folder });
   assert.equal(
     (await run("www.example.org", "/")).uri,
-    "/release%201%23%252F/override/index.html",
+    "/release%201%23%252F/index.html",
   );
 });
 
@@ -267,7 +248,7 @@ for (const host of [
 
 test("bare preview and release reject page and robots requests without a store read", async () => {
   const failure = new Error("Unexpected store lookup");
-  const run = router({}, { existsError: failure, getError: failure });
+  const run = router({}, { getError: failure });
   for (const host of ["preview.example.org", "release.example.org"]) {
     for (const path of ["/", "/robots.txt"]) {
       assert.equal((await run(host, path)).statusCode, 404);
@@ -277,10 +258,10 @@ test("bare preview and release reject page and robots requests without a store r
 
 test("production hosts serve the build's own robots.txt", async () => {
   const canonical = await router()("www.example.org", "/robots.txt");
-  assert.equal(canonical.uri, "/prod-one/build/robots.txt");
+  assert.equal(canonical.uri, "/prod-one/robots.txt");
   const apex = await router({}, { canonicalHost: "example.org" })(
     "example.org",
     "/robots.txt",
   );
-  assert.equal(apex.uri, "/prod-one/build/robots.txt");
+  assert.equal(apex.uri, "/prod-one/robots.txt");
 });

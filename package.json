@@ -41,7 +41,7 @@
     "test:media": "node --test scripts/video.test.mjs scripts/personnel-photos.test.mjs",
     "test:e2e": "TZ=UTC node scripts/run-e2e.mjs",
     "test:personal-data": "node --test scripts/scan-personal-data.test.mjs",
-    "test:redirects": "node --test scripts/verify-redirect-coverage.test.mjs scripts/build-redirects.test.mjs scripts/check-redirects.test.mjs scripts/page-records.test.mjs scripts/redirect-object-key.test.mjs src/lib/page-identity.test.mjs scripts/cloudfront-router.test.mjs scripts/cloudfront-response.test.mjs infrastructure/bootstrap-policeconduct/lambdas/redirect-origin/index.test.mjs scripts/deploy-release-guard.test.mjs scripts/manage-release.test.mjs scripts/verify-refresh-unchanged.test.mjs",
+    "test:redirects": "node --test scripts/verify-redirect-coverage.test.mjs scripts/build-redirects.test.mjs scripts/check-redirects.test.mjs scripts/page-records.test.mjs scripts/redirect-object-key.test.mjs src/lib/page-identity.test.mjs scripts/cloudfront-router.test.mjs scripts/cloudfront-response.test.mjs scripts/deploy-release-guard.test.mjs scripts/manage-release.test.mjs scripts/verify-refresh-unchanged.test.mjs",
     "update:deps": "node scripts/update-dependencies.mjs --root .",
     "update:deps:all": "node scripts/update-dependencies.mjs --all",
     "validate": "export TZ=UTC && npm run format:check && npm run lint && npm run validate:types && npm run validate:shell && npm run validate:schema && npm run validate:openspec && npm run scan:personal-data && npm run test",

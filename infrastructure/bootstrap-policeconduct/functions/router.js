@@ -1,10 +1,11 @@
 // Shared CloudFront viewer-request router (runtime cloudfront-js-2.0).
-// Terraform renders these hosts; each function associates its own key value store.
+// Terraform renders these hosts. A request becomes a file name in the folder the
+// host serves. Only the production function has a key value store, and it holds
+// one value: "current", the folder the production hosts serve.
 import cf from "cloudfront";
 
 const apexHost = "${domain_name}";
 const canonicalHost = "${canonical_host}";
-const kvs = cf.kvs();
 
 function querySuffix(querystring) {
   const parts = [];
@@ -69,7 +70,6 @@ async function handler(event) {
     /^\/(builds|data|evidence|news-discovery|com\/serpapi\/landing-page-search)(\/|$)/.test(
       pathForValidation,
     ) ||
-    /^\/[^/]+\/(build|override|redirect)(\/|$)/.test(pathForValidation) ||
     /(?:^|\/)\.{1,2}(?:\/|$)|[\\%]/.test(pathForValidation)
   ) {
     return missing;
@@ -77,7 +77,7 @@ async function handler(event) {
 
   let releaseId;
   if (host === apexHost || host === canonicalHost) {
-    releaseId = await kvs.get("current");
+    releaseId = await cf.kvs().get("current");
   } else {
     const labels = host.split(".");
     if (labels.slice(2).join(".") !== apexHost) return missing;
@@ -110,13 +110,7 @@ async function handler(event) {
   } else if (path.substring(path.lastIndexOf("/") + 1).indexOf(".") === -1) {
     path += "/index.html";
   }
-  const hasOverride =
-    path.endsWith(".html") && (await kvs.exists("o:" + releaseId + ":" + path));
-  request.uri =
-    "/" +
-    encodeURIComponent(releaseId) +
-    (hasOverride ? "/override" : "/build") +
-    path;
+  request.uri = "/" + encodeURIComponent(releaseId) + path;
   return request;
 }
 

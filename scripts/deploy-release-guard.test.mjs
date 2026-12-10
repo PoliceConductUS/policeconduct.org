@@ -122,7 +122,6 @@ if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
                 RELEASE_DATA_BUCKET_PREVIEW: "private-preview",
                 S3_BUCKET_PREVIEW: "preview",
                 CLOUDFRONT_DIST_PREVIEW: "preview-dist",
-                KVS_ARN_PREVIEW: "preview-kvs",
               }
             : {}),
           SYNC_MAX_ATTEMPTS: "1",
@@ -139,8 +138,9 @@ if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
   }
 }
 
-const derive = (id) => `node scripts/build-redirects.mjs ${id} --derive`;
-const write = (id) => `node scripts/build-redirects.mjs ${id} --write`;
+const derive = (target) =>
+  `node scripts/build-redirects.mjs ${target} --derive`;
+const write = (target) => `node scripts/build-redirects.mjs ${target} --write`;
 
 for (const [args, folder, bucket, selected] of [
   [["preview"], () => "pr-12", "preview", false],
@@ -152,26 +152,29 @@ for (const [args, folder, bucket, selected] of [
     const { releaseId, status, stderr, calls } = deploy(args);
     assert.equal(status, 0, stderr);
     const site = `s3://${bucket}/${folder(releaseId)}`;
+    const target = selected ? releaseId : "--preview pr-12";
     const data = `s3://private-${bucket}/builds/${releaseId}/data/`;
     const expected = [
       ...(args.includes("--skip-build") ? [] : ["npm run build"]),
-      ...(selected ? [derive(releaseId)] : []),
-      `aws s3 sync dist/ ${site}/build/`,
+      derive(target),
+      `aws s3 sync dist/ ${site}/ --delete --exclude .prerender/*`,
       `aws s3 sync .release/data/ ${data} --no-overwrite --exclude dynamic.json`,
       `aws s3 sync .release/data/ ${data} --no-overwrite --exclude * --include dynamic.json`,
-      ...(selected ? [write(releaseId)] : []),
+      write(target),
       `aws s3api head-object --bucket private-${bucket}`,
-      `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/build/index.html`,
+      `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/index.html`,
+      `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/_redirect-map.json`,
       ...(selected
         ? [
-            `aws s3api head-object --bucket prod --key ${releaseId}/redirect/_redirect-map.json`,
-            `aws s3 cp ${site}/build/404.html s3://prod/404.html`,
+            `aws s3 cp ${site}/404.html s3://prod/404.html`,
             "aws cloudfront-keyvaluestore describe-key-value-store",
             `aws cloudfront-keyvaluestore update-keys`,
           ]
         : []),
       `aws cloudfront create-invalidation --distribution-id ${bucket}-dist`,
     ];
+    if (!selected)
+      assert.ok(calls.every((call) => !call.includes("keyvaluestore")));
     assert.equal(calls.length, expected.length, calls.join("\n"));
     expected.forEach((start, index) =>
       assert.ok(calls[index].startsWith(start), `${calls[index]} | ${start}`),
@@ -189,7 +192,7 @@ for (const [fail, reached] of [
   ["--derive", "no upload"],
   ["s3 sync dist/", "no redirect write"],
   ["--write", "no promotion"],
-  ["redirect/_redirect-map.json", "no new release on www"],
+  ["/_redirect-map.json", "no new release on www"],
 ]) {
   test(`production stops when "${fail}" fails: ${reached}`, () => {
     const { status, calls, stderr } = deploy(["prod", "--skip-build"], {
@@ -206,7 +209,7 @@ test("a failed preview upload publishes nothing", () => {
     fail: "s3 sync dist/",
   });
   assert.equal(status, 42);
-  assert.equal(calls.length, 1);
+  assert.deepEqual(calls.slice(0, -1), [derive("--preview pr-12")]);
 });
 
 test("a production dry run derives and checks redirects and writes nothing", () => {
@@ -232,7 +235,7 @@ test("main is an ordinary named preview", () => {
   const result = deploy(["preview", "--skip-build"], { previewName: "main" });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(
-    result.calls[0].startsWith("aws s3 sync dist/ s3://preview/main/build/"),
+    result.calls[1].startsWith("aws s3 sync dist/ s3://preview/main/ "),
   );
 });
 
@@ -418,7 +421,7 @@ test("successful builds bind matching folder IDs to the site and private roster;
   }
 });
 
-test("closing a preview removes only its public folder, redirects and overrides", () => {
+test("closing a preview removes its folder and nothing else", () => {
   const dir = mkdtempSync(join(resolve(tmpdir()), "preview-cleanup-"));
   try {
     writeFileSync(
@@ -432,12 +435,7 @@ test("closing a preview removes only its public folder, redirects and overrides"
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.CALL_LOG, JSON.stringify(args) + '\\n');
-const data = args[1] === 'list-keys'
-  ? args.includes('--next-token')
-    ? {Items:[{Key:'o:pr-12:/index.html'}, {Key:'r:pr-12-a:/old/'}]}
-    : {NextToken:'next', Items:['current:pr-12', 'r:pr-123:/old/', ...Array.from({length:50}, (_, index) => 'r:pr-12:/old/' + index)].map(Key => ({Key}))}
-  : {ETag: 'etag'};
-process.stdout.write(JSON.stringify(data));`,
+`,
       { mode: 0o755 },
     );
     const env = {
@@ -446,7 +444,6 @@ process.stdout.write(JSON.stringify(data));`,
       CALL_LOG: log,
       PR_NUMBER: "12",
       S3_BUCKET_PREVIEW: "preview-site",
-      KVS_ARN_PREVIEW: "preview-kvs",
       CLOUDFRONT_DIST_PREVIEW: "preview-dist",
     };
     const run = spawnSync(
@@ -459,26 +456,11 @@ process.stdout.write(JSON.stringify(data));`,
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    const updates = calls
-      .filter((args) => args[1] === "update-keys")
-      .map(
-        (args) =>
-          JSON.parse(args[args.indexOf("--cli-input-json") + 1]).Deletes,
-      );
-    assert.equal(
-      calls.filter((args) => args[1] === "describe-key-value-store").length,
-      2,
-    );
-    assert.deepEqual(updates, [
-      Array.from({ length: 50 }, (_, index) => ({
-        Key: "r:pr-12:/old/" + index,
-      })),
-      [{ Key: "o:pr-12:/index.html" }],
-    ]);
     assert.deepEqual(
       calls.filter((args) => args[1] === "rm").map((args) => args[2]),
       ["s3://preview-site/pr-12/"],
     );
+    assert.equal(calls.length, 2);
     assert.deepEqual(calls.at(-1), [
       "cloudfront",
       "create-invalidation",
