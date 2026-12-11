@@ -40,35 +40,6 @@ Access to saved records and extracted article bodies SHALL be limited to the ser
 - **WHEN** an article has public notes and an assignment relationship has notes
 - **THEN** the page shows the article notes and does not contain the relationship notes
 
-### Requirement: Schedule daily discovery and release publication
-
-The news-discovery GitHub Action SHALL be scheduled for 7:00 a.m. every day in `America/Chicago`. The Action SHALL write discovery evidence and release outputs without issuing database mutations.
-
-#### Scenario: The scheduled run finds a preferred copy of an existing article
-
-- **WHEN** the daily search finds a preferred URL for an article already present in the database
-- **THEN** it updates the saved evidence, release JSON and affected HTML, keeping the article ID and relationship source identities and adding the new occurrence's normalized-URL source ID
-
-### Requirement: Persist the identity assigned by the daily Action
-
-Daily SHALL use each occurrence’s normalized publisher URL as its source ID in the `com/serpapi/landing-page-search` namespace. Daily SHALL write confirmed duplicate-to-target source IDs under `CoverageLink` in the release’s private `builds/<release-id>/data/alias.json`. The build SHALL NOT write it.
-
-#### Scenario: The release has no aliases yet
-
-- **WHEN** `builds/<release-id>/data/alias.json` does not exist
-- **THEN** Daily starts from `{"CoverageLink":{}}` and writes the file when it saves the release
-
-#### Scenario: Two record kinds use the same source ID
-
-- **WHEN** `alias.json` contains the same key under `CoverageLink` and another record kind
-- **THEN** Daily preserves both mappings and uses the `CoverageLink` target to resolve the article
-
-#### Scenario: Preferred copy changes after discovery
-
-- **WHEN** Daily accepts URL A, then groups a qualifying duplicate B with it
-- **THEN** the saved data carries both normalized URL source keys, and the rendered article carries the source pair for the occurrence shown
-- **AND** article-to-assignment relationship IDs persist across updates
-
 ### Requirement: Build agency coverage from personnel assignments
 
 Coverage links SHALL attach to `AgencyPersonnel` assignments. Each agency page SHALL list the distinct articles linked through its own personnel assignments.
@@ -175,20 +146,6 @@ Publishing an updated page SHALL make the next request for that canonical path r
 - **WHEN** a path's first updated page was cached and a second one is published
 - **THEN** the next request returns the second one
 
-### Requirement: Publish to one release
-
-The daily Action SHALL publish every destination of a run to the release it pinned. When its pinned release is no longer `current`, the daily Action SHALL re-pin to `current`.
-
-#### Scenario: Promotion changes `current` during a run
-
-- **WHEN** promotion changes `current` while the daily Action is publishing
-- **THEN** `publish-page` rejects the old release, and that run changes no page of the new release
-
-#### Scenario: The pinned release is no longer current
-
-- **WHEN** the source checkpoint is pinned to a release that is no longer `current`
-- **THEN** the daily Action closes that checkpoint, re-pins to `current` and re-derives its destinations from the new release
-
 ### Requirement: Action-created news lasts until the next release
 
 News the daily Action adds SHALL stay only in the private page data of the release it was published to until the manual `workspace:pull` and Intake import.
@@ -197,24 +154,6 @@ News the daily Action adds SHALL stay only in the private page data of the relea
 
 - **WHEN** a newer release is promoted before the daily Action's news is imported into the database
 - **THEN** the newer release's original pages show only the coverage in its build, and the news returns in a release built after the import
-
-### Requirement: Replay all destinations
-
-The daily Action SHALL advance its source checkpoint only after every destination of the matched article is rendered from saved data and made visible.
-
-#### Scenario: The agency write fails after the profile write
-
-- **WHEN** the profile write succeeds and the agency write fails
-- **THEN** the next run re-renders both from saved data before the checkpoint advances
-
-### Requirement: Reject stale writers
-
-An older writer SHALL NOT replace a newer merged page.
-
-#### Scenario: An older writer finishes last
-
-- **WHEN** an older writer finishes after a newer one
-- **THEN** its conditional write fails and the newer merged page stays served
 
 ### Requirement: Snapshot matches the router
 

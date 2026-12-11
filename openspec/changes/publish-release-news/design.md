@@ -6,7 +6,7 @@ Intake is the data-import application. It already records coverage links and the
 
 The CloudFront router selects production's release from the KVS pointer `current`, and a preview or release host's folder from its exact host label ([Deployment folder routing](../../../docs/deployment-folder-routing.md)). It serves `<release-id><path>index.html`. The daily Action writes an updated page over the built one at that key, so an updated page belongs to exactly one release and one canonical path (owner decision, 2026-12-10; `atomic-sha-deploys` design.md "One folder"). The bare preview host has no DNS record or alias, and the router answers it with 404.
 
-Intake owns discovery, evidence, ranking and search-position behavior. Their requirements move to an Intake change (task 7.1). This design keeps them below as context for the cross-repository contract.
+Intake owns discovery, evidence, ranking and search-position behavior. Intake's OpenSpec change `discover-officer-news` holds their requirements.
 
 ## Terms
 
@@ -29,49 +29,11 @@ Goals: news found between builds appears on the linked personnel, agency and hom
 
 Non-goals: the full agency and officer sweep; Daily updates to PR previews; keeping Daily's news across a promotion before the manual import (owner decision Q11); civil-case joins and stale-case withdrawal; release-folder rules, which `atomic-sha-deploys` owns.
 
-## Discovery and evidence
+## Discovery, evidence and ranking
 
-Schedule the daily Action for 7:00 a.m. each day in `America/Chicago`. It writes discovery evidence, structured release data and full updated pages. It writes its results to the selected website release. It does not depend on Intake's database-reset source imports.
+Intake's OpenSpec change `discover-officer-news` defines how the daily Action finds articles, keeps their evidence, identifies an article across URLs, measures search position and ranks homepage news.
 
-The daily Action reads organic Google Search impressions, clicks and average position grouped by query and landing page. For the latest seven finalized Search Console reporting days, advance the Search Analytics request’s startRow through successive pages until a request returns no rows. Finish reading all available rows before ranking any pairs or starting article searches. Keep a pair only when its exact landing path has an original individual personnel profile page in the `current` release. Apply this filter before ordering by impressions or aggregating homepage clicks. The personnel directory (`/personnel/`), state pages such as `/tx/`, and agency pages are outside that input.
-
-Search the eligible pairs in descending order of impressions using the quoted original reported term, at least one quoted roster-name variation, and the quoted agency name and stored state from the profile’s assignments. For multiple distinct agency/state pairs, use one grouped OR query. When the same query appears for two profiles, each pair has its own impression and click counts.
-
-Daily uses Google All results (`engine=google`, `tbs=qdr:w`) under `com/serpapi/landing-page-search`. Walk the ranked pairs and select at most five distinct eligible Search Console terms per America/Chicago day across all runs. The first eligible pair for a term supplies its target profile. Keep its original reported term as the history key across profiles and website releases. Distinct reported spellings remain distinct terms.
-
-Keep the term and the time of its first successful results page in private Intake state, including empty results. A new search for that term becomes eligible after 168 elapsed hours.
-
-Before each search the Action reads the SerpApi account; it searches only on a free plan with searches left this month and below the hourly limit, and otherwise stops searching for the run. A term skipped for cooldown does not use a daily slot; a term not searched because the allowance is exhausted also uses no slot. Resume an interrupted search from its checkpoint. Further result pages use provider allowance but occupy the same daily term slot. Apply these limits only to new discovery. Refresh homepage ranking from all eligible traffic and existing matches.
-
-Limit the daily Action to the search date and the six preceding calendar dates in `America/Chicago`. Request past-week results and check the source publication date before accepting a match, including a cached result. When a story has multiple copies, use its preferred source’s publication date to check its age. A recent update or republication of an older story does not qualify it as current news.
-
-Skip URLs with no readable or saved article body. Read results in ranked order, reusing corrected saved article bodies when available. Count newly checked URLs separately from provider requests. Stop each targeted search at the first qualifying article or ten new URLs, subject to the SerpApi account check above. Link the first qualifying article to that landing page. A known qualifying URL ends that search even when zero new URLs were needed. Finish processing all supported matches in the article and update the URL and paragraph data before moving to the next search. For the daily Action, completion also includes publication to every affected destination as described below.
-
-The source text must name and concern the officer on the profile and an agency where that officer has an assignment. Names can occur in different paragraphs. Daily checks only exact roster-name variations in the extracted paragraphs, case-insensitively and longest first. The search term and agency text cannot establish personnel identity. Inference evaluates the named person’s assignment in context. Keep the roster fields, variations tried, matching paragraph references and publisher evidence privately for replay. Use the whole story to identify other supported pairs. Keep only those pairs.
-
-Each URL record keeps its selector, selected body, paragraph hashes and publication metadata. If extraction is uncertain, save the best selected body and the reason. Later matching uses a corrected selection when supplied. Evidence lives in the production release-data bucket under `com/serpapi/landing-page-search/`, shared across releases. For each normalized paragraph, `<hash>/index.json` stores the normalized text and occurrences. Associate agency and personnel evidence with the particular occurrence. This preserves context when identical text appears in different articles.
-
-Normalize Unicode and whitespace and ignore capitalization and punctuation for hashing. Compare sets of distinct main-body hashes. Two articles are copies when the intersection count divided by the smaller set size is at least 0.30. Three shared distinct paragraphs out of ten qualify. Two out of ten are below the threshold. Keep an undated occurrence as evidence and continue searching for a dated qualifying article. It becomes eligible for discovery when a source publication date places the story within the search window. Show the source title and date, using Open Graph metadata when available. Summarize the full extracted main body. Keep source wording and evidence distinct from the site's own summary.
-
-## One article across preferred URLs
-
-Daily identifies each publisher occurrence with the source namespace `com/serpapi/landing-page-search` and the normalized publisher URL as its source ID. Keep the publisher's actual link for readers. Record each occurrence's source pair in private JSON. References may use any source pair belonging to that story. The displayed article carries the source pair of the displayed occurrence in HTML. Each article-to-assignment relationship retains its own persistent source identity.
-
-Daily writes `builds/<release-id>/data/alias.json` in private release storage. The build never writes it. The outer keys are Intake record kinds. Inside `CoverageLink`, a duplicate’s normalized publisher URL maps to another normalized publisher URL for the same story within the `com/serpapi/landing-page-search` namespace. Daily preserves mappings for other kinds, and resolves article aliases within `CoverageLink`.
-
-```json
-{
-  "CoverageLink": {
-    "https://copy.example/story": "https://publisher.example/story"
-  }
-}
-```
-
-This entry groups the two URL source IDs. When a release has no `alias.json` yet, Daily starts from `{"CoverageLink":{}}`. Daily merges confirmed aliases when saving the release.
-
-Daily follows URL aliases when updating saved articles and preserves their source identities across searches.
-
-Intake’s existing coverage resolver uses normalized URL as canonical identity. Prefer explicit original-publisher attribution and then the free Common Crawl domain rank (`domainRank`). Update the preferred URL on the existing record.
+## Coverage on agency and officer pages
 
 An article links to an officer’s assignment at an agency (`AgencyPersonnel`). Build each agency’s news list from the articles linked through its personnel assignments. Include each article once per agency. If a syndicated copy supplies the link for an assignment, that link also supplies the agency entry derived from that assignment. Both the roster path and the page's officer link are `/personnel/<slug>/` from the stored `personnel.slug` (`coverage.ts`), so they are the same.
 
@@ -90,6 +52,7 @@ A release folder is named by the full Git commit hash (`<release-id>`); "folder"
 | Build artifacts for Daily   | release-data (private) | `builds/<release-id>/build/…`                               | build        |
 | Release record (completion) | release-data (private) | `builds/<release-id>/build/release.json`                    | build, last  |
 | Saved page data             | release-data (private) | `builds/<release-id>/data<path>index.json`                  | daily Action |
+| Officers, jobs and news     | release-data (private) | `builds/<release-id>/data/roster.json`                      | daily Action |
 | Article aliases             | release-data (private) | `builds/<release-id>/data/alias.json`                       | daily Action |
 | Discovery evidence          | release-data (prod)    | `com/serpapi/landing-page-search/…`, shared across releases | daily Action |
 
@@ -97,7 +60,7 @@ A release folder is named by the full Git commit hash (`<release-id>`); "folder"
 - `builds/<release-id>/build/` holds only build-specific artifacts meant for the daily Action, plus `release.json`. `release.json` is `{commit, branch, pr, dataVersion}` and is uploaded last, as the completion marker. Today it is the only file there. Templates stay in the original page (`fromOriginal`). A later change may add other build artifacts, such as templates, to this prefix.
 - A rebuild of the same commit replaces `<release-id>/` and `builds/<release-id>/build/` (`atomic-sha-deploys` design.md "Build and daily storage"). Updated pages return to the built page until the next daily run. It never writes, deletes or reads `builds/<release-id>/data/`.
 - The daily Action reads pages in `<release-id>/` and `builds/<release-id>/build/`. It writes only pages that the build wrote, `builds/<release-id>/data/` and its evidence prefix. IAM limits its site writes to `*/index.html` and denies it writes to `builds/<release-id>/build/`.
-- The daily Action reads the roster from the original pages. The site adds no substitute file. If an original page lacks a value that Daily or the Intake import needs, that gap goes to the owner; this change adds no site-side data file to fill it.
+- The daily Action reads officers, jobs and shown news from the pages on its first run on a release and saves them in its own `roster.json`. The pages carry every value it needs: on the build of 2026-12-10 the result equalled the old build-written roster for every officer page (162,242 officers, 216,695 jobs).
 - Release folders uploaded before this change have the old build-written `builds/<release-id>/data/dynamic.json`, page data and `alias.json`, and no `release.json`. They are left out (owner decision, 2026-11-22): they cannot be promoted and get no release host. Nothing deletes their files, and nothing writes a `release.json` for them. The build never writes `builds/<release-id>/data/` again.
 
 ## Release and page object
@@ -130,14 +93,6 @@ The build writes no saved page object. Daily writes the first saved object for a
 For example, if the original page contains A and two runs find B and C, the regenerated page contains all three once. A later change to another part retains that news list. Each update reads the latest HTML and all current entries.
 
 News that the daily Action adds lives only in the private page data of the release it published to until an operator runs the manual `workspace:pull` and Intake import. A new release's original pages come from the database. Promoting a newer release before that import therefore drops the unimported news from `www` until the import lands and a later release is built. This loss is accepted.
-
-## Search position after publication
-
-Record when new coverage first appears on the individual profile. For each matched query and profile, compare the average position reported by Search Console for the seven complete reporting days immediately before and the seven complete reporting days immediately after publication. Exclude the publication day. When either period has no reported position for that pair, leave the comparison unavailable. Retain the period dates alongside the two values so the change can be interpreted. The comparison describes observed movement for that exact pair. It does not establish what caused the movement.
-
-## Homepage ranking
-
-Search Console records organic clicks for each (personnel landing page, search term) pair. For each eligible profile, sum the seven-day clicks from its distinct matched pairs once each. Select each profile’s newest qualifying story by comparing the publication dates of the stories’ preferred sources. Display the selected story with the preferred source’s date, title and link, including when several profiles select it. Changing the displayed story or its preferred URL leaves the measured pairs and their counts intact. If several profiles select the same story, show it once and combine those profiles’ totals for homepage ordering. Show up to 25 distinct stories.
 
 ## Forms and routing
 
@@ -197,22 +152,15 @@ Following owner decision Q10, the bucket's previous root content was copied into
 
 ## Alternatives considered
 
-- **Google All versus the News tab.** The News tab returned no links in the pilot (verify.md, "Five daily terms and the seven-day wait").
-- **Five terms and 168 hours versus more terms or a shorter wait.** More terms, or repeating a term sooner, would use up the SerpApi free plan's searches sooner and would need a paid plan.
-- **A 0.30 overlap versus 0.2 or 0.5.** At 0.2, two shared paragraphs out of ten (for example a shared quote and a stock closing paragraph) would merge two different stories. At 0.5, a copy that trims or rewrites half of the story would become a second article.
 - **Replacing the page in place versus a separate override file.** A separate file needs a second lookup for each request: a store marker, a Lambda@Edge call, an S3 existence check or an origin failover. Replacing the page needs none, and S3 versioning keeps earlier pages as a backup.
-- **Common Crawl rank versus a paid domain-authority service.** A paid service costs money and needs an account and a key. Common Crawl rank is free.
 - **A commit-hash release ID versus a versioned ID (commit plus build number).** A versioned ID would give a commit more than one folder. Owner decision Q4 rejects that: a rebuild goes to the same `<commit>` folder, and release hosts address a release by its commit.
 
 ## Risks and limits
 
-- **False officer links.** Mitigated by exact roster-name matching plus inference. Corrections are flagged.
-- **SerpApi cost.** Searches stop for the run when the free plan's searches are used up. Terms are skipped until the allowance resets, so a day can search fewer than five terms.
 - **Damage carries forward.** Each update starts from the latest page, so damage outside the replaced parts stays. Restore an earlier S3 version of the file or rebuild the release.
 - **ETag contention.** `promote.sh` and `publish-page` each make one conditional KVS update and fail on a conflict; neither retries. A failed promotion must be rerun; `current` is unchanged. Until `atomic-sha-deploys` task 7.5 lands, a failed promotion has already loaded the release's `r:` keys and replaced the root `404.html`. A failed `publish-page` throws, and the next daily run replays every destination from the source checkpoint.
 - **IAM reach.** The `intake_news` role can write `*/index.html` in any release folder. The daily Action writes only to the release it pinned.
 - **Invalidation volume.** Each published page invalidates at most five paths. A term's article publishes to every profile and agency page it supports and to the homepage when it ranks, and at most five terms run a day.
-- **Writer freshness.** Enforced by conditional writes and the workflow concurrency group.
 - **Shared preview 404 page.** Promoting any preview label replaces the shared preview `404.html`.
 - **The page is the only source from the build.** Daily can use only what the page carries. A value the page lacks is a gap for the owner, not a new site file.
 - **Unimported news.** News the daily Action adds is lost from `www` when a newer release is promoted before the manual import (see "Release and page object").

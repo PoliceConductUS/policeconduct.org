@@ -494,6 +494,9 @@ of this directory.
   `[PrefillNavButton.astro:storageKey]`
 - `CivicIndexPage` loads a state authority link only when `model.level` is
   `state`. `[CivicIndexPage.astro:loadStateAuthorityLink]`
+- `CoverageLinks` marks the publisher, date, summary, notes and officers of each
+  item with the same `data-news-*` hooks as its template. Intake's daily news job
+  reads them from the page. `[CoverageLinks.astro:data-news-officers]`
 - `CoverageLinks` renders an officer name as `a` when the officer has a
   published personnel `path`, and as `span` otherwise.
   `[CoverageLinks.astro:person.path ? (]`

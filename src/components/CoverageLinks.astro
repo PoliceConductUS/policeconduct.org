@@ -24,18 +24,18 @@ const publicationDate = (value: string) =>
         >
           {link.title}
         </a>
-        {link.source_name && <p>{link.source_name}</p>}
+        {link.source_name && <p data-news-publisher>{link.source_name}</p>}
         {link.published_at && (
-          <p>
+          <p data-news-date>
             <time datetime={new Date(link.published_at).toISOString()}>
               {publicationDate(link.published_at)}
             </time>
           </p>
         )}
-        {link.summary && <p>{link.summary}</p>}
-        {link.notes && <p>{link.notes}</p>}
+        {link.summary && <p data-news-summary>{link.summary}</p>}
+        {link.notes && <p data-news-notes>{link.notes}</p>}
         {link.officers.length > 0 && (
-          <p>
+          <p data-news-officers>
             {link.officers.map((person, index) => (
               <>
                 {index ? ", " : ""}
