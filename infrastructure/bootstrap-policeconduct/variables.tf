@@ -59,7 +59,7 @@ variable "sentry_project" {
 }
 
 variable "sentry_auth_token" {
-  description = "Sentry auth token stored as SENTRY_AUTH_TOKEN GitHub environment secret for both production and preview. Leave null/empty to skip managing this secret."
+  description = "Sentry auth token stored as SENTRY_AUTH_TOKEN GitHub environment secret for production only. Leave null/empty to skip managing this secret."
   type        = string
   default     = null
   sensitive   = true
@@ -197,8 +197,16 @@ variable "forms_email_verification_from_address" {
   default     = "noreply@mail.policeconduct.org"
 }
 
-variable "forms_email_resend_api_key" {
-  description = "Resend API key used for post-submit verification emails."
+variable "forms_email_resend_api_key_production" {
+  description = "Resend API key the production forms Lambda uses to send email."
+  type        = string
+  default     = null
+  nullable    = true
+  sensitive   = true
+}
+
+variable "forms_email_resend_api_key_preview" {
+  description = "Resend API key the preview forms Lambda uses to send email."
   type        = string
   default     = null
   nullable    = true
@@ -234,6 +242,16 @@ variable "forms_email_verification_ttl_seconds" {
   description = "Lifetime of post-submit verification links in seconds."
   type        = number
   default     = 900
+}
+
+variable "forms_api_version" {
+  description = "Full Git commit the forms API is deployed from. scripts/apply.sh sets it."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{40}$", var.forms_api_version))
+    error_message = "forms_api_version must be a full Git commit."
+  }
 }
 
 variable "forms_api_rate_limit_per_5m" {
@@ -367,9 +385,10 @@ variable "submission_notification_email_endpoints" {
     commitment (INS-16), so at least one of these addresses has to belong to
     someone who reads it on that cadence.
 
-    Leaving this empty disables the whole notification path rather than creating
-    a topic nobody is subscribed to. That is deliberate: a topic with zero
-    subscribers is what INS-20 found, and it reads as working.
+    The forms API sends the staff email to these addresses through Resend
+    (SUBMISSION_NOTIFICATION_RECIPIENTS). Leaving this empty does not turn off
+    the SNS publish: the forms API sends no staff email and logs
+    forms.notify.recipients_not_configured for each submission.
 
     Notifications carry no submission content -- only form type, submission id
     and S3 key.

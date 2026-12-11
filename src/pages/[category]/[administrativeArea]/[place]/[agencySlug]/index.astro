@@ -3,6 +3,8 @@ import RecordDataNotes from "#src/components/RecordDataNotes.astro";
 import "#src/styles/civic-ledger.css";
 import { contactEmailsForDisplay } from "#src/lib/contact-emails.js";
 import { agencyStatusPresentation } from "#src/lib/agency-status";
+import ArrestBeatMap from "#src/components/ArrestBeatMap.astro";
+import { loadArrestProfilesForAgency } from "#src/lib/data/arrest-profiles.js";
 import CoverageLinks from "#src/components/CoverageLinks.astro";
 import EntityActionBar from "#src/components/EntityActionBar.astro";
 import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
@@ -28,17 +30,12 @@ export async function getStaticPaths() {
   return loadAgencyLocationStaticPaths();
 }
 
-type AgencyDetail = Awaited<ReturnType<typeof loadAgencyDetailByRouteParams>>;
-type CivilCaseRecord = AgencyDetail["civilCases"][number];
-type PersonnelLinkedCivilCaseRecord =
-  AgencyDetail["personnelLinkedCivilCases"][number];
-
 const data = await loadAgencyDetailByRouteParams(Astro.params);
+const arrestProfiles = await loadArrestProfilesForAgency(data.agency.id);
 
 const {
   agencyName,
   agencyState,
-  categorySlug,
   categoryLabel,
   agencyPath,
   administrativeArea,
@@ -54,7 +51,7 @@ const status = agencyStatusPresentation(
   data.agency.status,
   data.agency.status_date,
 );
-const pageTitle = `${agencyName}${status.prominence === "notice" ? ` — ${status.label}` : ""} | PoliceConduct.org`;
+const pageTitle = `${agencyName} | PoliceConduct.org`;
 const pageDescription = [
   `${agencyName} agency profile.`,
   status.summary,
@@ -62,7 +59,6 @@ const pageDescription = [
 ]
   .filter(Boolean)
   .join(" ");
-const civilCaseTotal = counts.civilCases + counts.personnelLinkedCivilCases;
 const addressAvailable =
   data.agency.address ||
   data.agency.city ||
@@ -86,22 +82,10 @@ const contactPoints = data.agencyPhones.map(
   }),
 );
 const agencyPrefillName = agencyName.toLocaleUpperCase("en-US");
-const civilLitigationRecords = [
-  ...civilCases.map((record: CivilCaseRecord) => ({
-    ...record,
-    caseUrl: `/civil-cases/${record.slug}/`,
-  })),
-  ...data.personnelLinkedCivilCases.map(
-    (record: PersonnelLinkedCivilCaseRecord) => ({
-      ...record,
-      caseUrl: `/civil-cases/${record.slug}/`,
-    }),
-  ),
-];
-const civilLitigationSummary = civilLitigationRecords
+const civilLitigationSummary = civilCases
   .map((record) => {
     const segments = [
-      record.title || "Civil case",
+      record.title!,
       record.cause_number || null,
       record.court || null,
       record.caseUrl,
@@ -110,7 +94,8 @@ const civilLitigationSummary = civilLitigationRecords
   })
   .join("\n");
 const reportLinksSummary = data.reportedReports
-  .map((report: { url: string }) => report.url)
+  .map((report: { url: string | null }) => report.url)
+  .filter(Boolean)
   .join("\n");
 const reportNewPrefillPayload = JSON.stringify({
   officer: {
@@ -118,14 +103,13 @@ const reportNewPrefillPayload = JSON.stringify({
   },
 } satisfies ReportNewPrefill);
 const addCivilCasePrefillPayload = JSON.stringify({
-  jurisdiction: categorySlug,
   defendants: agencyPrefillName,
   summary: `${agencyPrefillName} agency profile: ${agencyPath}`,
   links: [
     agencyPath,
     ...data.reportedReports
       .slice(0, 3)
-      .map((report: { url: string }) => report.url),
+      .map((report: { url: string | null }) => report.url),
   ]
     .filter(Boolean)
     .join("\n"),
@@ -133,7 +117,6 @@ const addCivilCasePrefillPayload = JSON.stringify({
 const suggestEditPrefillPayload = JSON.stringify({
   agencyPath,
   agencyName: agencyPrefillName,
-  jurisdiction: categorySlug,
   departmentHead: data.agency.contact_name || "",
   civilLitigation: civilLitigationSummary,
 });
@@ -153,22 +136,8 @@ const claimProfilePrefillPayload = JSON.stringify({
   message: `I would like to claim ownership of this profile.\nProfile path: ${agencyPath}`,
 });
 const federalAgency = data.federalAgency
-  ? {
-      name: data.federalAgency.name,
-      path: `/federal/${data.federalAgency.slug}/`,
-    }
+  ? { name: data.federalAgency.name, path: data.federalAgency.path }
   : null;
-const toDisplayName = (value: string) =>
-  value === value.toUpperCase()
-    ? value
-        .toLocaleLowerCase("en-US")
-        .replace(/\b[a-z]/g, (letter) => letter.toLocaleUpperCase("en-US"))
-    : value;
-const agencyDisplayName = toDisplayName(agencyName);
-const cityDisplayName = data.agency.city
-  ? toDisplayName(data.agency.city)
-  : null;
-
 const formatCount = (value: number) => value.toLocaleString("en-US");
 const formatDate = (value: string | Date) =>
   new Date(value).toLocaleDateString("en-US", {
@@ -181,9 +150,7 @@ const formatDate = (value: string | Date) =>
 const addressLine = [
   data.agency.address,
   [
-    [cityDisplayName, (agencyState || "").toUpperCase()]
-      .filter(Boolean)
-      .join(", "),
+    [data.agency.city, agencyState].filter(Boolean).join(", "),
     data.agency.zip_code || "",
   ]
     .filter(Boolean)
@@ -204,44 +171,50 @@ const volunteerHref = buildHelpCollectHref(
   "agency",
   agencySlugSegment,
 );
-// The headline personnel count is currently-serving officers; note any former
-// officers still on record (browsable via the roster's status filter).
-const personnelMeta =
-  counts.formerPersonnel > 0
-    ? `${formatCount(counts.formerPersonnel)} former on record`
-    : counts.currentPersonnel > 0
-      ? "Currently serving"
-      : null;
+// The counts come from the intake view site_agency_page. The linked total
+// equals the personnel/ roster length, one entry per person; the Current,
+// Unknown and Former subcounts are unlinked text.
+const personnelCell =
+  counts.personnel > 0
+    ? {
+        value: formatCount(counts.personnel),
+        meta: [
+          `${formatCount(counts.currentPersonnel)} current`,
+          counts.uncertainPersonnel > 0
+            ? `${formatCount(counts.uncertainPersonnel)} uncertain`
+            : null,
+          `${formatCount(counts.formerPersonnel)} former`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        href: data.topicPaths.personnel,
+      }
+    : { helpCollectHref: volunteerHref };
 
 type RecentItem = {
-  href: string;
+  href: string | null;
   meta: string;
   title: string;
   sortDate: number;
 };
 
-const recentCaseItems: RecentItem[] = civilLitigationRecords
-  .filter(
-    (record, index, records) =>
-      records.findIndex((entry) => entry.slug === record.slug) === index,
-  )
-  .map((record) => ({
-    href: record.caseUrl,
-    title: record.title || "Civil case",
-    meta: [
-      "Civil case",
-      record.court || null,
-      record.filed_date ? `Filed ${formatDate(record.filed_date)}` : null,
-      record.outcome || null,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    sortDate: record.filed_date ? new Date(record.filed_date).getTime() : 0,
-  }));
+const recentCaseItems: RecentItem[] = civilCases.map((record) => ({
+  href: record.caseUrl,
+  title: record.title!,
+  meta: [
+    "Civil case",
+    record.court || null,
+    record.filed_date ? `Filed ${formatDate(record.filed_date)}` : null,
+    record.outcome || null,
+  ]
+    .filter(Boolean)
+    .join(" · "),
+  sortDate: record.filed_date ? new Date(record.filed_date).getTime() : 0,
+}));
 const recentReportItems: RecentItem[] = data.reportedReports.map(
-  (report: { incidentDate: string; title?: string; url: string }) => ({
+  (report: { incidentDate: string; title?: string; url: string | null }) => ({
     href: report.url,
-    title: report.title || "Public report",
+    title: report.title!,
     meta: `Report · Incident ${formatDate(report.incidentDate)}`,
     sortDate: new Date(report.incidentDate).getTime(),
   }),
@@ -254,6 +227,10 @@ const sortRecent = (items: RecentItem[]) =>
   [...items].sort((left, right) => right.sortDate - left.sortDate).slice(0, 6);
 const recentReports = sortRecent(recentReportItems);
 const recentCases = sortRecent(recentCaseItems);
+// Cases tied to staff members' jobs at other agencies: a separate block with
+// its own count, never added to the Civil Cases tile. The rows arrive ordered.
+const staffOtherJobCases = data.staffOtherJobCivilCases.slice(0, 6);
+const staffOtherJobCount = counts.staffOtherJobCivilCases;
 
 const contactEmails = contactEmailsForDisplay(data.agency.contact_email);
 
@@ -300,29 +277,24 @@ const structuredData = {
   structuredData={structuredData}
   breadcrumbs={[
     { label: "Home", href: "/" },
-    { label: categoryLabel, href: `/${categorySlug}/` },
+    { label: categoryLabel, href: data.categoryPath },
     {
       label: administrativeArea,
-      href: `/${categorySlug}/${data.administrativeAreaSlug}/`,
+      href: data.administrativeAreaPath,
     },
     {
       label: placeLabel,
       href: placePath,
     },
-    { label: agencyDisplayName, href: agencyPath },
+    { label: agencyName, href: agencyPath },
   ]}
   eyebrow="Department profile"
-  heading={agencyDisplayName}
+  heading={agencyName}
 >
   <PrefillBootstrap />
   <Fragment slot="header">
     {status.label || status.dateLabel ? (
-      <div
-        class:list={[
-          "agency-status",
-          { "agency-status--notice": status.prominence === "notice" },
-        ]}
-      >
+      <div class="agency-status">
         {status.label ? (
           <p>
             <strong>Status: {status.label}</strong>
@@ -339,7 +311,11 @@ const structuredData = {
     {federalAgency ? (
       <p class="agency-overview-federal">
         <span>Federal agency</span>
-        <a href={federalAgency.path}>{federalAgency.name}</a>
+        {federalAgency.path ? (
+          <a href={federalAgency.path}>{federalAgency.name}</a>
+        ) : (
+          federalAgency.name
+        )}
       </p>
     ) : null}
     <div class="entity-contact">
@@ -350,22 +326,17 @@ const structuredData = {
         <p class="entity-contact-links">
           {data.agencyPhones.map(
             (phone: { phone_number: string; description?: string | null }) => {
-              const label = (phone.description || "").trim();
-              const showLabel = label && label.toLowerCase() !== "phone";
-              // A fax number is not something to dial from a phone.
-              if (label.toLowerCase() === "fax") {
-                return <span>{`${label}: ${phone.phone_number}`}</span>;
-              }
+              const label = phone.description;
               return (
                 <a
                   href={`tel:${phone.phone_number}`}
                   aria-label={
-                    showLabel
+                    label
                       ? `${label}: ${phone.phone_number}`
                       : phone.phone_number
                   }
                 >
-                  {showLabel
+                  {label
                     ? `${label}: ${phone.phone_number}`
                     : phone.phone_number}
                 </a>
@@ -376,7 +347,7 @@ const structuredData = {
       ) : null}
       {data.agency.contact_name ? (
         <p class="entity-contact-person">
-          Contact name: {toDisplayName(data.agency.contact_name)}
+          Contact name: {data.agency.contact_name}
         </p>
       ) : null}
       {contactEmails.length ? (
@@ -458,33 +429,26 @@ const structuredData = {
     </ul>
   </aside>
 
-  <StatStrip ariaLabel={`${agencyDisplayName} record totals`} columns="five">
+  <StatStrip ariaLabel={`${agencyName} record totals`} columns="five">
     <StatCell
       label="Personnel"
-      value={
-        counts.currentPersonnel > 0
-          ? formatCount(counts.currentPersonnel)
-          : null
-      }
-      meta={personnelMeta || undefined}
-      href={counts.personnel > 0 ? `${agencyPath}personnel/` : undefined}
       actionLabel="View personnel →"
-      helpCollectHref={volunteerHref}
+      {...personnelCell}
     />
     <StatCell
       label="Reports"
       value={counts.reports > 0 ? formatCount(counts.reports) : null}
       meta="Shared by the public"
-      href={counts.reports > 0 ? `${agencyPath}reports/` : undefined}
+      href={data.topicPaths.reports}
       actionLabel="View reports →"
       helpCollectHref="/report/new/"
       helpCollectLabel="Share an experience →"
     />
     <StatCell
       label="Civil Cases"
-      value={civilCaseTotal > 0 ? formatCount(civilCaseTotal) : null}
+      value={counts.civilCases > 0 ? formatCount(counts.civilCases) : null}
       meta="Court records"
-      href={civilCaseTotal > 0 ? `${agencyPath}civil-cases/` : undefined}
+      href={data.topicPaths.civilCases}
       actionLabel="View civil cases →"
       role="civil"
       helpCollectHref={volunteerHref}
@@ -505,11 +469,28 @@ const structuredData = {
 
   {counts.discipline > 0 && (
     <p class="civic-limit-note">
-      <a href={`${agencyPath}personnel/`}>
-        {`${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`}
-      </a>
+      {data.topicPaths.personnel ? (
+        <a href={data.topicPaths.personnel}>
+          {`${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`}
+        </a>
+      ) : (
+        `${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`
+      )}
       {" linked to this agency’s personnel."}
     </p>
+  )}
+
+  {arrestProfiles.map(
+    (profile) =>
+      profile.beatMap && (
+        <ArrestBeatMap
+          data={profile.beatMap}
+          agencyName={profile.agency.name}
+          firstMonth={profile.coverage.firstMonth}
+          lastMonth={profile.coverage.lastMonth}
+          source={profile.coverage.source}
+        />
+      ),
   )}
 
   {recentReports.length ? (
@@ -521,12 +502,19 @@ const structuredData = {
         </div>
       </div>
       <div class="recent-list">
-        {recentReports.map((item) => (
-          <a href={item.href}>
-            <span class="recent-list-title">{item.title}</span>
-            <span class="recent-list-meta">{item.meta}</span>
-          </a>
-        ))}
+        {recentReports.map((item) =>
+          item.href ? (
+            <a href={item.href}>
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </a>
+          ) : (
+            <div class="recent-list-text">
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </div>
+          ),
+        )}
       </div>
     </section>
   ) : null}
@@ -540,23 +528,84 @@ const structuredData = {
         </div>
       </div>
       <div class="recent-list">
-        {recentCases.map((item) => (
-          <a href={item.href}>
-            <span class="recent-list-title">{item.title}</span>
-            <span class="recent-list-meta">{item.meta}</span>
-          </a>
-        ))}
+        {recentCases.map((item) =>
+          item.href ? (
+            <a href={item.href}>
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </a>
+          ) : (
+            <div class="recent-list-text">
+              <span class="recent-list-title">{item.title}</span>
+              <span class="recent-list-meta">{item.meta}</span>
+            </div>
+          ),
+        )}
       </div>
+    </section>
+  ) : null}
+
+  {staffOtherJobCount > 0 ? (
+    <section class="civic-section" aria-labelledby="staff-other-job-cases">
+      <div class="civic-section-head">
+        <div>
+          <h2 id="staff-other-job-cases">
+            Cases from staff members' other jobs
+          </h2>
+          <p>
+            These cases are tied to a staff member's job at another agency, not
+            to this agency.
+          </p>
+        </div>
+      </div>
+      <p class="civic-limit-note">
+        {`${formatCount(staffOtherJobCount)} case${staffOtherJobCount === 1 ? "" : "s"}`}
+      </p>
+      <div class="recent-list">
+        {staffOtherJobCases.map((row) => {
+          const meta = [
+            "Civil case",
+            row.court || null,
+            `Filed ${formatDate(row.filed_date)}`,
+            row.outcome || null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const staff = row.staff
+            .map(
+              (person) =>
+                `${person.name} — while at ${person.caseAgencies
+                  .map((agency) => agency.name)
+                  .join(", ")}`,
+            )
+            .join("; ");
+          return row.caseUrl ? (
+            <a href={row.caseUrl}>
+              <span class="recent-list-title">{row.title}</span>
+              <span class="recent-list-meta">{meta}</span>
+              <span class="recent-list-meta">{staff}</span>
+            </a>
+          ) : (
+            <div class="recent-list-text">
+              <span class="recent-list-title">{row.title}</span>
+              <span class="recent-list-meta">{meta}</span>
+              <span class="recent-list-meta">{staff}</span>
+            </div>
+          );
+        })}
+      </div>
+      {data.topicPaths.civilCases ? (
+        <p>
+          <a href={`${data.topicPaths.civilCases}#staff-other-job-cases`}>
+            View all cases from staff members' other jobs →
+          </a>
+        </p>
+      ) : null}
     </section>
   ) : null}
 
   <CoverageLinks links={data.coverageLinks} />
 
-  <section class="civic-section civic-section--last">
-    <p class="civic-limit-note">
-      Counts show items available on this site. They are not a rating.
-    </p>
-  </section>
   <RecordDataNotes recordPath={agencyPath} />
 </PageShell>
 
@@ -569,11 +618,5 @@ const structuredData = {
   .agency-status p {
     margin: 0;
     color: inherit;
-  }
-
-  .agency-status--notice {
-    padding: 0.75rem 1rem;
-    background: var(--ipc-color-ink);
-    color: var(--ipc-color-paper-raised);
   }
 </style>

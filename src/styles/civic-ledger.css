@@ -872,7 +872,8 @@ a.stat-cell {
   display: grid;
 }
 
-.recent-list a {
+.recent-list a,
+.recent-list-text {
   border-top: 1px solid var(--ipc-color-rule);
   color: var(--ipc-color-ink);
   display: grid;
@@ -885,6 +886,10 @@ a.stat-cell {
   color: var(--ipc-color-teal);
   font-size: var(--ipc-type-small);
   font-weight: 700;
+}
+
+.recent-list-text .recent-list-title {
+  color: var(--ipc-color-ink);
 }
 
 @media (hover: hover) {

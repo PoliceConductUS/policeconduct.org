@@ -37,9 +37,10 @@ locals {
   create_www_alias_records             = var.www_record_mode == "alias"
   create_www_cname_record              = var.www_record_mode == "cname"
   preview_wildcard_domain              = "*.preview.${var.domain_name}"
-  distribution_aliases                 = local.include_www ? [var.domain_name, local.www_domain] : [var.domain_name]
-  preview_distribution_aliases         = ["preview.${var.domain_name}", local.preview_wildcard_domain]
-  certificate_san_names                = local.include_www ? [local.www_domain, local.preview_wildcard_domain] : [local.preview_wildcard_domain]
+  release_wildcard_domain              = "*.release.${var.domain_name}"
+  distribution_aliases                 = concat([var.domain_name], local.certificate_san_names)
+  preview_distribution_aliases         = [local.preview_wildcard_domain]
+  certificate_san_names                = concat([local.release_wildcard_domain], local.include_www ? [local.www_domain] : [])
   origin_id                            = "s3-${local.site_bucket_name}"
   preview_origin_id                    = "s3-${local.preview_bucket_name}"
   forms_api_origin_id                  = "forms-api-prod-url"
@@ -54,7 +55,7 @@ locals {
   manage_hosted_zone                   = local.provided_hosted_zone_id == null
   route53_zone_id                      = local.manage_hosted_zone ? aws_route53_zone.site[0].zone_id : local.provided_hosted_zone_id
   cloudfront_hosted_zone_id            = "Z2FDTNDATAQYW2"
-  acm_validation_domains               = local.include_www ? [var.domain_name, local.preview_wildcard_domain, local.www_domain] : [var.domain_name, local.preview_wildcard_domain]
+  acm_validation_domains               = local.distribution_aliases
   unmanaged_acm_validation_domains = [
     for domain in local.certificate_san_names : domain
     if !contains(local.acm_validation_domains, domain)
@@ -96,10 +97,9 @@ locals {
     if trimspace(endpoint) != ""
   ])
   # Submission notifications (INS-35) live in their OWN stack —
-  # infrastructure/submission-notifications — because they are all-new
-  # resources and that stack has real Terraform state, while this one has none
-  # (INS-39). This stack only has to know the topic ARN so the forms API can
-  # publish to it; it neither creates nor owns the topic.
+  # infrastructure/submission-notifications — which owns the topic and the S3
+  # event notifications. This stack only has to know the topic ARN so the forms
+  # API can publish to it; it neither creates nor owns the topic.
   normalized_submission_notification_emails = distinct([
     for endpoint in var.submission_notification_email_endpoints : trimspace(endpoint)
     if trimspace(endpoint) != ""
@@ -169,8 +169,8 @@ locals {
     "frame-ancestors 'self';",
     "form-action 'self';",
     # NOTE: Disqus sources are intentionally still allowed here even though the
-    # Disqus embed was removed from the site. This response-headers policy is
-    # SHARED by the preview and prod CloudFront distributions, and prod has not
+    # Disqus embed was removed from the site. This value is SHARED by the
+    # preview and prod response-headers policies, and prod has not
     # yet dropped Disqus. Removing the Disqus allowances now would tighten prod's
     # CSP too and could break any Disqus still live there. Leaving them is inert
     # (an unused allowance never breaks anything). Drop these when this branch
@@ -893,8 +893,15 @@ data "aws_iam_policy_document" "forms_lambda_assume_role" {
   }
 }
 
+# The production and preview forms Lambdas each have their own role, so neither
+# can reach the other environment's buckets, keys or logs.
 resource "aws_iam_role" "forms_lambda" {
   name               = "${var.project_name}-forms-lambda"
+  assume_role_policy = data.aws_iam_policy_document.forms_lambda_assume_role.json
+}
+
+resource "aws_iam_role" "forms_lambda_preview" {
+  name               = "${var.project_name}-forms-lambda-preview"
   assume_role_policy = data.aws_iam_policy_document.forms_lambda_assume_role.json
 }
 
@@ -907,12 +914,12 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
   statement {
     sid       = "IdentifyKnownFormReleases"
     actions   = ["s3:GetObject"]
-    resources = [for bucket in aws_s3_bucket.release_data : "${bucket.arn}/builds/*/data/dynamic.json"]
+    resources = ["${aws_s3_bucket.release_data["prod"].arn}/builds/*/build/release.json"]
   }
   statement {
     sid       = "DistinguishMissingFormReleases"
     actions   = ["s3:ListBucket"]
-    resources = [for bucket in aws_s3_bucket.release_data : bucket.arn]
+    resources = [aws_s3_bucket.release_data["prod"].arn]
   }
 
   statement {
@@ -923,7 +930,10 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
       "logs:CreateLogStream",
       "logs:PutLogEvents",
     ]
-    resources = ["arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:*"]
+    resources = [
+      "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.project_name}-forms-api-prod",
+      "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.project_name}-forms-api-prod:*",
+    ]
   }
 
   statement {
@@ -962,36 +972,6 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
       "s3:GetObject",
     ]
     resources = ["${aws_s3_bucket.forms_submissions.arn}/*"]
-  }
-
-  statement {
-    sid    = "PreviewDraftBucketWriteRead"
-    effect = "Allow"
-    actions = [
-      "s3:PutObject",
-      "s3:PutObjectTagging",
-      "s3:GetObject",
-    ]
-    resources = ["${aws_s3_bucket.forms_drafts_preview.arn}/*"]
-  }
-
-  statement {
-    sid    = "PreviewSubmissionBucketWrite"
-    effect = "Allow"
-    actions = [
-      "s3:PutObject",
-      "s3:PutObjectTagging",
-    ]
-    resources = ["${aws_s3_bucket.forms_submissions_preview.arn}/*"]
-  }
-
-  statement {
-    sid    = "PreviewSubmissionBucketRead"
-    effect = "Allow"
-    actions = [
-      "s3:GetObject",
-    ]
-    resources = ["${aws_s3_bucket.forms_submissions_preview.arn}/*"]
   }
 
   statement {
@@ -1034,6 +1014,93 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
       "kms:DescribeKey",
     ]
     resources = [aws_kms_key.forms_submissions.arn]
+  }
+
+  statement {
+    sid       = "SesSendVerificationEmail"
+    effect    = "Allow"
+    actions   = ["ses:SendEmail"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ses:FromAddress"
+      values   = [var.forms_email_verification_from_address]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = local.enable_submission_notifications ? [1] : []
+
+    content {
+      sid       = "PublishSubmissionNotifications"
+      effect    = "Allow"
+      actions   = ["sns:Publish"]
+      resources = [trimspace(var.submission_notifications_topic_arn)]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "forms_lambda_permissions" {
+  name   = "${var.project_name}-forms-lambda"
+  role   = aws_iam_role.forms_lambda.id
+  policy = data.aws_iam_policy_document.forms_lambda_permissions.json
+}
+
+data "aws_iam_policy_document" "forms_lambda_preview_permissions" {
+  statement {
+    sid       = "IdentifyKnownFormReleases"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.release_data["preview"].arn}/builds/*/build/release.json"]
+  }
+  statement {
+    sid       = "DistinguishMissingFormReleases"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.release_data["preview"].arn]
+  }
+
+  statement {
+    sid    = "CloudWatchLogsWrite"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.project_name}-forms-api-preview",
+      "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.project_name}-forms-api-preview:*",
+    ]
+  }
+
+  statement {
+    sid    = "PreviewDraftBucketWriteRead"
+    effect = "Allow"
+    actions = [
+      "s3:PutObject",
+      "s3:PutObjectTagging",
+      "s3:GetObject",
+    ]
+    resources = ["${aws_s3_bucket.forms_drafts_preview.arn}/*"]
+  }
+
+  statement {
+    sid    = "PreviewSubmissionBucketWrite"
+    effect = "Allow"
+    actions = [
+      "s3:PutObject",
+      "s3:PutObjectTagging",
+    ]
+    resources = ["${aws_s3_bucket.forms_submissions_preview.arn}/*"]
+  }
+
+  statement {
+    sid    = "PreviewSubmissionBucketRead"
+    effect = "Allow"
+    actions = [
+      "s3:GetObject",
+    ]
+    resources = ["${aws_s3_bucket.forms_submissions_preview.arn}/*"]
   }
 
   statement {
@@ -1082,6 +1149,7 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
     }
   }
 
+  # Preview shares the notification topic so the pipe can be exercised end to end.
   dynamic "statement" {
     for_each = local.enable_submission_notifications ? [1] : []
 
@@ -1094,10 +1162,10 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
   }
 }
 
-resource "aws_iam_role_policy" "forms_lambda_permissions" {
-  name   = "${var.project_name}-forms-lambda"
-  role   = aws_iam_role.forms_lambda.id
-  policy = data.aws_iam_policy_document.forms_lambda_permissions.json
+resource "aws_iam_role_policy" "forms_lambda_preview_permissions" {
+  name   = "${var.project_name}-forms-lambda-preview"
+  role   = aws_iam_role.forms_lambda_preview.id
+  policy = data.aws_iam_policy_document.forms_lambda_preview_permissions.json
 }
 
 data "aws_iam_policy_document" "forms_readonly_assume_role" {
@@ -1177,6 +1245,7 @@ resource "aws_lambda_function" "forms_api_prod" {
 
   environment {
     variables = {
+      FORMS_API_VERSION                    = var.forms_api_version
       RELEASE_DATA_BUCKET                  = aws_s3_bucket.release_data["prod"].id
       DRAFTS_BUCKET                        = aws_s3_bucket.forms_drafts.id
       DRAFTS_KMS_KEY_ID                    = aws_kms_key.forms_drafts.arn
@@ -1193,12 +1262,13 @@ resource "aws_lambda_function" "forms_api_prod" {
       DRAFT_ACTIVE_WINDOW_MS               = tostring(var.forms_draft_active_window_seconds * 1000)
       MAX_DRAFT_BYTES                      = tostring(var.forms_draft_max_bytes)
       EMAIL_VERIFICATION_FROM_ADDRESS      = var.forms_email_verification_from_address
-      RESEND_API_KEY                       = var.forms_email_resend_api_key == null ? "" : var.forms_email_resend_api_key
+      RESEND_API_KEY                       = var.forms_email_resend_api_key_production == null ? "" : var.forms_email_resend_api_key_production
       EMAIL_VERIFICATION_HMAC_SECRET       = random_password.forms_email_verification_hmac_secret.result
       EMAIL_VERIFICATION_TTL_SECONDS       = tostring(var.forms_email_verification_ttl_seconds)
       SUBMISSIONS_VERIFY_PREFIX            = "submissions/verify/"
       SENTRY_DSN                           = local.sentry_dsn_production == null ? "" : local.sentry_dsn_production
       SENTRY_ENVIRONMENT                   = "production"
+      FORMS_ORIGIN_ENVIRONMENT             = "production"
       SUBMISSION_NOTIFICATIONS_TOPIC_ARN   = trimspace(var.submission_notifications_topic_arn)
       SUBMISSION_NOTIFICATION_RECIPIENTS   = join(",", local.normalized_submission_notification_emails)
     }
@@ -1211,7 +1281,7 @@ resource "aws_lambda_function" "forms_api_prod" {
 
 resource "aws_lambda_function" "forms_api_preview" {
   function_name = "${var.project_name}-forms-api-preview"
-  role          = aws_iam_role.forms_lambda.arn
+  role          = aws_iam_role.forms_lambda_preview.arn
   handler       = "index.handler"
   runtime       = var.lambda_nodejs_runtime
   timeout       = 10
@@ -1224,6 +1294,7 @@ resource "aws_lambda_function" "forms_api_preview" {
 
   environment {
     variables = {
+      FORMS_API_VERSION                    = var.forms_api_version
       RELEASE_DATA_BUCKET                  = aws_s3_bucket.release_data["preview"].id
       DRAFTS_BUCKET                        = aws_s3_bucket.forms_drafts_preview.id
       DRAFTS_KMS_KEY_ID                    = aws_kms_key.forms_drafts_preview.arn
@@ -1240,12 +1311,13 @@ resource "aws_lambda_function" "forms_api_preview" {
       DRAFT_ACTIVE_WINDOW_MS               = tostring(var.forms_draft_active_window_seconds * 1000)
       MAX_DRAFT_BYTES                      = tostring(var.forms_draft_max_bytes)
       EMAIL_VERIFICATION_FROM_ADDRESS      = var.forms_email_verification_from_address
-      RESEND_API_KEY                       = var.forms_email_resend_api_key == null ? "" : var.forms_email_resend_api_key
+      RESEND_API_KEY                       = var.forms_email_resend_api_key_preview == null ? "" : var.forms_email_resend_api_key_preview
       EMAIL_VERIFICATION_HMAC_SECRET       = random_password.forms_email_verification_hmac_secret.result
       EMAIL_VERIFICATION_TTL_SECONDS       = tostring(var.forms_email_verification_ttl_seconds)
       SUBMISSIONS_VERIFY_PREFIX            = "submissions/verify/"
       SENTRY_DSN                           = local.sentry_dsn_preview == null ? "" : local.sentry_dsn_preview
       SENTRY_ENVIRONMENT                   = "preview"
+      FORMS_ORIGIN_ENVIRONMENT             = "preview"
       SUBMISSION_NOTIFICATIONS_TOPIC_ARN   = trimspace(var.submission_notifications_topic_arn)
       # Preview shares the topic so the pipe can be exercised end to end
       # without writing a synthetic DSAR into the production submissions store.
@@ -1266,9 +1338,11 @@ resource "aws_lambda_function_url" "forms_api_prod" {
   authorization_type = "NONE"
 }
 
+# Only the preview distribution may call the preview forms API. CloudFront signs
+# each request; see "x-amz-content-sha256" in src/lib/client/post-json.ts.
 resource "aws_lambda_function_url" "forms_api_preview" {
   function_name      = aws_lambda_function.forms_api_preview.function_name
-  authorization_type = "NONE"
+  authorization_type = "AWS_IAM"
 }
 
 resource "aws_lambda_permission" "forms_api_function_url_prod" {
@@ -1280,11 +1354,22 @@ resource "aws_lambda_permission" "forms_api_function_url_prod" {
 }
 
 resource "aws_lambda_permission" "forms_api_function_url_preview" {
-  statement_id           = "AllowPublicInvokeViaFunctionUrlPreview"
+  statement_id           = "AllowPreviewCloudFrontFunctionUrl"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.forms_api_preview.function_name
-  principal              = "*"
-  function_url_auth_type = "NONE"
+  principal              = "cloudfront.amazonaws.com"
+  source_arn             = aws_cloudfront_distribution.preview.arn
+  function_url_auth_type = "AWS_IAM"
+}
+
+# A function URL also needs the invoke permission, limited here to URL requests.
+resource "aws_lambda_permission" "forms_api_invoke_preview" {
+  statement_id             = "AllowPreviewCloudFrontInvoke"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.forms_api_preview.function_name
+  principal                = "cloudfront.amazonaws.com"
+  source_arn               = aws_cloudfront_distribution.preview.arn
+  invoked_via_function_url = true
 }
 
 resource "aws_wafv2_web_acl" "forms_api_cloudfront" {
@@ -1687,6 +1772,91 @@ resource "aws_cloudwatch_metric_alarm" "forms_api_preview_verification_email_not
   }
 }
 
+# The forms API logs these staff-notification failures at error level. Each one
+# gets a metric filter and alarm per environment, like the verification email
+# alarms above. The warn-level configuration lines (topic_not_configured,
+# recipients_not_configured) get no alarm of their own: when they leave nobody
+# told, nobody_told is logged and alarms.
+locals {
+  forms_notify_failure_alarms = {
+    nobody_told         = "did not tell anyone about a confirmed submission"
+    publish_failed      = "failed to publish a submission notification to SNS"
+    email_failed        = "failed to send the staff notification email"
+    email_misconfigured = "is missing staff notification email settings"
+    receipt_failed      = "failed to write a notification receipt"
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "forms_api_prod_notify_failed" {
+  for_each = local.forms_notify_failure_alarms
+
+  name           = "${var.project_name}-forms-api-prod-notify-${replace(each.key, "_", "-")}"
+  log_group_name = "/aws/lambda/${aws_lambda_function.forms_api_prod.function_name}"
+  pattern        = "{ $.msg = \"forms.notify.${each.key}\" }"
+
+  metric_transformation {
+    name      = "${var.project_name}-forms-api-prod-notify-${replace(each.key, "_", "-")}"
+    namespace = "${var.project_name}/FormsApi"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "forms_api_prod_notify_failed" {
+  for_each = local.forms_notify_failure_alarms
+
+  alarm_name          = "${var.project_name}-forms-api-prod-notify-${replace(each.key, "_", "-")}"
+  alarm_description   = "Forms API prod Lambda ${each.value}."
+  namespace           = "${var.project_name}/FormsApi"
+  metric_name         = aws_cloudwatch_log_metric_filter.forms_api_prod_notify_failed[each.key].metric_transformation[0].name
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.effective_alarm_actions
+  ok_actions          = local.effective_alarm_actions
+
+  tags = {
+    Environment = "production"
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "forms_api_preview_notify_failed" {
+  for_each = local.forms_notify_failure_alarms
+
+  name           = "${var.project_name}-forms-api-preview-notify-${replace(each.key, "_", "-")}"
+  log_group_name = "/aws/lambda/${aws_lambda_function.forms_api_preview.function_name}"
+  pattern        = "{ $.msg = \"forms.notify.${each.key}\" }"
+
+  metric_transformation {
+    name      = "${var.project_name}-forms-api-preview-notify-${replace(each.key, "_", "-")}"
+    namespace = "${var.project_name}/FormsApi"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "forms_api_preview_notify_failed" {
+  for_each = local.forms_notify_failure_alarms
+
+  alarm_name          = "${var.project_name}-forms-api-preview-notify-${replace(each.key, "_", "-")}"
+  alarm_description   = "Forms API preview Lambda ${each.value}."
+  namespace           = "${var.project_name}/FormsApi"
+  metric_name         = aws_cloudwatch_log_metric_filter.forms_api_preview_notify_failed[each.key].metric_transformation[0].name
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.effective_alarm_actions
+  ok_actions          = local.effective_alarm_actions
+
+  tags = {
+    Environment = "preview"
+  }
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
   count = local.create_oidc_provider ? 1 : 0
 
@@ -1832,26 +2002,6 @@ data "aws_iam_policy_document" "github_actions_permissions" {
       "cloudfront:ListTagsForResource",
     ]
     resources = ["*"]
-  }
-
-  # The KeyValueStore data plane is a separate service prefix from cloudfront:*,
-  # so CloudFrontAccess above does not reach it. Without this statement the
-  # preview cleanup workflow's redirect-pruning step fails with AccessDenied
-  # (INS-106). These three actions are exactly what scripts/load-redirects.mjs
-  # invokes: list-keys, describe-key-value-store (for the ETag), and update-keys.
-  #
-  # Preview store only. No CI workflow deploys production, and the site store
-  # controls live-site routing, so CI has no reason to hold write access to it.
-  statement {
-    sid    = "CloudFrontKeyValueStorePreviewAccess"
-    effect = "Allow"
-
-    actions = [
-      "cloudfront-keyvaluestore:ListKeys",
-      "cloudfront-keyvaluestore:DescribeKeyValueStore",
-      "cloudfront-keyvaluestore:UpdateKeys",
-    ]
-    resources = [aws_cloudfront_key_value_store.preview_redirects.arn]
   }
 
   statement {
@@ -2150,6 +2300,14 @@ resource "aws_cloudfront_origin_access_control" "site" {
   signing_protocol                  = "sigv4"
 }
 
+resource "aws_cloudfront_origin_access_control" "forms_api" {
+  name                              = "${var.project_name}-forms-api"
+  description                       = "Signs CloudFront requests to a forms API function URL."
+  origin_access_control_origin_type = "lambda"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
 resource "aws_acm_certificate" "site" {
   provider = aws.us_east_1
 
@@ -2198,6 +2356,8 @@ locals {
   })
 }
 
+# Holds one value, "current": the release folder the production hosts serve.
+# AWS cannot rename a store, so it keeps the name it was created with.
 resource "aws_cloudfront_key_value_store" "site_redirects" {
   name    = "${var.project_name}-site-redirects"
   comment = "Production site redirects managed by bootstrap-policeconduct Terraform"
@@ -2206,7 +2366,7 @@ resource "aws_cloudfront_key_value_store" "site_redirects" {
 resource "aws_cloudfront_function" "index_rewrite" {
   name    = local.index_rewrite_function_name
   runtime = "cloudfront-js-2.0"
-  comment = "Apply build redirects and rewrite site file paths."
+  comment = "Rewrite a request to its file in the release folder."
   publish = true
   key_value_store_associations = [
     aws_cloudfront_key_value_store.site_redirects.arn,
@@ -2220,7 +2380,7 @@ resource "aws_cloudfront_function" "index_rewrite" {
 
 resource "aws_cloudfront_response_headers_policy" "site_security_headers" {
   name    = local.site_security_headers_policy_name
-  comment = "Security headers for ${var.domain_name} site and preview distributions."
+  comment = "Security headers for ${var.domain_name} production hosts."
 
   custom_headers_config {
     items {
@@ -2270,6 +2430,74 @@ resource "aws_cloudfront_response_headers_policy" "site_security_headers" {
   }
 }
 
+resource "aws_cloudfront_response_headers_policy" "preview_security_headers" {
+  name    = "${var.project_name}-preview-security-headers"
+  comment = "Security headers for preview hosts, which must not be indexed."
+
+  custom_headers_config {
+    items {
+      header   = "X-Robots-Tag"
+      override = true
+      value    = "noindex, nofollow"
+    }
+
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      override = true
+      value    = "same-origin"
+    }
+
+    items {
+      header   = "Permissions-Policy"
+      override = true
+      value    = local.permissions_policy
+    }
+
+    items {
+      header   = "X-Permitted-Cross-Domain-Policies"
+      override = true
+      value    = "none"
+    }
+  }
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = local.content_security_policy
+      override                = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "SAMEORIGIN"
+      override     = true
+    }
+
+    referrer_policy {
+      override        = true
+      referrer_policy = "strict-origin-when-cross-origin"
+    }
+
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      override                   = true
+    }
+  }
+}
+
+# A redirect is an empty file at its old path, in the same folder as the pages.
+resource "aws_cloudfront_function" "viewer_response" {
+  name    = "${var.project_name}-viewer-response"
+  runtime = "cloudfront-js-2.0"
+  comment = "Answer a redirect file with a 301 to the path it holds."
+  publish = true
+
+  code = file("${path.module}/functions/viewer-response.js")
+}
+
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -2284,7 +2512,6 @@ resource "aws_cloudfront_distribution" "site" {
     domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
     origin_id                = local.origin_id
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
-
   }
 
   origin {
@@ -2312,6 +2539,11 @@ resource "aws_cloudfront_distribution" "site" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.index_rewrite.arn
+    }
+
+    function_association {
+      event_type   = "viewer-response"
+      function_arn = aws_cloudfront_function.viewer_response.arn
     }
   }
 
@@ -2359,40 +2591,15 @@ resource "aws_cloudfront_distribution" "site" {
   }
 }
 
-# Preview uses the same router as production with a separate redirect store.
-# Keys are r:<label>:<path> = <target>, loaded from the build's _redirect-map.json.
-resource "aws_cloudfront_key_value_store" "preview_redirects" {
-  name    = "${var.project_name}-preview-redirects"
-  comment = "Redirect maps for preview builds using the shared site router."
-}
-
+# Preview uses the same router as production. A preview host names its folder, so
+# this function needs no key value store.
 resource "aws_cloudfront_function" "preview_router" {
   name    = local.preview_router_function_name
   runtime = "cloudfront-js-2.0"
-  comment = "Route preview/build subdomains to their S3 prefix; apply per-build redirects."
+  comment = "Route preview subdomains to their S3 folder."
   publish = true
-
-  key_value_store_associations = [
-    aws_cloudfront_key_value_store.preview_redirects.arn,
-  ]
 
   code = local.shared_router_code
-
-  tags = {
-    Environment = "preview"
-  }
-}
-
-# Non-canonical preview hosts must not be indexed. Build-once means the same HTML
-# also serves the canonical apex on the prod distribution, so this is applied at
-# the edge here and is NOT attached to the prod distribution.
-resource "aws_cloudfront_function" "preview_noindex" {
-  name    = "${var.project_name}-preview-noindex"
-  runtime = "cloudfront-js-2.0"
-  comment = "Mark preview responses noindex (non-canonical hosts)."
-  publish = true
-
-  code = file("${path.module}/functions/noindex.js")
 
   tags = {
     Environment = "preview"
@@ -2413,12 +2620,12 @@ resource "aws_cloudfront_distribution" "preview" {
     domain_name              = aws_s3_bucket.preview.bucket_regional_domain_name
     origin_id                = local.preview_origin_id
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
-
   }
 
   origin {
-    domain_name = local.forms_api_preview_origin_domain_name
-    origin_id   = local.forms_api_preview_origin_id
+    domain_name              = local.forms_api_preview_origin_domain_name
+    origin_id                = local.forms_api_preview_origin_id
+    origin_access_control_id = aws_cloudfront_origin_access_control.forms_api.id
 
     custom_origin_config {
       http_port              = 80
@@ -2436,7 +2643,7 @@ resource "aws_cloudfront_distribution" "preview" {
     compress               = true
     cache_policy_id        = data.aws_cloudfront_cache_policy.managed_caching_optimized.id
 
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.site_security_headers.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.preview_security_headers.id
 
     function_association {
       event_type   = "viewer-request"
@@ -2445,7 +2652,7 @@ resource "aws_cloudfront_distribution" "preview" {
 
     function_association {
       event_type   = "viewer-response"
-      function_arn = aws_cloudfront_function.preview_noindex.arn
+      function_arn = aws_cloudfront_function.viewer_response.arn
     }
   }
 
@@ -2503,7 +2710,7 @@ data "aws_iam_policy_document" "site_bucket_policy" {
     }
 
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*/build/*", "${aws_s3_bucket.site.arn}/*/override/*", "${aws_s3_bucket.site.arn}/404.html"]
+    resources = ["${aws_s3_bucket.site.arn}/*"]
 
     condition {
       test     = "StringEquals"
@@ -2534,7 +2741,7 @@ data "aws_iam_policy_document" "preview_bucket_policy" {
     }
 
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.preview.arn}/*/build/*", "${aws_s3_bucket.preview.arn}/*/override/*", "${aws_s3_bucket.preview.arn}/404.html"]
+    resources = ["${aws_s3_bucket.preview.arn}/*"]
 
     condition {
       test     = "StringEquals"
@@ -2617,6 +2824,21 @@ resource "aws_route53_record" "www_cname" {
   records = [aws_cloudfront_distribution.site.domain_name]
 }
 
+
+resource "aws_route53_record" "release_wildcard" {
+  for_each = toset(["A", "AAAA"])
+
+  allow_overwrite = false
+  zone_id         = local.route53_zone_id
+  name            = local.release_wildcard_domain
+  type            = each.value
+
+  alias {
+    name                   = aws_cloudfront_distribution.site.domain_name
+    zone_id                = local.cloudfront_hosted_zone_id
+    evaluate_target_health = false
+  }
+}
 
 resource "aws_route53_record" "preview_wildcard_a" {
   allow_overwrite = false
@@ -2704,22 +2926,6 @@ resource "github_actions_environment_variable" "environment_variables" {
   depends_on = [github_repository_environment.environments]
 }
 
-# Keep cleanup configuration independent of distribution and Lambda releases.
-# The variable is usable only after the preview store permissions exist.
-moved {
-  from = github_actions_environment_variable.environment_variables["preview:KVS_ARN_PREVIEW"]
-  to   = github_actions_environment_variable.preview_kvs_arn
-}
-
-resource "github_actions_environment_variable" "preview_kvs_arn" {
-  repository    = var.github_repo
-  environment   = github_repository_environment.environments["preview"].environment
-  variable_name = "KVS_ARN_PREVIEW"
-  value         = aws_cloudfront_key_value_store.preview_redirects.arn
-
-  depends_on = [aws_iam_role_policy.github_actions_permissions]
-}
-
 resource "github_actions_environment_secret" "sentry_auth_token" {
   # Sourcemaps are uploaded for production only; preview builds do not need the token.
   for_each = local.has_sentry_auth_token ? toset(["production"]) : toset([])
@@ -2737,13 +2943,6 @@ resource "github_actions_environment_secret" "sentry_auth_token" {
 #
 # Those resources are NOT here. They live in
 # infrastructure/submission-notifications, which has its own Terraform state.
-#
-# They were originally written into this file, which cannot be applied: this
-# stack has no state at all (INS-39), so `terraform apply` here plans a
-# create-from-scratch of the entire live estate. Everything INS-35 adds is a
-# brand-new resource with nothing to import, so it costs nothing to give it a
-# state file of its own — and buys a reviewable `terraform plan` instead of a
-# hand-run script.
 #
 # What stays here is only the part that modifies resources THIS stack owns: the
 # forms API Lambda environment and its sns:Publish grant, both driven by

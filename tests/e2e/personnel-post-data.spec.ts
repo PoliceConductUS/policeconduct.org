@@ -29,6 +29,20 @@ test.afterAll(async () => {
   else process.env.DATABASE_POOL_MAX = previousPoolMax;
 });
 
+// The agency and person discipline counts are read from these materialized
+// views. Refreshing them inside the rollback-only transaction makes the fixture
+// rows count; the rollback restores the published contents. A plain refresh
+// holds an exclusive lock on each view until the transaction ends.
+const refreshDisciplineProjections = () =>
+  withDb(async (connection) => {
+    for (const view of [
+      "site_personnel_page",
+      "site_agency_page",
+      "site_assignment",
+    ])
+      await connection.query(`refresh materialized view public.${view}`);
+  });
+
 test("direct discipline returns one full record with its exact authority and distinct linked agencies", async () => {
   await withDb((connection) => connection.query("begin"));
   try {
@@ -107,17 +121,21 @@ test("direct discipline returns one full record with its exact authority and dis
         sanction: string | null;
         authority_name: string;
         authority_abbreviation: string | null;
-        authority_path: string;
+        authority_href: string | null;
       }>(`
     select d.id, d.personnel_id, d.action,
       d.effective_date::text, d.expiration_date::text, d.case_number,
       d.document_url, d.allegation, d.violation, d.finding,
       d.chief_action, d.sanction,
       la.name as authority_name, la.abbreviation as authority_abbreviation,
-      lp.path as authority_path
+      authority_page.path as authority_href
     from public.discipline d
     join public.licensing_authority la on la.id = d.licensing_authority_id
-    join public.location_path lp on lp.location_path_id = la.location_path_id
+    left join public.page_path authority_page
+      on authority_page.entity_kind = 'LicensingAuthority'
+     and authority_page.entity_id = la.id
+     and authority_page.page_type = 'licensing_authority'
+     and authority_page.status = 'published'
     where d.id = 'test-personnel-discipline-multi-agency'
       and d.allegation is not null
       and (select count(distinct ap.agency_id)
@@ -139,6 +157,7 @@ test("direct discipline returns one full record with its exact authority and dis
       ),
     );
 
+    await refreshDisciplineProjections();
     const { loadAgencyDetail } =
       await import("../../src/lib/data/agency-detail");
     for (const agency of agencyRows) {
@@ -186,7 +205,7 @@ test("direct discipline returns one full record with its exact authority and dis
       authority: {
         name: fixture.authority_name,
         abbreviation: fixture.authority_abbreviation,
-        href: `${fixture.authority_path}licensing-authority/`,
+        href: fixture.authority_href,
       },
       agencies: agencyRows,
     });
@@ -206,6 +225,7 @@ test("direct discipline returns one full record with its exact authority and dis
         where id = 'test-discipline-repeated-assignment'
       `),
     );
+    await refreshDisciplineProjections();
     const elsewhereDetail = await loadAgencyDetail(unlinkedAgency.agency_id);
     const {
       rows: [remaining],

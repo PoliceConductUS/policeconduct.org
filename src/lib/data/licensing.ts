@@ -5,7 +5,7 @@ export type LicensingAuthority = {
   name: string;
   abbreviation: string | null;
   website: string | null;
-  href: string;
+  href: string | null;
 };
 
 export type License = {
@@ -23,7 +23,6 @@ export type LicenseTimelineEntry = {
   status: string | null;
   licenseId: string;
   licenseType: string;
-  isAdverse: boolean;
 };
 
 export type PersonnelLicensing = {
@@ -56,46 +55,6 @@ const trimOrNull = (value: unknown): string | null => {
   return text ? text : null;
 };
 
-// license.status is inconsistently cased/spelled across sources.
-const STATUS_DISPLAY: Record<string, string> = {
-  active: "Active",
-  inactive: "Inactive",
-  expired: "Expired",
-  deceased: "Deceased",
-};
-
-export const normalizeLicenseStatus = (value: unknown): string | null => {
-  const text = trimOrNull(value);
-  if (!text) return null;
-  return STATUS_DISPLAY[text.toLowerCase()] ?? text;
-};
-
-// License types are already canonical in authority_license.name (intake collapses
-// whitespace and drops a trailing " License"); just trim for display.
-export const normalizeLicenseType = (value: unknown): string =>
-  trimOrNull(value) ?? "";
-
-// Actions that reflect discipline / compliance problems, distinguished from
-// routine lifecycle events (Granted, Reactivated, expirations) for emphasis.
-const ADVERSE_ACTION_PATTERNS: RegExp[] = [
-  /reprimand/i,
-  /\bhold\b/i,
-  /noncompliant/i,
-  /non-compliant/i,
-  /out of compliance/i,
-  /suspend/i,
-  /revok/i,
-  /surrender/i,
-  /\bdenied\b/i,
-  /probation/i,
-  /cancel(?:l)?ed for cause/i,
-];
-
-export const isAdverseLicenseAction = (action: unknown): boolean => {
-  const text = String(action ?? "");
-  return ADVERSE_ACTION_PATTERNS.some((pattern) => pattern.test(text));
-};
-
 type RawLicense = {
   id: string;
   personnel_id: string;
@@ -108,6 +67,7 @@ type RawLicense = {
   authority_website: string | null;
   authority_path: string;
   authority_level: string;
+  authority_href: string | null;
 };
 
 type RawAction = {
@@ -138,12 +98,18 @@ const loadAllLicensing = () => {
               la.id as authority_id, la.name as authority_name,
               la.abbreviation as authority_abbreviation,
               la.website as authority_website,
-              lp.path as authority_path, lp.level as authority_level
+              lp.path as authority_path, lp.level as authority_level,
+              authority_page.path as authority_href
             from public.license l
             join public.authority_license al on al.id = l.authority_license_id
             left join public.licensing_authority la
               on la.id = al.licensing_authority_id
             left join public.location_path lp on lp.location_path_id = la.location_path_id
+            left join public.page_path authority_page
+              on authority_page.entity_kind = 'LicensingAuthority'
+             and authority_page.entity_id = la.id
+             and authority_page.page_type = 'licensing_authority'
+             and authority_page.status = 'published'
             order by l.personnel_id, l.first_awarded desc nulls last, al.name
           `,
         )
@@ -181,6 +147,9 @@ const loadAllLicensing = () => {
       }
 
       return { licensesByPersonnel, actionsByLicense };
+    }).catch((error: unknown) => {
+      allLicensingPromise = null;
+      throw error;
     });
   }
   return allLicensingPromise;
@@ -197,8 +166,8 @@ export const loadLicensingForPersonnel = async (
 
   const licenses: License[] = licenseRows.map((row) => ({
     id: row.id,
-    licenseType: normalizeLicenseType(row.license_type),
-    status: normalizeLicenseStatus(row.status),
+    licenseType: row.license_type,
+    status: row.status,
     firstAwarded: row.first_awarded ? String(row.first_awarded) : null,
     authority: row.authority_id
       ? {
@@ -206,13 +175,13 @@ export const loadLicensingForPersonnel = async (
           name: row.authority_name ?? "",
           abbreviation: trimOrNull(row.authority_abbreviation),
           website: trimOrNull(row.authority_website),
-          href: `${row.authority_path}licensing-authority/`,
+          href: row.authority_href,
         }
       : null,
   }));
 
   const licenseTypeById = new Map(
-    licenseRows.map((row) => [row.id, normalizeLicenseType(row.license_type)]),
+    licenseRows.map((row) => [row.id, row.license_type]),
   );
 
   const timeline: LicenseTimelineEntry[] = [];
@@ -222,10 +191,9 @@ export const loadLicensingForPersonnel = async (
         id: row.id,
         action: row.action,
         actionDate: row.action_date ? String(row.action_date) : null,
-        status: normalizeLicenseStatus(row.status),
+        status: row.status,
         licenseId: row.license_id,
         licenseType: licenseTypeById.get(row.license_id) ?? "",
-        isAdverse: isAdverseLicenseAction(row.action),
       });
     }
   }
@@ -252,6 +220,9 @@ const loadDisciplinedPersonnelSet = (): Promise<Set<string>> => {
         )
       ).rows;
       return new Set<string>(rows.map((row) => row.personnel_id));
+    }).catch((error: unknown) => {
+      disciplinedPersonnelPromise = null;
+      throw error;
     });
   }
   return disciplinedPersonnelPromise;
@@ -285,6 +256,7 @@ export const loadDisciplineForPersonnel = async (
             la.abbreviation as authority_abbreviation,
             lp.path as authority_path,
             lp.level as authority_level,
+            authority_page.path as authority_href,
             coalesce((
               select jsonb_agg(distinct jsonb_build_object('id', a.id, 'name', a.name))
               from public.discipline_agency_personnel dap
@@ -297,6 +269,11 @@ export const loadDisciplineForPersonnel = async (
             on la.id = d.licensing_authority_id
           left join public.location_path lp
             on lp.location_path_id = la.location_path_id
+          left join public.page_path authority_page
+            on authority_page.entity_kind = 'LicensingAuthority'
+           and authority_page.entity_id = la.id
+           and authority_page.page_type = 'licensing_authority'
+           and authority_page.status = 'published'
           where d.personnel_id = $1
           order by d.effective_date desc nulls last, d.id
         `,
@@ -336,7 +313,7 @@ export const loadDisciplineForPersonnel = async (
         authority: {
           name: row.authority_name,
           abbreviation: row.authority_abbreviation,
-          href: `${row.authority_path}licensing-authority/`,
+          href: row.authority_href,
         },
         agencies,
       };

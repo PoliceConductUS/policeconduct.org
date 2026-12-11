@@ -28,62 +28,23 @@ export type ReleaseArticle = SourceReference & {
   occurrences: Record<string, Occurrence>;
   relationships: Relationship[];
 };
+// path is the person's published page_path row, null when the page is not built.
 export type Officer = {
-  slug: string;
+  path: string | null;
   first_name: string;
   last_name: string | null;
 };
 type Placement = SourceReference & { position: number; clicks: number };
 export type Ranking = { windowEnd: string; placements: Placement[] };
 
-// Intake compares publisher attribution using the normalized coverage URL (ADR 0028).
-function publisherAddress(address: string) {
-  const url = new URL(address);
-  const host = url.hostname.toLowerCase().replace(/^www\./, "");
-  const query = new URLSearchParams(
-    [...url.searchParams].filter(
-      ([key]) => !/^(utm_|fbclid$|gclid$|mc_|igshid$|si$)/i.test(key),
-    ),
-  );
-  query.sort();
-  return (
-    host +
-    url.pathname.replace(/\/+$/, "") +
-    (query.size ? "?" + query.toString() : "")
-  );
-}
-
 export function selectCoverageLink(
   article: ReleaseArticle,
   assignments: Relationship[],
   officers: Map<string, Officer>,
 ) {
-  const candidates = assignments.map(({ occurrenceUrl }) => {
-    const occurrence =
-      article.occurrences[occurrenceUrl ?? article.preferredUrl];
-    if (!occurrence)
-      throw new Error(`No supporting occurrence for ${occurrenceUrl}`);
-    return occurrence;
-  });
-  const cited = new Set(
-    candidates.flatMap((copy) =>
-      copy.publisherAttribution && copy.publisherAttribution !== copy.url
-        ? [publisherAddress(copy.publisherAttribution)]
-        : [],
-    ),
-  );
-  const occurrence =
-    !candidates.length ||
-    candidates.some(({ url }) => url === article.preferredUrl)
-      ? article.occurrences[article.preferredUrl]
-      : candidates.sort(
-          (a, b) =>
-            Number(cited.has(publisherAddress(b.url))) -
-              Number(cited.has(publisherAddress(a.url))) ||
-            (a.domainRank ?? Infinity) - (b.domainRank ?? Infinity) ||
-            (a.publishedAt ?? "9999").localeCompare(b.publishedAt ?? "9999") ||
-            a.url.localeCompare(b.url),
-        )[0];
+  // The coverage_links row's own url names the copy shown; the site does not
+  // choose among occurrences.
+  const occurrence = article.occurrences[article.preferredUrl];
   if (!occurrence)
     throw new Error(`No preferred occurrence for ${article.preferredUrl}`);
   return {
@@ -117,43 +78,3 @@ export function selectCoverageLink(
   };
 }
 export type CoverageLink = ReturnType<typeof selectCoverageLink>;
-
-// Build the initial private alias file from occurrences imported on the same row.
-export function releaseAliases(articles: Iterable<ReleaseArticle>) {
-  const aliases: Record<string, string> = {};
-  const owners = new Map<string, ReleaseArticle>();
-  for (const article of articles) {
-    const keys = new Set<string>();
-    for (const occurrence of Object.values(article.occurrences)) {
-      if (occurrence.namespace !== "com/serpapi/landing-page-search") continue;
-      if (!occurrence.sourceId)
-        throw new Error("Missing publisher URL source ID");
-      keys.add(occurrence.sourceId);
-    }
-    if (!keys.size) continue;
-    const target =
-      article.namespace === "com/serpapi/landing-page-search" &&
-      article.sourceId &&
-      keys.has(article.sourceId)
-        ? article.sourceId
-        : [...keys].sort()[0]!;
-    for (const key of keys) {
-      const owner = owners.get(key);
-      if (owner && owner !== article)
-        throw new Error("Publisher URL belongs to multiple articles: " + key);
-      owners.set(key, article);
-      if (key !== target) aliases[key] = target;
-    }
-  }
-  return { CoverageLink: aliases };
-}
-
-export function pageNews(articles: ReleaseArticle[], ranking?: Ranking) {
-  return {
-    news: {
-      target: "[data-page-part='news']",
-      template: { fromOriginal: "template[data-template='coverage-item']" },
-      data: { articles, ...(ranking && { ranking }) },
-    },
-  };
-}

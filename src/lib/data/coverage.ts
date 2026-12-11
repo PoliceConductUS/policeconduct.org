@@ -8,7 +8,6 @@ import {
 } from "./release-news.ts";
 export type { CoverageLink } from "./release-news.ts";
 
-type Assignment = { id: string; agencyId: string; personnelId: string };
 type Destination = { article: ReleaseArticle; assignments: Relationship[] };
 const sourceRef = (row: {
   id: string;
@@ -54,9 +53,11 @@ async function loadCoverage() {
     }
     const { rows } =
       await client.query(`select r.id,r.coverage_link_id,r.agency_personnel_id,r.confidence,r.notes,r.source_namespace,r.source_id,r.occurrence_url,r.correction_reason,
-      a.agency_id,a.personnel_id,p.slug,p.first_name,p.last_name
+      a.agency_id,a.personnel_id,page.path as personnel_path,p.first_name,p.last_name
       from public.coverage_link_agency_personnel r join public.agency_personnel a on a.id=r.agency_personnel_id
-      join public.personnel p on p.id=a.personnel_id order by p.last_name,p.first_name,a.id`);
+      join public.personnel p on p.id=a.personnel_id
+      left join public.page_path page on page.page_type='personnel' and page.entity_kind='Personnel' and page.entity_id=p.id and page.status='published'
+      order by p.last_name,p.first_name,a.id`);
     const officers = new Map<string, Officer>();
     const agencies = new Map<string, Map<string, Destination>>();
     const personnel = new Map<string, Map<string, Destination>>();
@@ -72,7 +73,7 @@ async function loadCoverage() {
       };
       article.relationships.push(assignment);
       officers.set(assignment.agencyPersonnelId, {
-        slug: row.slug,
+        path: row.personnel_path,
         first_name: row.first_name,
         last_name: row.last_name,
       });
@@ -97,7 +98,14 @@ async function loadCoverage() {
     const home: ReleaseArticle[] = [];
     if (windows.length) {
       const { rows: placements } = await client.query(
-        "select coverage_link_id, position, clicks from public.coverage_homepage_placements where window_id=$1 and position <= $2 order by position",
+        `select placement.coverage_link_id, placement.position, placement.clicks
+         from public.coverage_homepage_placements placement
+         join public.reached_record reached
+           on reached.table_name = 'public.coverage_links'
+          and reached.row_id = placement.coverage_link_id
+          and reached.published
+         where placement.window_id = $1 and placement.position <= $2
+         order by placement.position`,
         [windows[0].id, windows[0].placement_count],
       );
       ranking = {
@@ -121,7 +129,11 @@ async function loadCoverage() {
   });
 }
 let cached: ReturnType<typeof loadCoverage> | undefined;
-export const loadReleaseCoverage = () => (cached ??= loadCoverage());
+const loadReleaseCoverage = () =>
+  (cached ??= loadCoverage().catch((error: unknown) => {
+    cached = undefined;
+    throw error;
+  }));
 async function forDestination(type: "agencies" | "personnel", id: string) {
   const data = await loadReleaseCoverage();
   const links = Array.from(
@@ -149,31 +161,4 @@ export const loadCoverageLinksForOfficer = (id: string) =>
 export async function loadHomepageNews() {
   const { home, officers } = await loadReleaseCoverage();
   return home.map((article) => selectCoverageLink(article, [], officers));
-}
-export async function loadReleaseRoster() {
-  return withDb(async (client) => {
-    const { rows: agencies } = await client.query(
-      `select a.id,a.name,a.state,lp.path || a.slug || '/' as path from public.agency a join public.location_path lp on lp.location_path_id=a.location_path_id order by a.id`,
-    );
-    const { rows: personnel } = await client.query(
-      `select p.id,concat_ws(' ',p.first_name,p.middle_name,p.last_name,p.suffix) as name,p.first_name as "firstName",p.middle_name as "middleName",p.suffix,p.last_name as "lastName",concat_ws(' ',p.first_name,p.last_name) as "displayName",'/personnel/'||p.slug||'/' as path from public.personnel p where exists (select 1 from public.agency_personnel a where a.personnel_id=p.id) order by p.id`,
-    );
-    const { rows: assignments } = await client.query<Assignment>(
-      `select id,agency_id as "agencyId",personnel_id as "personnelId" from public.agency_personnel order by id`,
-    );
-    return {
-      agencies: agencies as {
-        id: string;
-        name: string;
-        state: string;
-        path: string | null;
-      }[],
-      personnel: personnel as {
-        id: string;
-        name: string;
-        path: string | null;
-      }[],
-      assignments,
-    };
-  });
 }

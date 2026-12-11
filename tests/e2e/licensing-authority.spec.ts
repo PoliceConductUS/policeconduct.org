@@ -50,7 +50,13 @@ test("state authority resolves its identity, summaries and direct discipline", a
     page.getByRole("heading", { name: "Discipline records", exact: true }),
   ).toBeVisible();
   const { rows: discipline } = await client.query(
-    `select d.*, p.slug from discipline d join personnel p on p.id = d.personnel_id where d.licensing_authority_id = $1 order by d.id`,
+    `select d.*, person_page.path as person_path from discipline d
+     join personnel p on p.id = d.personnel_id
+     left join page_path person_page on person_page.entity_kind = 'Personnel'
+       and person_page.entity_id = d.personnel_id
+       and person_page.page_type = 'personnel'
+       and person_page.status = 'published'
+     where d.licensing_authority_id = $1 order by d.id`,
     [authority.id],
   );
   expect(discipline.length).toBeGreaterThan(0);
@@ -64,7 +70,7 @@ test("state authority resolves its identity, summaries and direct discipline", a
     .evaluateAll((rows) =>
       rows.map((row) => ({
         id: row.getAttribute("data-discipline-id"),
-        href: row.querySelector("a[href]")?.getAttribute("href"),
+        href: row.querySelector("h3 a")?.getAttribute("href"),
         text: row.textContent ?? "",
       })),
     );
@@ -73,7 +79,7 @@ test("state authority resolves its identity, summaries and direct discipline", a
   for (const record of discipline) {
     const row = recordsById.get(record.id);
     expect(row, `discipline record ${record.id}`).toBeDefined();
-    expect(row!.href).toBe(`/personnel/${record.slug}/`);
+    expect(row!.href ?? null).toBe(record.person_path);
     expect(row!.text.replace(/\s+/g, " ").trim()).toContain(
       record.action.replace(/\s+/g, " ").trim(),
     );
@@ -81,6 +87,71 @@ test("state authority resolves its identity, summaries and direct discipline", a
   await expect(
     page.getByRole("heading", { level: 2, name: /Education|Training/ }),
   ).toHaveCount(0);
+});
+
+test("an authority route exists exactly when its page_path row is published", async ({
+  page,
+}) => {
+  const { rows: pages } = await client.query(
+    `select page.path, page.status from page_path page
+     where page.page_type = 'licensing_authority'
+       and page.entity_kind = 'LicensingAuthority'
+     order by page.path`,
+  );
+  expect(pages.length).toBeGreaterThan(0);
+  const { rows: views } = await client.query(
+    `select path from site_licensing_authority_page order by path`,
+  );
+  expect(views.map((row) => row.path)).toEqual(pages.map((row) => row.path));
+  for (const row of pages) {
+    const response = await page.goto(row.path, {
+      waitUntil: "domcontentloaded",
+    });
+    expect(response?.status(), row.path).toBe(
+      row.status === "published" ? 200 : 404,
+    );
+  }
+});
+
+test("a person in an authority's discipline list links only when published", async ({
+  page,
+}) => {
+  const { rows } = await client.query(
+    `select d.id, person_page.path as person_path
+     from discipline d
+     join licensing_authority la on la.id = d.licensing_authority_id
+     join page_path authority_page on authority_page.entity_kind = 'LicensingAuthority'
+       and authority_page.entity_id = la.id
+       and authority_page.page_type = 'licensing_authority'
+       and authority_page.status = 'published'
+     left join page_path person_page on person_page.entity_kind = 'Personnel'
+       and person_page.entity_id = d.personnel_id
+       and person_page.page_type = 'personnel'
+       and person_page.status = 'published'
+     where authority_page.path = '/mn/licensing-authority/'
+     order by d.id`,
+  );
+  expect(rows.some((row) => row.person_path)).toBe(true);
+  expect(rows.some((row) => !row.person_path)).toBe(true);
+  await page.goto("/mn/licensing-authority/", {
+    waitUntil: "domcontentloaded",
+  });
+  const rendered = new Map(
+    (
+      await page
+        .locator("[data-discipline-id]")
+        .evaluateAll((els) =>
+          els.map((el) => [
+            el.getAttribute("data-discipline-id"),
+            el.querySelector("h3 a")?.getAttribute("href") ?? null,
+          ]),
+        )
+    ).map(([id, href]) => [id, href]),
+  );
+  expect(rendered.size).toBe(rows.length);
+  for (const row of rows) {
+    expect(rendered.get(row.id), row.id).toBe(row.person_path);
+  }
 });
 
 test("state and personnel authority labels link internally", async ({
@@ -126,17 +197,22 @@ test("Texas has recorded license action summaries", async ({ page }) => {
   }
 });
 
-test("California identity-only page has its website and no record sections", async ({
-  page,
-}) => {
-  await page.goto("/ca/licensing-authority/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "California Commission on Peace Officer Standards and Training",
+test("an authority with no page_path row has no route", async ({ page }) => {
+  const {
+    rows: [authority],
+  } = await client.query(
+    `select lp.path from licensing_authority la
+     join location_path lp on lp.location_path_id = la.location_path_id
+     where not exists (
+       select 1 from page_path page
+       where page.entity_kind = 'LicensingAuthority'
+         and page.entity_id = la.id
+         and page.page_type = 'licensing_authority')
+     order by lp.path limit 1`,
   );
-  await expect(
-    page.getByRole("link", { name: "Official website" }),
-  ).toHaveAttribute("href", "https://post.ca.gov/");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
+  expect(authority).toBeTruthy();
+  const response = await page.goto(`${authority.path}licensing-authority/`);
+  expect(response?.status()).toBe(404);
 });
 
 test("discipline pages browse ten records locally and search the entire collection", async ({
@@ -187,7 +263,7 @@ test("discipline pages browse ten records locally and search the entire collecti
     name: "Search by person or case number",
   });
   const last = records.last();
-  const name = await last.locator("h3 a").innerText();
+  const name = await last.locator("h3").innerText();
   await search.fill(name.toUpperCase());
   await expect(last).toBeVisible();
   await expect(previous).toHaveAttribute("aria-disabled", "true");

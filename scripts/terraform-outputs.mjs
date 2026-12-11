@@ -12,6 +12,7 @@ const repoRoot = path.resolve(
 
 const policeconduct = "bootstrap-policeconduct";
 const recaptcha = "bootstrap-recaptcha";
+const submissionNotifications = "submission-notifications";
 
 // Environment name -> the stack and output that hold its value.
 export const TERRAFORM_ENV = {
@@ -23,13 +24,12 @@ export const TERRAFORM_ENV = {
     "preview_release_data_bucket_name",
   ],
   KVS_ARN: [policeconduct, "site_redirects_kvs_arn"],
-  KVS_ARN_PREVIEW: [policeconduct, "preview_redirects_kvs_arn"],
   CLOUDFRONT_DIST_ID: [policeconduct, "cloudfront_distribution_id"],
   CLOUDFRONT_DIST_PREVIEW: [
     policeconduct,
     "preview_cloudfront_distribution_id",
   ],
-  FORMS_API_PROXY_TARGET: [policeconduct, "forms_api_preview_function_url"],
+  FORMS_API_PROXY_TARGET: [policeconduct, "forms_api_preview_origin"],
   SENTRY_ORG: [policeconduct, "sentry_org"],
   SENTRY_PROJECT: [policeconduct, "sentry_project"],
   RECAPTCHA_SITE_KEY: [recaptcha, "recaptcha_site_key"],
@@ -43,6 +43,10 @@ export const TERRAFORM_ENV = {
     "recaptcha_wif_provider_resource_name",
   ],
   RECAPTCHA_WIF_AUDIENCE: [recaptcha, "recaptcha_wif_audience"],
+  SUBMISSION_NOTIFICATIONS_TOPIC_ARN: [
+    submissionNotifications,
+    "submission_notifications_topic_arn",
+  ],
 };
 
 function terraform(stackDir, args, env) {

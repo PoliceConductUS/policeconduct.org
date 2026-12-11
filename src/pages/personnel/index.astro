@@ -1,7 +1,9 @@
 ---
 import PageShell from "#src/layouts/PageShell.astro";
 import { loadPersonnelSummaries } from "#src/lib/data/summaries.js";
+import { loadPersonnelCountsByStatePath } from "#src/lib/data/personnel.js";
 import { loadFederalAgencySummaries } from "#src/lib/data/federal-agencies.js";
+import { loadStateMapRows } from "#src/lib/data/build-payloads.js";
 import UsaChoroplethMap from "#src/components/UsaChoroplethMap.astro";
 import { US_STATE_TILES } from "#src/lib/geo/states.js";
 import {
@@ -12,14 +14,19 @@ import {
 
 const personnelRows = await loadPersonnelSummaries();
 const federalAgencies = await loadFederalAgencySummaries();
+const personnelCountsByStatePath = await loadPersonnelCountsByStatePath();
+// A state links to its state page only when that page is published: the
+// paths come from site_state_map, one row per published state page.
+const statePagePaths = new Map(
+  (await loadStateMapRows()).map((row) => [row.stateCode, row.path]),
+);
 const stateStats = US_STATE_TILES.map((state) => {
-  const count = personnelRows.filter(
-    (person) => person.agencyState?.toUpperCase() === state.code,
-  ).length;
+  const count =
+    personnelCountsByStatePath.get(`/${state.code.toLowerCase()}/`) ?? 0;
   return {
     code: state.code,
     count,
-    href: `/${state.code.toLowerCase()}/`,
+    href: statePagePaths.get(state.code),
   };
 });
 const totalPersonnel = personnelRows.length;
@@ -38,15 +45,11 @@ const personnelItems = personnelRows.slice(0, 25).map((person, index) => ({
     name: `${person.firstName} ${person.lastName}${
       person.nameSuffix ? ` ${person.nameSuffix}` : ""
     }`,
-    url: new URL(`/personnel/${person.slug}/`, siteUrl).toString(),
-    ...(person.agencyName
-      ? {
-          worksFor: {
-            "@type": "GovernmentOrganization",
-            name: person.agencyName,
-          },
-        }
-      : {}),
+    url: new URL(person.path, siteUrl).toString(),
+    worksFor: {
+      "@type": "GovernmentOrganization",
+      name: person.agencyName,
+    },
   },
 }));
 const structuredData = buildWebPage({
@@ -76,7 +79,11 @@ if (personnelItemList) {
   lede="Profiles of law enforcement personnel with listed agencies."
 >
   <Fragment slot="header">
-    <div class="ipc-hero-summary mt-3" aria-label="Personnel summary">
+    <div
+      class="ipc-hero-summary mt-3"
+      role="group"
+      aria-label="Personnel summary"
+    >
       <span class="badge bg-light text-dark border rounded-0">
         {totalPersonnel} personnel
       </span>

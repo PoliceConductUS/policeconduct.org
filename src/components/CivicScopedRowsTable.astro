@@ -1,5 +1,4 @@
 ---
-import CivilCaseScopeNote from "#src/components/CivilCaseScopeNote.astro";
 import TableScroll from "#src/components/TableScroll.astro";
 import type {
   CivicCivilCaseRecord,
@@ -20,6 +19,7 @@ const formatDate = (value: string) =>
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   }).format(new Date(value));
 ---
 
@@ -40,7 +40,6 @@ const formatDate = (value: string) =>
             <th scope="col">Case</th>
             <th scope="col">Court</th>
             <th scope="col">Filed</th>
-            <th scope="col">Connection</th>
             <th scope="col">Agencies</th>
           </tr>
         </thead>
@@ -48,20 +47,27 @@ const formatDate = (value: string) =>
           {civilCaseRows.map((row) => (
             <tr>
               <td>
-                <a class="row-link" href={row.href}>
-                  {row.title}
-                </a>
+                {row.href ? (
+                  <a class="row-link" href={row.href}>
+                    {row.title}
+                  </a>
+                ) : (
+                  row.title
+                )}
               </td>
               <td>{row.court || ""}</td>
               <td>{formatDate(row.filedDate)}</td>
-              <td>{row.connectionType}</td>
               <td>
                 {row.agencies.map((agency, index) => (
                   <>
                     {index > 0 ? ", " : ""}
-                    <a class="row-link" href={agency.href}>
-                      {agency.name}
-                    </a>
+                    {agency.href ? (
+                      <a class="row-link" href={agency.href}>
+                        {agency.name}
+                      </a>
+                    ) : (
+                      agency.name
+                    )}
                   </>
                 ))}
               </td>
@@ -72,7 +78,6 @@ const formatDate = (value: string) =>
     </TableScroll>
     <div class="list-foot">
       <span>Sorted by filing date, newest first</span>
-      <CivilCaseScopeNote />
     </div>
   </div>
 ) : null}

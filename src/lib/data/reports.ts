@@ -35,12 +35,6 @@ export const loadReportSummaries = async (): Promise<ReportSummary[]> => {
       address: payload.address,
       latitude: payload.latitude,
       longitude: payload.longitude,
-      agencySlug: payload.agencySlug,
-      agencyName: payload.agencyName,
-      agencyCanonicalPath: payload.agencyCanonicalPath,
-      ratingOverall: payload.ratingOverall,
-      personnel: payload.personnel,
-      personnelSlugs: payload.personnelSlugs,
     }),
   );
 

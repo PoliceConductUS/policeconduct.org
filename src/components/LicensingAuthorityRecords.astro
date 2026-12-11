@@ -144,9 +144,11 @@ const formatRecordedDate = (value: string) =>
         >
           <div class="discipline-summary">
             <h3>
-              <a href={`/personnel/${record.personnelSlug}/`}>
-                {record.personnelName}
-              </a>
+              {record.personnelPath ? (
+                <a href={record.personnelPath}>{record.personnelName}</a>
+              ) : (
+                record.personnelName
+              )}
             </h3>
             <dl class="discipline-facts">
               <div>

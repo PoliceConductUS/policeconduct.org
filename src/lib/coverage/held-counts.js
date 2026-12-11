@@ -12,16 +12,15 @@
  *
  * 2. Query only what the schema contract guarantees. `agency.state` is in
  *    `scripts/validate-schema-contract.mjs` and is NOT NULL, so it is safe
- *    everywhere. Anything else — the federal parent pointer, the page payload
- *    table — is probed first and its absence becomes a recorded limitation
- *    rather than a crash or, worse, a silently wrong number.
+ *    everywhere. The optional federal parent pointer is probed first and its
+ *    absence becomes a recorded limitation rather than a crash or, worse, a
+ *    silently wrong number.
  * ---------------------------------------------------------------------------
  */
 
 /** Columns and tables we use when present but will not fail without. */
 const OPTIONAL = Object.freeze({
   FEDERAL_PARENT: "agency.parent_federal_agency_id",
-  PAGE_PAYLOAD: "build_page_payload",
 });
 
 const columnExists = async (client, table, column) => {
@@ -30,16 +29,6 @@ const columnExists = async (client, table, column) => {
        from information_schema.columns
       where table_schema = 'public' and table_name = $1 and column_name = $2`,
     [table, column],
-  );
-  return rows.length > 0;
-};
-
-const tableExists = async (client, table) => {
-  const { rows } = await client.query(
-    `select 1
-       from information_schema.tables
-      where table_schema = 'public' and table_name = $1`,
-    [table],
   );
   return rows.length > 0;
 };
@@ -99,20 +88,12 @@ export const measureHeldAgencies = async (
     "agency",
     "parent_federal_agency_id",
   );
-  const hasPagePayload = await tableExists(client, "build_page_payload");
 
   if (!hasFederalParent) {
     limitations.push({
       missing: OPTIONAL.FEDERAL_PARENT,
       consequence:
         "Federal agency records cannot be separated from state and local ones. The BJS denominators count state and local agencies only, so any federal records we hold inflate the numerator by an unknown amount.",
-    });
-  }
-  if (!hasPagePayload) {
-    limitations.push({
-      missing: OPTIONAL.PAGE_PAYLOAD,
-      consequence:
-        "Cannot count agency rows in the database page projection. Held is not the same as projected; neither count establishes live publication.",
     });
   }
 
@@ -146,16 +127,13 @@ export const measureHeldAgencies = async (
       ).rows[0].held
     : null;
 
-  const published = hasPagePayload
-    ? (
-        await client.query(
-          `select count(*)::int as published
-             from public.agency a
-             join public.build_page_payload bpp
-               on bpp.entity_id = a.id and bpp.page_type = 'agency'`,
-        )
-      ).rows[0].published
-    : null;
+  const published = (
+    await client.query(
+      `select count(*)::int as published
+         from public.page_path
+        where status = 'published' and page_type = 'agency'`,
+    )
+  ).rows[0].published;
 
   const totalHeld = stateRows.reduce((sum, row) => sum + row.held, 0);
 

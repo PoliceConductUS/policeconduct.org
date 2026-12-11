@@ -12,12 +12,18 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
 for (const scenario of [
   "match",
   "mismatch",
   "read-failure",
   "unknown",
   "install-failure",
+  "origin-missing-preview",
+  "origin-missing-prod",
+  "origin-wrong-preview",
+  "origin-wrong-prod",
 ]) {
   test(`forms release configuration ownership: ${scenario}`, async () => {
     const dir = await mkdtemp(join(resolve(tmpdir()), "forms-release-"));
@@ -39,6 +45,7 @@ for (const scenario of [
         "export const handler = () => {};\n",
       );
       const log = join(dir, "calls");
+      const envLog = join(dir, "environment");
       await writeFile(
         join(bin, "aws"),
         `#!/bin/bash
@@ -48,12 +55,19 @@ case "$1 $2" in
   'sns get-topic-attributes') echo '{}' ;;
   'sns list-subscriptions-by-topic') echo '{"Subscriptions":[{"SubscriptionArn":"arn:fixture"}]}' ;;
   'lambda get-function-configuration')
+    if [[ "$*" == *"--query Environment --output json"* ]]; then echo '{"Variables":{"KEPT":"secret-value"}}'; exit; fi
     [[ "$SCENARIO" != read-failure ]] || exit 1
-    label=""; [[ "$*" != *preview* ]] || label=preview
+    label=""; origin='"production"'; fn=prod
+    if [[ "$*" == *preview* ]]; then label=preview; origin='"preview"'; fn=preview; fi
     recipients=staff@example.test
-    if [[ "$SCENARIO" == mismatch && "$*" == *prod* ]]; then recipients=other@example.test; fi
-    printf '{"topic":"arn:aws:sns:us-east-1:942370948729:fixture","recipients":"%s","label":"%s"}\n' "$recipients" "$label" ;;
+    if [[ "$SCENARIO" == mismatch && "$fn" == prod ]]; then recipients=other@example.test; fi
+    if [[ "$SCENARIO" == "origin-missing-$fn" ]]; then origin=null; fi
+    if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == prod ]]; then origin='"preview"'; fi
+    if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == preview ]]; then origin='"production"'; fi
+    printf '{"topic":"arn:aws:sns:us-east-1:942370948729:fixture","recipients":"%s","label":"%s","origin":%s}\n' "$recipients" "$label" "$origin" ;;
   'lambda publish-version') echo 1 ;;
+  'lambda update-function-configuration')
+    for arg in "$@"; do [[ "$arg" != file://* ]] || cat "\${arg#file://}" >> "$ENV_LOG"; done ;;
   'lambda update-function-code'|'lambda wait') echo ok ;;
   *) exit 99 ;;
 esac
@@ -71,6 +85,9 @@ printf 'npm %s\\n' "$*" >> "$CALL_LOG"
           mode: 0o755,
         },
       );
+      await writeFile(join(bin, "git"), `#!/bin/bash\necho ${COMMIT}\n`, {
+        mode: 0o755,
+      });
       await writeFile(join(bin, "zip"), '#!/bin/bash\ntouch "$4"\n', {
         mode: 0o755,
       });
@@ -90,22 +107,43 @@ printf 'npm %s\\n' "$*" >> "$CALL_LOG"
           BASH_ENV: "/dev/null",
           PATH: `${bin}:${process.env.PATH}`,
           CALL_LOG: log,
+          ENV_LOG: envLog,
           SCENARIO: scenario,
         },
       });
       const calls = await readFile(log, "utf8").catch(() => {
         throw new Error(result.stderr + result.stdout);
       });
-      assert.doesNotMatch(calls, /update-function-configuration/);
       if (scenario === "match") {
         assert.equal(result.status, 0, result.stderr);
+        const environment = JSON.stringify(
+          { Variables: { KEPT: "secret-value", FORMS_API_VERSION: COMMIT } },
+          null,
+          2,
+        );
+        assert.equal(
+          await readFile(envLog, "utf8"),
+          (environment + "\n").repeat(2),
+        );
+        assert.doesNotMatch(result.stdout + result.stderr, /secret-value/);
         assert.equal(
           (calls.match(/lambda update-function-code/g) || []).length,
           2,
         );
       } else {
         assert.notEqual(result.status, 0);
-        assert.doesNotMatch(calls, /publish-version|update-function-code/);
+        assert.doesNotMatch(calls, /publish-version|update-function-/);
+      }
+      if (scenario.startsWith("origin-")) {
+        const fn = scenario.endsWith("-prod")
+          ? "policeconduct-forms-api-prod"
+          : "policeconduct-forms-api-preview";
+        assert.match(
+          result.stderr,
+          new RegExp(
+            `FORMS_ORIGIN_ENVIRONMENT differs for ${fn}; apply bootstrap Terraform before deploying code`,
+          ),
+        );
       }
     } finally {
       await rm(dir, { recursive: true, force: true });

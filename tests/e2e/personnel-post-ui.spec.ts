@@ -291,3 +291,30 @@ test("live profile without courses omits the education section", async ({
   ).toHaveCount(0);
   await expect(page.locator("[data-education-id]")).toHaveCount(0);
 });
+
+test("license cards link the issuing authority when its page is published", async ({
+  page,
+}) => {
+  const {
+    rows: [published],
+  } = await client.query<{ path: string; href: string; id: string }>(`
+    select person.path, authority_page.path as href, l.id
+    from public.license l
+    join public.authority_license al on al.id = l.authority_license_id
+    join public.page_path authority_page
+      on authority_page.entity_kind = 'LicensingAuthority'
+     and authority_page.entity_id = al.licensing_authority_id
+     and authority_page.page_type = 'licensing_authority'
+     and authority_page.status = 'published'
+    join public.page_path person on person.entity_kind = 'Personnel'
+      and person.entity_id = l.personnel_id
+      and person.page_type = 'personnel' and person.status = 'published'
+    order by l.id limit 1`);
+  expect(published).toBeTruthy();
+  await page.goto(published.path);
+  await expect(
+    page.locator(`#license-${published.id}`).getByRole("link", {
+      name: /./,
+    }),
+  ).toHaveAttribute("href", published.href);
+});

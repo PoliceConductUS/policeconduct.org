@@ -1,37 +1,27 @@
 ---
 import WatchPage from "#src/components/WatchPage.astro";
-import { loadReportSummaries } from "#src/lib/data/summaries.js";
+import { loadReportPageRoutes } from "#src/lib/data/build-payloads.js";
 import { loadReportDetail } from "#src/lib/report-detail.js";
-import { parseLocationPathParts } from "#src/lib/data/report-paths.js";
 import { getVideoEmbedUrl, requireWatchVideo } from "#src/lib/video.js";
 export async function getStaticPaths() {
   const paths = [];
-  for (const report of await loadReportSummaries()) {
-    const detail = await loadReportDetail(report.slug);
-    if (!detail) throw new Error(`Report ${report.slug} not found.`);
-    const location = parseLocationPathParts(report.locationPath, report.id);
+  for (const route of await loadReportPageRoutes()) {
+    const detail = await loadReportDetail(route.path);
+    if (!detail) throw new Error(`Report ${route.path} not found.`);
+    const { path: _path, ...params } = route;
     for (const video of detail.evidenceLinks.filter((link) =>
       getVideoEmbedUrl(link.url),
     )) {
-      paths.push({
-        params: {
-          category: location.state,
-          administrativeArea: location.administrativeArea,
-          place: location.place,
-          year: report.year,
-          month: report.month,
-          day: report.day,
-          slug: report.slug,
-          videoId: video.id,
-        },
-      });
+      paths.push({ params: { ...params, videoId: video.id } });
     }
   }
   return paths;
 }
-const { slug, videoId } = Astro.params;
-const data = await loadReportDetail(slug!);
-if (!data) throw new Error(`Report ${slug} not found.`);
+const { administrativeArea, category, day, month, place, slug, videoId, year } =
+  Astro.params;
+const reportPath = `/${category}/${administrativeArea}/${place}/reports/${year}/${month}/${day}/${slug}/`;
+const data = await loadReportDetail(reportPath);
+if (!data) throw new Error(`Report ${reportPath} not found.`);
 const video = requireWatchVideo(data.evidenceLinks, videoId!);
 const watchPath = `${data.canonicalPath}watch/${video.id}/`;
 if (Astro.url.pathname !== watchPath)

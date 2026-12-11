@@ -1,7 +1,4 @@
 import { withDb } from "./db.js";
-import { mapBy } from "./data.js";
-import { requireAgencyCanonicalPath } from "./data/location-paths.js";
-import { buildReportCanonicalPath } from "./data/report-paths.js";
 
 const assertValue = <T>(value: T | null | undefined, message: string): T => {
   if (value === null || value === undefined) {
@@ -10,31 +7,37 @@ const assertValue = <T>(value: T | null | undefined, message: string): T => {
   return value;
 };
 
-type ReportOfficerEntry = {
-  officer: Record<string, unknown>;
-  agencyOfficer: Record<string, unknown>;
-  agency: Record<string, unknown>;
-  path: string;
+// A report's people come from `site_report_personnel`. A person or agency is a
+// link only when its own `page_path` row is published; otherwise its path is
+// null and the page renders its name as text.
+export type ReportOfficerEntry = {
+  firstName: string | null;
+  lastName: string | null;
+  suffix: string | null;
+  title: string | null;
   badge: string | null;
-  ratingOverall: number | null;
+  personnelPath: string | null;
+  agencyName: string;
+  agencyPath: string | null;
+};
+
+type ReportOfficerRow = {
+  agency_name: string;
+  agency_path: string | null;
+  badge_number: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  personnel_path: string | null;
+  review_personnel_id: string;
+  suffix: string | null;
+  assignment_title: string | null;
 };
 
 type ReportDetailQuery = {
   report: Record<string, unknown> | null;
-  reportOfficers: {
-    id: string;
-    agency_personnel_id: string;
-    rating_overall: number | null;
-  }[];
+  reportOfficers: ReportOfficerRow[];
   reportLinks: ReportLinkSource[];
-  officers: { id: string; slug: string }[];
-  agencies: { id: string; canonical_path: string }[];
-  agencyOfficers: {
-    id: string;
-    agency_id: string;
-    personnel_id: string;
-    badge_number: string | null;
-  }[];
+  publishedPages: { page_type: string; path: string }[];
 };
 
 // Parity fields collected by /report/new that the mockup displays
@@ -80,68 +83,47 @@ export const buildReportFacts = (
   purpose: nullableText(report.purpose),
 });
 
+// A crumb is a link only when its page_path row is published.
+export type ReportBreadcrumb = { label: string; href: string | null };
+
 export type ReportDetailModel = {
   report: Record<string, unknown>;
   facts: ReportDetailFacts;
   canonicalPath: string;
-  locationBreadcrumbs: {
-    state: { label: string; href: string };
-    administrativeArea: { label: string; href: string };
-    place: { label: string; href: string };
-    reports: { label: string; href: string };
-  };
+  breadcrumbs: ReportBreadcrumb[];
   officers: ReportOfficerEntry[];
   evidenceLinks: EvidenceLink[];
-  relatedCases: { id: string; title: string; path: string }[];
+  relatedCases: { id: string; title: string; path: string | null }[];
 };
 
+const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
+
 const buildOfficerEntries = (
-  data: ReportDetailQuery & { report: Record<string, unknown> },
-) => {
-  const officersById = mapBy(data.officers, "id");
-  const agenciesById = mapBy(data.agencies, "id");
-  const agencyOfficersById = mapBy(data.agencyOfficers || [], "id");
-
-  const reportOfficerEntries = data.reportOfficers;
-  if (!reportOfficerEntries.length) {
-    throw new Error(
-      `Report ${data.report?.slug || data.report?.id || "unknown"} has no review_personnel records`,
-    );
+  reportId: string,
+  rows: ReportOfficerRow[],
+): ReportOfficerEntry[] => {
+  if (!rows.length) {
+    throw new Error(`Report ${reportId} has no review_personnel records`);
   }
-
-  return reportOfficerEntries.map((entry) => {
-    const agencyOfficer = assertValue(
-      agencyOfficersById[entry.agency_personnel_id],
-      `Missing agency_officer ${entry.agency_personnel_id} for review officer ${entry.id}`,
-    );
-    const officer = assertValue(
-      officersById[agencyOfficer.personnel_id],
-      `Missing officer ${agencyOfficer.personnel_id} for agency_officer ${agencyOfficer.id}`,
-    );
-    const officerSlug = assertValue(
-      officer.slug,
-      `Missing slug for officer ${agencyOfficer.personnel_id} on review officer ${entry.id}`,
-    );
-    const agency = assertValue(
-      agenciesById[agencyOfficer.agency_id],
-      `Missing agency ${agencyOfficer.agency_id} for agency_officer ${agencyOfficer.id}`,
-    );
-    const path = `/personnel/${officerSlug}/`;
-    const numericRating = Number(entry.rating_overall);
-    const ratingOverall = Number.isNaN(numericRating) ? null : numericRating;
-
-    return {
-      officer,
-      agencyOfficer,
-      agency: {
-        ...agency,
-        canonicalPath: requireAgencyCanonicalPath(agency),
-      },
-      path,
-      badge: agencyOfficer.badge_number || null,
-      ratingOverall,
-    };
-  });
+  return rows
+    .map((row) => ({
+      firstName: row.first_name,
+      lastName: row.last_name,
+      suffix: row.suffix,
+      title: row.assignment_title,
+      badge: row.badge_number || null,
+      personnelPath: row.personnel_path,
+      agencyName: row.agency_name,
+      agencyPath: row.agency_path,
+      reviewPersonnelId: row.review_personnel_id,
+    }))
+    .sort(
+      (left, right) =>
+        nameCollator.compare(left.lastName ?? "", right.lastName ?? "") ||
+        nameCollator.compare(left.firstName ?? "", right.firstName ?? "") ||
+        nameCollator.compare(left.reviewPersonnelId, right.reviewPersonnelId),
+    )
+    .map(({ reviewPersonnelId: _id, ...entry }) => entry);
 };
 
 type EvidenceLink = {
@@ -159,7 +141,7 @@ type ReportLinkSource = {
   civil_case_id: string | null;
   case_id: string | null;
   case_title: string | null;
-  case_slug: string | null;
+  case_path: string | null;
 };
 
 const buildReportLinks = (links: ReportLinkSource[]) => {
@@ -179,11 +161,7 @@ const buildReportLinks = (links: ReportLinkSource[]) => {
         nullableText(link.case_title),
         `Missing title for civil case ${caseId} on review_links row ${id}`,
       );
-      const slug = assertValue(
-        nullableText(link.case_slug),
-        `Missing slug for civil case ${caseId} on review_links row ${id}`,
-      );
-      relatedCases.push({ id, title, path: `/civil-cases/${slug}/` });
+      relatedCases.push({ id, title, path: link.case_path });
     } else {
       evidenceLinks.push({
         id,
@@ -198,8 +176,47 @@ const buildReportLinks = (links: ReportLinkSource[]) => {
   return { evidenceLinks, relatedCases };
 };
 
+const buildBreadcrumbs = (
+  report: Record<string, unknown>,
+  reportId: string,
+  publishedPages: ReportDetailQuery["publishedPages"],
+): ReportBreadcrumb[] => {
+  const required = (field: string) =>
+    String(
+      assertValue(report[field], `Report ${reportId} is missing ${field}.`),
+    );
+  const statePath = required("state_path");
+  const areaPath = required("area_path");
+  const placePath = required("place_path");
+  const published = new Set(
+    publishedPages.map((row) => `${row.page_type} ${row.path}`),
+  );
+  const crumb = (
+    label: string,
+    pageType: "location" | "report_archive" | "topic",
+    path: string,
+  ): ReportBreadcrumb => ({
+    label,
+    href: published.has(`${pageType} ${path}`) ? path : null,
+  });
+  const reportsPath = `${placePath}reports/`;
+  const year = required("year");
+  const month = required("month");
+  const day = required("day");
+  return [
+    crumb(required("state_name"), "location", statePath),
+    crumb(required("area_name"), "location", areaPath),
+    crumb(required("place_name"), "location", placePath),
+    crumb("Reports", "topic", reportsPath),
+    crumb(year, "report_archive", `${reportsPath}${year}/`),
+    crumb(month, "report_archive", `${reportsPath}${year}/${month}/`),
+    crumb(day, "report_archive", `${reportsPath}${year}/${month}/${day}/`),
+  ];
+};
+
+// The report is the one whose published `report` page_path row has this path.
 export const loadReportDetail = async (
-  slug: string,
+  path: string,
 ): Promise<ReportDetailModel | null> => {
   const data = await withDb(async (client): Promise<ReportDetailQuery> => {
     const report = (
@@ -207,25 +224,26 @@ export const loadReportDetail = async (
         `
           select
             r.*,
-            lp.path as location_path,
-            split_part(lp.path, '/', 2) as state_or_territory_slug,
-            split_part(lp.path, '/', 3) as administrative_area_slug,
-            split_part(lp.path, '/', 4) as place_slug,
-            state_lp.display_name as state_or_territory_name,
-            area_lp.display_name as administrative_area_name,
-            lp.display_name as place_name
-          from public.reviews r
-          left join public.location_path lp
-            on lp.location_path_id = r.location_path_id
-          left join public.location_path area_lp
-            on area_lp.location_path_id = lp.parent_location_path_id
-           and area_lp.level = 'administrative_area'
-          left join public.location_path state_lp
-            on state_lp.location_path_id = area_lp.parent_location_path_id
-           and state_lp.level = 'state'
-          where r.slug = $1
+            report_path.path as page_path,
+            v.place_path,
+            v.place_name,
+            v.area_path,
+            v.area_name,
+            v.state_path,
+            v.state_name,
+            v.year,
+            v.month,
+            v.day
+          from public.site_report_page v
+          join public.reviews r on r.id = v.review_id
+          join public.page_path report_path
+            on report_path.page_type = 'report'
+           and report_path.entity_kind = 'Review'
+           and report_path.entity_id = v.review_id
+           and report_path.status = 'published'
+          where report_path.path = $1
         `,
-        [slug],
+        [path],
       )
     ).rows[0];
     if (!report) {
@@ -233,117 +251,111 @@ export const loadReportDetail = async (
         report: null,
         reportOfficers: [],
         reportLinks: [],
-        officers: [],
-        agencies: [],
-        agencyOfficers: [],
+        publishedPages: [],
       };
     }
     const reportOfficers = (
       await client.query(
-        "select * from public.review_personnel where review_id = $1",
+        `
+          select
+            v.review_personnel_id,
+            v.first_name,
+            v.last_name,
+            v.suffix,
+            v.assignment_title,
+            v.agency_name,
+            ap.badge_number,
+            person_path.path as personnel_path,
+            agency_path.path as agency_path
+          from public.site_report_personnel v
+          join public.review_personnel rp on rp.id = v.review_personnel_id
+          join public.agency_personnel ap on ap.id = rp.agency_personnel_id
+          left join public.page_path person_path
+            on person_path.page_type = 'personnel'
+           and person_path.entity_kind = 'Personnel'
+           and person_path.entity_id = v.personnel_id
+           and person_path.status = 'published'
+          left join public.page_path agency_path
+            on agency_path.page_type = 'agency'
+           and agency_path.entity_kind = 'Agency'
+           and agency_path.entity_id = v.agency_id
+           and agency_path.status = 'published'
+          where v.review_id = $1
+        `,
         [report.id],
       )
     ).rows;
     const reportLinks = (
       await client.query(
         `
-          select l.*, c.id as case_id, c.title as case_title, c.slug as case_slug
+          select
+            l.id,
+            l.title,
+            l.url,
+            l.civil_case_id,
+            c.id as case_id,
+            c.title as case_title,
+            case_path.path as case_path
           from public.review_links l
           left join public.civil_cases c on c.id = l.civil_case_id
+          left join public.page_path case_path
+            on case_path.page_type = 'civil_case'
+           and case_path.entity_kind = 'CivilCase'
+           and case_path.entity_id = c.id
+           and case_path.status = 'published'
           where l.review_id = $1
+          order by l.id
         `,
         [report.id],
       )
     ).rows;
-    const officers = (await client.query("select * from public.personnel"))
-      .rows;
-    const agencies = (
+    const reportsPath = `${report.place_path}reports/`;
+    const publishedPages = (
       await client.query(
         `
-          select a.*, lp.path as location_path, bpp.path as canonical_path
-          from public.agency a
-          join public.location_path lp
-            on lp.location_path_id = a.location_path_id
-          join public.build_page_payload bpp
-            on bpp.page_type = 'agency'
-           and bpp.entity_id = a.id
+          select path, page_type
+          from public.page_path
+          where status = 'published'
+            and entity_kind = 'LocationPath'
+            and page_type in ('location', 'topic', 'report_archive')
+            and path = any($1)
         `,
+        [
+          [
+            report.state_path,
+            report.area_path,
+            report.place_path,
+            reportsPath,
+            `${reportsPath}${report.year}/`,
+            `${reportsPath}${report.year}/${report.month}/`,
+            `${reportsPath}${report.year}/${report.month}/${report.day}/`,
+          ],
+        ],
       )
     ).rows;
-    const agencyOfficers = (
-      await client.query("select * from public.agency_personnel")
-    ).rows;
-    return {
-      report,
-      reportOfficers,
-      reportLinks,
-      officers,
-      agencies,
-      agencyOfficers,
-    };
+    return { report, reportOfficers, reportLinks, publishedPages };
   });
 
   if (!data.report) {
     return null;
   }
   const reportId = assertValue(data.report.id, "Missing id for report row");
-  const locationPath = assertValue(
-    data.report.location_path,
-    `Report ${reportId} is missing location_path.path.`,
+  const canonicalPath = assertValue(
+    data.report.page_path,
+    `Report ${reportId} is missing its page_path row.`,
   );
-  const stateSlug = assertValue(
-    data.report.state_or_territory_slug,
-    `Report ${reportId} is missing state_or_territory_slug.`,
-  );
-  const administrativeAreaSlug = assertValue(
-    data.report.administrative_area_slug,
-    `Report ${reportId} is missing administrative_area_slug.`,
-  );
-  const stateName = assertValue(
-    data.report.state_or_territory_name,
-    `Report ${reportId} is missing state_or_territory_name.`,
-  );
-  const administrativeAreaName = assertValue(
-    data.report.administrative_area_name,
-    `Report ${reportId} is missing administrative_area_name.`,
-  );
-  const placeName = assertValue(
-    data.report.place_name,
-    `Report ${reportId} is missing place_name.`,
-  );
-
   const { evidenceLinks, relatedCases } = buildReportLinks(data.reportLinks);
 
   return {
     report: data.report,
     facts: buildReportFacts(data.report),
-    canonicalPath: buildReportCanonicalPath({
-      id: String(data.report.id),
-      incidentDate: data.report.incident_date as string | Date | null,
-      locationPath: locationPath as string,
-      slug: data.report.slug as string | null,
-    }),
-    locationBreadcrumbs: {
-      state: {
-        label: String(stateName),
-        href: `/${stateSlug}/`,
-      },
-      administrativeArea: {
-        label: String(administrativeAreaName),
-        href: `/${stateSlug}/${administrativeAreaSlug}/`,
-      },
-      place: {
-        label: String(placeName),
-        href: String(locationPath),
-      },
-      reports: {
-        label: "Reports",
-        href: `${locationPath}reports/`,
-      },
-    },
-    officers: buildOfficerEntries(
-      data as ReportDetailQuery & { report: Record<string, unknown> },
+    canonicalPath: String(canonicalPath),
+    breadcrumbs: buildBreadcrumbs(
+      data.report,
+      String(reportId),
+      data.publishedPages,
     ),
+    officers: buildOfficerEntries(String(reportId), data.reportOfficers),
     evidenceLinks,
     relatedCases,
   };

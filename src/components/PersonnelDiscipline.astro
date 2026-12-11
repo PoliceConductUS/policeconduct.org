@@ -19,9 +19,13 @@ const formatRecordedDate = (value: string) =>
     >
       <div class="personnel-post-summary">
         <h3>{record.action}</h3>
-        <a href={record.authority.href}>
-          {record.authority.abbreviation || record.authority.name}
-        </a>
+        {record.authority.href ? (
+          <a href={record.authority.href}>
+            {record.authority.abbreviation || record.authority.name}
+          </a>
+        ) : (
+          <span>{record.authority.abbreviation || record.authority.name}</span>
+        )}
       </div>
       <dl class="personnel-post-facts">
         {record.effectiveDate && (

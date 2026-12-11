@@ -5,6 +5,8 @@ export const CIVIL_CASES_PAGE_SIZE = 25;
 export type CivilCaseListItem = {
   id: string;
   slug: string;
+  /** The case's published page_path path. */
+  path: string;
   title: string;
   cause_number: string | null;
   court: string | null;
@@ -45,6 +47,7 @@ const toCivilCaseListItem = (
   return {
     id,
     slug: requireString(row, "slug", id),
+    path: requireString(row, "path", id),
     title: requireString(row, "title", id),
     cause_number:
       typeof row.cause_number === "string" && row.cause_number.trim()
@@ -63,21 +66,28 @@ const toCivilCaseListItem = (
   };
 };
 
+// The list holds the cases whose `civil_case` page_path row is published.
 export const loadCivilCaseList = async (): Promise<CivilCaseListItem[]> => {
   return withDb(async (client) => {
     const result = await client.query(
       `
         select
-          id,
-          slug,
-          title,
-          cause_number,
-          court,
-          filed_date,
-          date_terminated,
-          claims_summary
-        from public.civil_cases
-        order by filed_date desc, title asc, cause_number asc
+          v.civil_case_id as id,
+          v.slug,
+          case_path.path,
+          v.title,
+          v.cause_number,
+          v.court,
+          v.filed_date,
+          v.date_terminated,
+          v.claims_summary
+        from public.site_civil_case_page v
+        join public.page_path case_path
+          on case_path.page_type = 'civil_case'
+         and case_path.entity_kind = 'CivilCase'
+         and case_path.entity_id = v.civil_case_id
+         and case_path.status = 'published'
+        order by v.filed_date desc, v.title asc, v.cause_number asc
       `,
     );
 
