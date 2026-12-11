@@ -2,6 +2,9 @@
 
 ## Heads under test
 
+- Website: `ddl-openspec` at `6bcc15cb6a601dca9dfb0f35d9c3026380377d4a` (PR 58). `npm run validate` exit 0: Node suites 594 passed, Playwright 288 passed, 0 skipped. GitHub checks pass (CodeQL, personal-data scan, coverage).
+- Intake: `site-data-from-intake` at `d2c1531` (PR 99). The commit hook's full suite passed, 2,696 tests. GitHub checks pass (`npm run validate`, CodeQL).
+
 Fill in each row at the final head (task 7.9). The sections below record earlier runs: the website at commit `3cf5673` on `feat/publish-source-data-annotations` and Intake on `chore/agent-guardrails`. They do not carry their own dates or SHAs and must be rerun at the final heads.
 
 | Repository | Branch                      | Full SHA | Node    | `npm ci` | `npm run validate` exit | CI run and status |
@@ -11,7 +14,7 @@ Fill in each row at the final head (task 7.9). The sections below record earlier
 
 ## Deployment folders (6.1, 6.2)
 
-At the final head, run `node --test scripts/deploy-release-guard.test.mjs scripts/manage-release.test.mjs scripts/cloudfront-router.test.mjs`. Record the counts for clean-repo rejection, the full-commit folder, main-only site upload, production-only deploy resources, invalidation on promotion and promotion of an explicit folder. Not yet recorded.
+`node --test scripts/deploy-release-guard.test.mjs scripts/manage-release.test.mjs scripts/cloudfront-router.test.mjs` at `6bcc15c`: exit 0, 49 passed, 0 failed, 0 skipped. The cases cover the clean-repo guard ("successful builds bind the commit and data version ... failed builds cannot deploy"), the full-commit folder, main as an ordinary named preview, production-only uploads and their stop points, the root 404 page replaced only for production, promotion changing the served folder, and "no folder cannot change the live release".
 
 ## Website
 

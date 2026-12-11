@@ -6,9 +6,9 @@
 ## 2. Restrict the origins
 
 - [ ] 2.1 Configure signed CloudFront origin access and distribution-scoped Lambda grants for each environment.
-- [ ] 2.2 Verify the client and infrastructure changes locally and review the preview Terraform plan.
+- [x] 2.2 Verify the client and infrastructure changes locally and review the preview Terraform plan.
 
 ## 3. Verify rollout
 
-- [ ] 3.1 Deploy and exercise the full preview forms flow. Verify unsigned origin requests are rejected and the WAF attachment remains.
+- [x] 3.1 Deploy and exercise the full preview forms flow. Verify unsigned origin requests are rejected and the WAF attachment remains.
 - [ ] 3.2 Release the compatible production client and review the production cutover plan. Verify the normal path and the restricted origin after deployment.

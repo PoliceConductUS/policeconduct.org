@@ -46,6 +46,20 @@ Commit `bef992f41af7f0b8224834fde52248eea9adad2c`, PR 58.
 - `gfn.preview.policeconduct.org`, which Google uses, returns 200 with the same page as before the change. `www` returns 200.
 - The `KVS_ARN_PREVIEW` variable is deleted (1 destroyed). Left: the preview store. Terraform ties its deletion to the `A` and `AAAA` records of the bare `preview.<domain>` host, which needs the owner's approval.
 
+## Preview with the rebuilt data, 2026-12-11
+
+Commit `6bcc15cb6a601dca9dfb0f35d9c3026380377d4a`, PR 58. Data version `000016`.
+
+- `npm run validate`: exit 0. Node suites 594 passed, 0 failed, 0 skipped. Playwright 288 passed. Astro checked 377 files with 0 errors, warnings or hints. Schema contract passed for 37 tables. OpenSpec 52 passed.
+- Task 2.8: `npm run test:data` exit 0, 46 passed. `npm run test:redirects` exit 0, 139 passed. `node scripts/run-e2e.mjs tests/e2e/content-pages-smoke.spec.ts` exit 0, 5 passed. 0 skipped in each.
+- `PR_NUMBER=58 npm run deploy -- preview`: exit 0 in 2 h 14 min. 176,490 pages; 25,647 redirects, all carried, 0 added, 0 dropped; "Wrote 25647 and deleted 0 redirects in pr-58/". 151 production paths without a page are in `route-absences.json`, and 24 are aged-out personnel pages.
+- `builds/6bcc15cb6a601dca9dfb0f35d9c3026380377d4a/build/release.json` is in the preview release-data bucket. The home page carries `data-release-id` for this commit and `data-data-version="000016"`.
+- Preview-only Terraform apply (with `restrict-forms-origin`): 3 added, 5 changed, 1 replaced (`aws_lambda_permission.forms_api_function_url_preview`). `aws_cloudfront_function.viewer_response` changed only in a comment; no production distribution uses it.
+- Task 6.2 and the live checks of task 7.1: 200 for `/`, `/about/` and `/tx/` from this commit. 301 with the stored target and every query value for three listed redirects, for a path without the trailing slash, with `Range: bytes=0-1023`, and twice from the cache. After a target change and an invalidation, a request with the earlier validators got a 301 to the new target. A page replaced in place was served. 404 for a path with no file, `/.env`, `/api/.env`, `/api/forms/.env`, `/builds/x`, `/data/`, `/evidence/` and `/pr-58/index.html`. Every 200, 301 and 404 carries `X-Robots-Tag: noindex, nofollow`; `www` does not. `robots.txt` disallows everything. `/api/forms/submit` answered `OPTIONS` with 204 and `PUT` with 405. The test files were removed and their path returns 404.
+- Task 7.11: `npm run redirects:check -- https://pr-58.preview.policeconduct.org .release/redirect-build/pr-58.json`: exit 0 in 1 h 31 min, 25,647 checked, 0 failed.
+- `gfn.preview.policeconduct.org` returns 200 with the same page as before. `www` returns 200 from its own commit.
+- Task 7.1 stays open for the preview store, whose deletion goes with the production cutover.
+
 ## Final verification
 
 Not yet run. Record for the final head: commit SHA, the redirect cutover steps, the first redirect build's counts and `r:` key counts (tasks 6.7 and 7.12), the live checks (tasks 7.1 and 7.12), `npm run test:redirects` and `npm run validate` with exit codes and test counts, and `npx openspec validate atomic-sha-deploys`.
