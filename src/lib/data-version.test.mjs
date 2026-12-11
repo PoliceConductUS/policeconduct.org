@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { headVersion } from "./data-version.js";
+
+// The database module needs a URL to load. This test never connects.
+process.env.DATABASE_URL ??= "postgresql://unused.invalid/unused";
+const { headVersion } = await import("./data-version.js");
 
 const row = (version, previous_version = null) => ({
   version,
