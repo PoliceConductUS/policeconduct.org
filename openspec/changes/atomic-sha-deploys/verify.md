@@ -41,8 +41,10 @@ Commit `bef992f41af7f0b8224834fde52248eea9adad2c`, PR 58.
 - `PR_NUMBER=58 npm run deploy -- preview`: exit 0 in 3 h 10 min. 25,647 redirects, all carried; 0 added, 0 dropped.
 - Preview-only Terraform apply: 2 added, 4 changed, 1 destroyed (`pr-13/index.html`). No production resource changed.
 - 200: `/`, `/about/` and `/tx/`, from this commit. 301: three paths from the redirect list, each with the stored target, both values of a repeated query key and no `x-amz-meta-redirect-location`. After a target change and an invalidation, a request with the earlier validators got a 301 to the new target. A replaced page was served. 404: a path with no file, `/.env`, `/api/.env`, `/api/forms/.env` and `/pr-58/index.html`. The 200, 301 and 404 all carry `X-Robots-Tag: noindex, nofollow`. `/api/forms/submit` answered `OPTIONS` with 204 and `PUT` with 405.
-- Failed: a redirect requested with `Range: bytes=0-1023` returned 416 in place of the 301. The router now removes `Range` for `.html` files. The fix is tested in `scripts/cloudfront-router.test.mjs` and is not yet on the preview.
-- Left: apply the fix and repeat the `Range` check, record the full redirect check (task 7.11), and delete the preview store.
+- First run, failed: a redirect requested with `Range: bytes=0-1023` returned 416 in place of the 301. Commit `0426e8a` makes the router remove `Range` for `.html` files. After its apply (1 changed, 0 destroyed), four redirects requested twice each with that header returned the 301 with the stored target and the query string, 8 of 8. A stylesheet requested with `Range: bytes=0-99` returned 206.
+- Task 7.11: `npm run redirects:check` against `pr-58.preview.policeconduct.org`: 25,647 checked, 0 failed, in 1 h 31 min. It ran before the `Range` fix was applied.
+- `gfn.preview.policeconduct.org`, which Google uses, returns 200 with the same page as before the change. `www` returns 200.
+- The `KVS_ARN_PREVIEW` variable is deleted (1 destroyed). Left: the preview store. Terraform ties its deletion to the `A` and `AAAA` records of the bare `preview.<domain>` host, which needs the owner's approval.
 
 ## Final verification
 
