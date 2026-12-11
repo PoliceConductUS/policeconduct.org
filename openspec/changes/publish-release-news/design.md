@@ -60,7 +60,7 @@ A release folder is named by the full Git commit hash (`<release-id>`); "folder"
 - `builds/<release-id>/build/` holds only build-specific artifacts meant for the daily Action, plus `release.json`. `release.json` is `{commit, branch, pr, dataVersion}` and is uploaded last, as the completion marker. Today it is the only file there. Templates stay in the original page (`fromOriginal`). A later change may add other build artifacts, such as templates, to this prefix.
 - A rebuild of the same commit replaces `<release-id>/` and `builds/<release-id>/build/` (`atomic-sha-deploys` design.md "Build and daily storage"). Updated pages return to the built page until the next daily run. It never writes, deletes or reads `builds/<release-id>/data/`.
 - The daily Action reads pages in `<release-id>/` and `builds/<release-id>/build/`. It writes only pages that the build wrote, `builds/<release-id>/data/` and its evidence prefix. IAM limits its site writes to `*/index.html` and denies it writes to `builds/<release-id>/build/`.
-- The daily Action reads officers, jobs and shown news from the pages on its first run on a release and saves them in its own `roster.json`. The pages carry every value it needs: on the build of 2026-12-10 the result equalled the old build-written roster for every officer page (162,242 officers, 216,695 jobs).
+- The daily Action reads officers, jobs and shown news from the pages on its first run on a release and saves them in its own `roster.json`. Each officer in a news item carries the ID of the job the article concerns in `data-agency-assignment-id`. The pages lack one value: the state of an agency that has no page. 304 jobs in the build of 2026-12-10 are at such an agency, and Daily searches for those agencies by name only.
 - Release folders uploaded before this change have the old build-written `builds/<release-id>/data/dynamic.json`, page data and `alias.json`, and no `release.json`. They are left out (owner decision, 2026-11-22): they cannot be promoted and get no release host. Nothing deletes their files, and nothing writes a `release.json` for them. The build never writes `builds/<release-id>/data/` again.
 
 ## Release and page object
@@ -124,7 +124,7 @@ This section is the cross-repository contract between the website and Intake.
 - **`release.json`** at `builds/<release-id>/build/release.json` has the shape `{commit, branch, pr, dataVersion}`. The build uploads it last. Its presence marks a complete release.
 - **The `intake_news` role** trusts only the Intake `main` branch through GitHub OIDC. It has production access only. It may read site `*/index.html` files, `builds/*/build/*`, `builds/*/data/*` and its evidence prefix. It may write site `*/index.html` files, `builds/*/data/*` and its evidence prefix. It is denied writes to `builds/*/build/*`. It may call `GetInvalidation`.
 - **Template hooks:**
-  - `data-news-title|publisher|date|summary|notes|officers`, plus `data-source-namespace` and `data-source-id`;
+  - `data-news-title|publisher|date|summary|notes|officers`, plus `data-source-namespace` and `data-source-id`, and `data-agency-assignment-id` on each officer;
   - the first insertion clears `hidden`;
   - officers render as `<a>` with the roster path, or as `<span>` when personnel pages are disabled.
 - **Homepage payload:** the homepage `ranking` payload is part of this contract. The homepage shows `placement_count` stories, at most 25, set by Intake.

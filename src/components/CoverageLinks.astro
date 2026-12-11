@@ -41,6 +41,7 @@ const publicationDate = (value: string) =>
                 {index ? ", " : ""}
                 {person.path ? (
                   <a
+                    data-agency-assignment-id={person.assignmentId}
                     data-source-namespace={person.namespace}
                     data-source-id={person.sourceId}
                     href={person.path}
@@ -51,6 +52,7 @@ const publicationDate = (value: string) =>
                   </a>
                 ) : (
                   <span
+                    data-agency-assignment-id={person.assignmentId}
                     data-source-namespace={person.namespace}
                     data-source-id={person.sourceId}
                   >

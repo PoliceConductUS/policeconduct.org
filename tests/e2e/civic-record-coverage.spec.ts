@@ -300,11 +300,13 @@ test("coverage preserves source, publication date, notes and linked personnel", 
           notes: "Article mentions this person.",
           officers: [
             {
+              assignmentId: "job-listed",
               path: "/personnel/sample-person/",
               first_name: "Sample",
               last_name: "Person",
             },
             {
+              assignmentId: "job-unlisted",
               path: null,
               first_name: "Unlisted",
               last_name: "Person",
@@ -330,6 +332,26 @@ test("coverage preserves source, publication date, notes and linked personnel", 
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Unlisted Person" })).toHaveCount(
     0,
+  );
+  // Intake's daily news job reads these hooks from the built page.
+  const item = page.locator("[data-news-list] > li");
+  await expect(item.locator("[data-news-publisher]")).toHaveText("Local News");
+  await expect(item.locator("[data-news-date] time")).toHaveAttribute(
+    "datetime",
+    "2026-09-01T00:00:00.000Z",
+  );
+  await expect(item.locator("[data-news-notes]")).toHaveText(
+    "Article mentions this person.",
+  );
+  const officers = item.locator("[data-news-officers] > *");
+  await expect(officers).toHaveCount(2);
+  await expect(officers.nth(0)).toHaveAttribute(
+    "data-agency-assignment-id",
+    "job-listed",
+  );
+  await expect(officers.nth(1)).toHaveAttribute(
+    "data-agency-assignment-id",
+    "job-unlisted",
   );
   await page.setContent(await renderComponent("CoverageLinks", { links: [] }));
   await expect(

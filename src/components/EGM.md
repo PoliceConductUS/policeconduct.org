@@ -497,6 +497,8 @@ of this directory.
 - `CoverageLinks` marks the publisher, date, summary, notes and officers of each
   item with the same `data-news-*` hooks as its template. Intake's daily news job
   reads them from the page. `[CoverageLinks.astro:data-news-officers]`
+- `CoverageLinks` puts the id of the linked `agency_personnel` row on each officer.
+  `[CoverageLinks.astro:data-agency-assignment-id={person.assignmentId}]`
 - `CoverageLinks` renders an officer name as `a` when the officer has a
   published personnel `path`, and as `span` otherwise.
   `[CoverageLinks.astro:person.path ? (]`
