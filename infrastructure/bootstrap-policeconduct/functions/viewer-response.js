@@ -4,7 +4,7 @@
 // A redirect file is an empty S3 object whose x-amz-meta-redirect-location
 // header holds the new path. Turn it into a 301 with the request's query string
 // and drop the header. Every other response passes through. See "Serving" in
-// openspec/changes/atomic-sha-deploys/design.md.
+// openspec/specs/deploy-hosting/spec.md.
 const targetHeader = "x-amz-meta-redirect-location";
 
 function querySuffix(querystring) {

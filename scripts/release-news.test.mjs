@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  releaseAliases,
-  selectCoverageLink,
-} from "../src/lib/data/release-news.ts";
+import { selectCoverageLink } from "../src/lib/data/release-news.ts";
 
 const preferred = "https://original.example/story";
 const alternate = "https://local.example/story";
@@ -66,37 +63,4 @@ test("coverage always shows the stored preferred copy and keeps each assignment'
     preferred,
   );
   assert.equal(selectCoverageLink(article, [], officers).url, preferred);
-});
-
-test("release aliases contain only confirmed Daily source IDs with one target per story", () => {
-  const copy = "https://another.example/story";
-  const other = "https://other.example/independent";
-  const articleWithCopies = {
-    ...article,
-    occurrences: {
-      ...article.occurrences,
-      [copy]: { ...article.occurrences[alternate], url: copy, sourceId: copy },
-      [other]: {
-        ...article.occurrences[preferred],
-        namespace: "a-different-source",
-        sourceId: other,
-      },
-    },
-  };
-  assert.deepEqual(releaseAliases([articleWithCopies]), {
-    CoverageLink: { [alternate]: preferred, [copy]: preferred },
-  });
-  assert.deepEqual(releaseAliases([]), { CoverageLink: {} });
-  assert.deepEqual(
-    releaseAliases([{ ...articleWithCopies, sourceId: "not-an-occurrence" }]),
-    { CoverageLink: {} },
-  );
-  assert.throws(
-    () =>
-      releaseAliases([
-        articleWithCopies,
-        { ...article, canonicalId: "different" },
-      ]),
-    /multiple articles/,
-  );
 });

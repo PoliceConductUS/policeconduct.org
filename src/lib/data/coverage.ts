@@ -8,7 +8,6 @@ import {
 } from "./release-news.ts";
 export type { CoverageLink } from "./release-news.ts";
 
-type Assignment = { id: string; agencyId: string; personnelId: string };
 type Destination = { article: ReleaseArticle; assignments: Relationship[] };
 const sourceRef = (row: {
   id: string;
@@ -130,7 +129,7 @@ async function loadCoverage() {
   });
 }
 let cached: ReturnType<typeof loadCoverage> | undefined;
-export const loadReleaseCoverage = () =>
+const loadReleaseCoverage = () =>
   (cached ??= loadCoverage().catch((error: unknown) => {
     cached = undefined;
     throw error;
@@ -162,31 +161,4 @@ export const loadCoverageLinksForOfficer = (id: string) =>
 export async function loadHomepageNews() {
   const { home, officers } = await loadReleaseCoverage();
   return home.map((article) => selectCoverageLink(article, [], officers));
-}
-export async function loadReleaseRoster() {
-  return withDb(async (client) => {
-    const { rows: agencies } = await client.query(
-      `select a.id,a.name,a.state,pp.path from public.agency a left join public.page_path pp on pp.entity_kind='Agency' and pp.entity_id=a.id and pp.page_type='agency' and pp.status='published' order by a.id`,
-    );
-    const { rows: personnel } = await client.query(
-      `select p.id,concat_ws(' ',p.first_name,p.middle_name,p.last_name,p.suffix) as name,p.first_name as "firstName",p.middle_name as "middleName",p.suffix,p.last_name as "lastName",concat_ws(' ',p.first_name,p.last_name) as "displayName",pp.path from public.personnel p left join public.page_path pp on pp.entity_kind='Personnel' and pp.entity_id=p.id and pp.page_type='personnel' and pp.status='published' where exists (select 1 from public.agency_personnel a where a.personnel_id=p.id) order by p.id`,
-    );
-    const { rows: assignments } = await client.query<Assignment>(
-      `select id,agency_id as "agencyId",personnel_id as "personnelId" from public.agency_personnel order by id`,
-    );
-    return {
-      agencies: agencies as {
-        id: string;
-        name: string;
-        state: string;
-        path: string | null;
-      }[],
-      personnel: personnel as {
-        id: string;
-        name: string;
-        path: string | null;
-      }[],
-      assignments,
-    };
-  });
 }

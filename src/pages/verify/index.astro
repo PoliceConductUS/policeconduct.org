@@ -54,14 +54,18 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
     </div>
   </div>
 
-  <script is:inline>
+  <script>
+    import { postJson } from "#src/lib/client/post-json.ts";
+
     (function () {
       const storedVerificationResultKey = "ipc_verify_result_v1";
       const result = document.getElementById("verificationResult");
       const actions = document.getElementById("verificationActions");
-      const checkStatusButton = document.getElementById("checkStatusButton");
+      const checkStatusButton =
+        document.querySelector<HTMLButtonElement>("#checkStatusButton");
       const resendActions = document.getElementById("resendActions");
-      const resendLinkButton = document.getElementById("resendLinkButton");
+      const resendLinkButton =
+        document.querySelector<HTMLButtonElement>("#resendLinkButton");
       if (
         !result ||
         !actions ||
@@ -92,7 +96,10 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
         }
       };
 
-      const writeStoredVerificationResult = (value) => {
+      const writeStoredVerificationResult = (value: {
+        submissionId: string;
+        token: string;
+      }) => {
         try {
           window.sessionStorage.setItem(
             storedVerificationResultKey,
@@ -111,7 +118,7 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
         }
       };
 
-      const renderMessage = (headingText, bodyText) => {
+      const renderMessage = (headingText: string, bodyText: string) => {
         result.innerHTML = "";
 
         const heading = document.createElement("h2");
@@ -126,7 +133,7 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
         result.appendChild(body);
       };
 
-      const renderVerified = (submissionId) => {
+      const renderVerified = (submissionId: string) => {
         result.innerHTML = "";
 
         const heading = document.createElement("h2");
@@ -174,12 +181,8 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
         resendLinkButton.disabled = true;
         resendLinkButton.textContent = "Sending...";
         try {
-          const response = await fetch("/api/forms/resend-verification", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ token }),
+          const response = await postJson("/api/forms/resend-verification", {
+            token,
           });
           let payload;
           try {
@@ -258,12 +261,8 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
 
       void (async function () {
         try {
-          const response = await fetch("/api/forms/verify-link", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ token }),
+          const response = await postJson("/api/forms/verify-link", {
+            token,
           });
           let payload;
           try {

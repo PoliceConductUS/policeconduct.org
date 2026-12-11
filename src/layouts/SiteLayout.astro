@@ -1,5 +1,6 @@
 ---
 import { releaseId } from "#src/lib/release-id.js";
+import { readDataVersion } from "#src/lib/data-version.js";
 import { loadPageIdentity } from "#src/lib/data/page-identity.js";
 import "#src/styles/theme.css";
 import { execFileSync } from "node:child_process";
@@ -47,6 +48,8 @@ const socialImageUrl = (() => {
   }
 })();
 const robotsContent = robots || "index,follow";
+// A release build sets DATA_VERSION once for every page.
+const dataVersion = process.env.DATA_VERSION || (await readDataVersion());
 // Names the record this page shows, so a later redirect build can find where the
 // page moved. Pages without a page_path row have none.
 const pageIdentity = await loadPageIdentity(new URL(canonicalHref).pathname);
@@ -88,7 +91,12 @@ const serializeStructuredData = (value: unknown) =>
 ---
 
 <!doctype html>
-<html class="h-100" lang="en" data-release-id={releaseId}>
+<html
+  class="h-100"
+  lang="en"
+  data-release-id={releaseId}
+  data-data-version={dataVersion}
+>
   <head>
     <meta charset="utf-8" />
     <meta

@@ -236,6 +236,8 @@ eval "${recaptcha_env}"
 map_common_env_to_tf_vars
 preflight_recaptcha_requirements
 preflight_account_check
+TF_VAR_forms_api_version="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+export TF_VAR_forms_api_version
 prepare_forms_lambda_package
 npm --prefix "${ROOT_DIR}/lambdas/release-api" ci --omit=dev --no-audit --no-fund
 case "${PHASE}" in

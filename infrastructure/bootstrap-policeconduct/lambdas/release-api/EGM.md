@@ -35,9 +35,9 @@ runs `npm ci --omit=dev` in this directory before Terraform. The repo root test
 - `export function createHandler({ privateBucket, readCurrent, verifyPage, invalidate })`
   returns `async (event) => result`. `[service.mjs:export function createHandler]`
 - Operation `release-snapshot` (`event.operation`): returns
-  `{ releaseId, roster: { bucket, key } }` where `releaseId` is the current
-  release, `bucket` is `privateBucket` and `key` is
-  `builds/<releaseId>/data/dynamic.json`. `[service.mjs:"release-snapshot"]`
+  `{ releaseId, artifacts: { bucket, prefix } }` where `releaseId` is the current
+  release, `bucket` is `privateBucket` and `prefix` is
+  `builds/<releaseId>/build/`. `[service.mjs:"release-snapshot"]`
 - Operation `publish-page`: requires `event.releaseId` and `event.path`; returns
   `{ invalidationId }`. `[service.mjs:"publish-page"]`
 - Errors (thrown, so the Lambda invocation fails):
@@ -78,7 +78,7 @@ runs `npm ci --omit=dev` in this directory before Terraform. The repo root test
   path, `<path>index.html`, `/<releaseId><path>index.html`, and, unless the path is `/`, the path
   without its trailing slash. In the release-prefixed path the release id
   is URI-encoded; in the S3 object key it is not. `[index.mjs:CreateInvalidationCommand]` `[service.mjs:paths.push(path.slice(0, -1))]` `[service.mjs:"/" + encodeURIComponent(current) + file]`
-- `release-snapshot` writes nothing; it only reads the `current` key. `[service.mjs:roster:]`
+- `release-snapshot` writes nothing; it only reads the `current` key. `[service.mjs:artifacts:]`
 - No database tables, disk writes, or log statements. `[service.mjs:return async (event) =>]`
 
 ## Verification

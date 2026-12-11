@@ -1,4 +1,5 @@
 import { test, expect } from "./page-fixture";
+import { createHash } from "node:crypto";
 import { forwardHost } from "./helpers/forward-host.mjs";
 
 const verificationInstructions =
@@ -244,7 +245,19 @@ test.describe("form submissions", () => {
         .locator("html")
         .getAttribute("data-release-id");
       expect(releaseId).toBeTruthy();
-      expect(submitted.request().postDataJSON().releaseId).toBe(releaseId);
+      const dataVersion = await page
+        .locator("html")
+        .getAttribute("data-data-version");
+      expect(dataVersion).toBeTruthy();
+      expect(submitted.request().postDataJSON()).toMatchObject({
+        releaseId,
+        dataVersion,
+      });
+      expect(submitted.request().headers()["x-amz-content-sha256"]).toBe(
+        createHash("sha256")
+          .update(submitted.request().postDataBuffer())
+          .digest("hex"),
+      );
       await expect(page).toHaveURL(new RegExp(`${originalPathname}$`));
       const success = formLocator.locator("[data-form-submit-success]");
       await expect(success).toBeVisible();
@@ -262,6 +275,42 @@ test.describe("form submissions", () => {
           ':is(input, select, textarea):not([tabindex="-1"]):focus',
         ),
       ).toHaveCount(1);
+    });
+  }
+
+  for (const [attribute, field] of [
+    ["data-release-id", "releaseId"],
+    ["data-data-version", "dataVersion"],
+  ]) {
+    test(`success › contact is sent without ${field} when the page has no ${attribute}`, async ({
+      page,
+    }) => {
+      await installRecaptchaMock(page);
+      await page.route("**/api/forms/submit", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ verificationPending: true }),
+        }),
+      );
+      await page.goto("/about/contact/");
+      const formLocator = page.locator('form[name="contact"]');
+      await fillRequiredFields(formLocator, "contact");
+      await page
+        .locator("html")
+        .evaluate((html, name) => html.removeAttribute(name), attribute);
+
+      const [submitted] = await Promise.all([
+        page.waitForRequest("**/api/forms/submit"),
+        formLocator.locator('button[type="submit"]').press("Enter"),
+      ]);
+
+      const sent = submitted.postDataJSON();
+      expect(sent.formName).toBe("contact");
+      expect(sent).not.toHaveProperty(field);
+      await expect(
+        formLocator.locator("[data-form-submit-success]"),
+      ).toBeVisible();
     });
   }
 

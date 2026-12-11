@@ -122,7 +122,7 @@ Owner decision, 2026-11-20 to 2026-11-22 ("Later decisions", `.egm-reviews/owner
 
 ## Previews
 
-The router serves any `<label>.preview.<domain>` from the folder `<label>/` in the preview site bucket, as the routing doc states. A PR preview uses the label `pr-<N>`. Whether `scripts/deploy.sh` keeps accepting `PREVIEW_NAME` for other labels is an open question below.
+The router serves any `<label>.preview.<domain>` from the folder `<label>/` in the preview site bucket, as the routing doc states. A PR preview uses the label `pr-<N>`. `PREVIEW_NAME` accepts any other label, such as `gfn`.
 
 ## Replaced pages stay with their release
 
@@ -321,7 +321,7 @@ After merge, follow plan.md, "Cutover".
 
 None of these blocks the redirect work.
 
-- Does `PREVIEW_NAME` stay? The routing doc allows any label. The owner's Terms say a preview is a build of an open PR only. Nothing cleans up a folder such as `gfn/` (task 3.1).
+- Decided 2026-12-10: `PREVIEW_NAME` stays. `gfn.preview.policeconduct.org` is a named preview that Google uses, so nothing may delete `gfn/` (task 3.1).
 - When does the rollback window close? `r:` keys and old `current:*` keys are deleted then (task 7.12).
 - May release hosts serve releases uploaded before this change? The 2026-11-22 decision gave them no release host; the routing doc serves any exact folder.
 - How long do the private `builds/<commit>/` records of closed PRs stay?

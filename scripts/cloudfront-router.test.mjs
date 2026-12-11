@@ -200,9 +200,9 @@ test("the private snapshot pins the served release, and a publication clears cac
   const snapshot = await invoke({ operation: "release-snapshot" });
   assert.deepEqual(snapshot, {
     releaseId,
-    roster: {
+    artifacts: {
       bucket: "private-production",
-      key: "builds/" + releaseId + "/data/dynamic.json",
+      prefix: "builds/" + releaseId + "/build/",
     },
   });
   assert.equal(await fetchPage(), "original");

@@ -22,7 +22,8 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` reads the preview forms API URL and the reCAPTCHA site key from
+`npm run dev` sends form requests to the preview CloudFront host, which signs them
+for the forms API. It reads that URL and the reCAPTCHA site key from
 Terraform outputs, which needs AWS credentials. Set `FORMS_API_PROXY_TARGET` and
 `RECAPTCHA_SITE_KEY` in the environment to skip that lookup.
 
@@ -364,9 +365,12 @@ npm run deploy -- prod
 ```
 
 A release is one folder, `<release-id>/`, in the production site bucket.
-The separate private bucket holds the roster and page records under
-`builds/<release-id>/data/`. Uploads can resume. Promotion checks for the
-completed release and its redirects, then selects it in CloudFront.
+The separate private bucket holds two folders for it. `builds/<release-id>/build/`
+belongs to the deploy: every upload replaces it, and its `release.json` (commit,
+branch, pull request and data version) is written last to mark the release
+complete. `builds/<release-id>/data/` belongs to the daily news job, and a deploy
+never touches it. Promotion checks for `release.json`, the pages and the
+redirects, then selects the release in CloudFront.
 To promote a completed local build without rebuilding, run
 `npm run deploy -- prod --skip-build`. To see the upload destinations before
 publishing, add `--dry-run`. To switch back to a previously uploaded release,
@@ -377,7 +381,8 @@ run `npm run deploy:promote -- <release-id>`.
 Use the bootstrap output `intake_news_configuration` to configure the Intake
 workflow. The IAM role trusts the Intake repository's main branch using GitHub
 OIDC. Invoke `NEWS_RELEASE_FUNCTION` with `{"operation":"release-snapshot"}`
-and read the returned roster bucket and key for that release ID.
+and read the returned `releaseId` and `artifacts`, the bucket and prefix of that
+release's build files.
 
 For an updated canonical path, Intake saves the full HTML over the built page,
 `<release-id><path>index.html` in the site bucket. S3 keeps the built page as an
@@ -474,6 +479,5 @@ Every deploy also builds the redirects: it compares the sitemap of `www` with th
 - `npm run redirects:build:preview -- <label>` writes the redirects of a deployed preview, such as `pr-58`, again.
 - `npm run redirects:build -- <commit>` builds the redirects of a production build that is still in `dist/`.
 - `npm run deploy:promote -- <folder>` selects a completed site-bucket folder and invalidates CloudFront.
-- `npm run deploy:delete -- <folder>` removes a retired site-bucket folder and its private records. It refuses the live production folder and stops if the production pointer cannot be read.
 
 The completed build inventory includes its source branch, so renaming a folder cannot make a branch build eligible for production. The apex and `www` use the production `current` key. Each `<folder>.release.policeconduct.org` host serves its named site-bucket folder, and each `<folder>.preview.policeconduct.org` host serves its named preview-bucket folder. Static previews use a named hostname. The bare `preview.policeconduct.org` and `release.policeconduct.org` names have no DNS records. A production deploy writes only production resources; it no longer copies the release to the preview buckets. The production forms API accepts the apex, `www` and release hosts; the preview forms API accepts preview hosts. Release hosts start neither Google Analytics nor Sentry.

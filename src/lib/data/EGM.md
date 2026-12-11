@@ -208,11 +208,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadCoverageLinksForAgency(id)` returns the sorted coverage links for an agency id. [coverage.ts:export const loadCoverageLinksForAgency]
 - `loadCoverageLinksForOfficer(id)` returns the sorted coverage links for a personnel id. [coverage.ts:export const loadCoverageLinksForOfficer]
 - `loadHomepageNews()` returns the homepage articles in placement order, each selected with an empty assignment list. [coverage.ts:export async function loadHomepageNews]
-- `loadReleaseRoster()` returns `{ agencies, personnel, assignments }`. [coverage.ts:export async function loadReleaseRoster]
-- `loadReleaseRoster` reads every agency from `public.agency` and every personnel row with an assignment; each `path` is the row's `published` `public.page_path` path, or null. [coverage.ts:pp.status='published']
-- `loadReleaseRoster` reads every person from `public.personnel` who has at least one `public.agency_personnel` row. [coverage.ts:where exists (select 1 from public.agency_personnel a where a.personnel_id=p.id)]
-- Each roster person has `id`, `name`, `firstName`, `middleName`, `suffix`, `lastName`, `displayName` and a `path` that is the person's published `personnel` `public.page_path` path, or null. [coverage.ts:pp.entity_kind='Personnel']
-- `loadReleaseRoster` reads every assignment from `public.agency_personnel`. [coverage.ts:from public.agency_personnel order by id]
 
 ### data-annotations.ts
 
@@ -298,8 +293,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `Ranking`: `windowEnd`, `placements`. [release-news.ts:export type Ranking]
 - `selectCoverageLink(article, assignments, officers)` returns the article's stored preferred copy (`article.occurrences[article.preferredUrl]`, the `coverage_links.url` row) as `id`, `namespace`, `sourceId`, `url`, `title`, `source_name`, `published_at`, `summary`, `notes`, plus `officers` from the assignments. It does not choose among occurrences. [release-news.ts:export function selectCoverageLink]
 - Type `CoverageLink`: the return type of `selectCoverageLink`. [release-news.ts:export type CoverageLink]
-- `releaseAliases(articles)` returns `{ CoverageLink }`, a map from an occurrence source id to the article's own recorded source id. An article whose own source id is not among its occurrences gets no aliases. [release-news.ts:export function releaseAliases]
-- `pageNews(articles, ranking?)` returns `{ news: { target, template, data } }` for the page-part template `coverage-item`. [release-news.ts:export function pageNews]
 
 ### report-archives.ts
 
@@ -485,7 +478,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - A relationship gets `needsCorrection: true` only when `correction_reason` is set. [coverage.ts:needsCorrection: true]
 - With no homepage window, `ranking` is `undefined` and `home` is empty. [coverage.ts:if (windows.length)]
 - Links for an agency or person are sorted by `published_at` descending, then `title`, then source identity; an unknown id returns `[]`. [coverage.ts:sortIdentity(a).localeCompare(sortIdentity(b))]
-- `loadReleaseCoverage`, `loadCoverageLinksForAgency`, `loadCoverageLinksForOfficer` and `loadHomepageNews` share one cached load; `loadReleaseRoster` queries every time. [coverage.ts:let cached]
+- `loadReleaseCoverage`, `loadCoverageLinksForAgency`, `loadCoverageLinksForOfficer` and `loadHomepageNews` share one cached load. [coverage.ts:let cached]
 
 ### data-annotations.ts
 
@@ -545,11 +538,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `selectCoverageLink` throws `Unknown assignment {id}` when an assignment is not in the `officers` map. [release-news.ts:Unknown assignment]
 - The occurrence used is always `article.occurrences[article.preferredUrl]`; its `namespace` and `sourceId` fall back to the article's. [release-news.ts:namespace: occurrence.namespace ?? article.namespace,]
 - Output `officers` are sorted by last name, first name, then `assignmentId`. [release-news.ts:a.assignmentId.localeCompare(b.assignmentId)]
-- `releaseAliases` considers only occurrences in the namespace `com/serpapi/landing-page-search`. [release-news.ts:com/serpapi/landing-page-search]
-- `releaseAliases` throws `Missing publisher URL source ID`. [release-news.ts:Missing publisher URL source ID]
-- `releaseAliases` throws `Publisher URL belongs to multiple articles: {id}`. [release-news.ts:Publisher URL belongs to multiple articles: ]
 - The alias target for an article is the article's own `sourceId` when the article is in that namespace and the id is among its occurrences; otherwise the article adds no aliases. Every other occurrence source id maps to that target. [release-news.ts:if (target !== null && key !== target) aliases[key] = target;]
-- `pageNews` includes `ranking` in `data` only when one is passed. [release-news.ts:...(ranking && { ranking })]
 
 ### report-archives.ts
 

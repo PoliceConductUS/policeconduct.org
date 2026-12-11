@@ -33,7 +33,7 @@ try {
 const formsApiProxyTarget = (process.env.FORMS_API_PROXY_TARGET || "").trim();
 if (formsApiProxyTarget.length === 0) {
   console.error(
-    "Dev startup failed: missing FORMS_API_PROXY_TARGET (expected preview forms API URL).",
+    "Dev startup failed: missing FORMS_API_PROXY_TARGET (expected the preview CloudFront URL).",
   );
   process.exit(1);
 }

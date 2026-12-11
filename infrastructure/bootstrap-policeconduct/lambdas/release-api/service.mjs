@@ -9,9 +9,9 @@ export function createHandler({
     if (event.operation === "release-snapshot") {
       return {
         releaseId: current,
-        roster: {
+        artifacts: {
           bucket: privateBucket,
-          key: "builds/" + current + "/data/dynamic.json",
+          prefix: "builds/" + current + "/build/",
         },
       };
     }

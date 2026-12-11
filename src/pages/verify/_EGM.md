@@ -12,10 +12,10 @@ Static Astro page for the route `/verify/`. A visitor arrives from the link in a
 - Breadcrumbs: `Home` (`/`) then `Confirm Email` (current). `[index.astro:{ label: "Confirm Email", href: "/verify/", current: true },]`
 - Component: `PrefillBootstrap` from `#src/components/PrefillBootstrap.astro`, rendered with no props. `[index.astro:<PrefillBootstrap />]`
 - Markup: the result region `#verificationResult` (`aria-live="polite"`), the hidden block `#verificationActions` with the button `#checkStatusButton`, and the hidden block `#resendActions` with the button `#resendLinkButton`. There is no form element. `[index.astro:id="verificationResult"]`
-- Query parameter `token`, read by the inline client script (`is:inline`). `[index.astro:const token = new URLSearchParams(window.location.search).get("token");]`
-- Confirm call: `POST /api/forms/verify-link` with a JSON body `{ token }` and the header `Content-Type: application/json`. `[index.astro:const response = await fetch("/api/forms/verify-link", {]`
+- Query parameter `token`, read by the client script. `[index.astro:const token = new URLSearchParams(window.location.search).get("token");]`
+- Confirm call: `POST /api/forms/verify-link` with a JSON body `{ token }` and the header `Content-Type: application/json`. `[index.astro:const response = await postJson("/api/forms/verify-link", {]`
 - Fields read from the confirm response: `message`, `reason` (compared with `expired`), `canResend` and `submissionId`. `[index.astro:if (expired && payload.canResend) {]`
-- Resend call: `POST /api/forms/resend-verification` with a JSON body `{ token }`, sent when `#resendLinkButton` is clicked. Only `message` is read from its response. `[index.astro:const response = await fetch("/api/forms/resend-verification", {]`
+- Resend call: `POST /api/forms/resend-verification` with a JSON body `{ token }`, sent when `#resendLinkButton` is clicked. Only `message` is read from its response. `[index.astro:const response = await postJson("/api/forms/resend-verification", {]`
 - Success view (`renderVerified`): heading `Email Confirmed`, a confirmation line, the submission ID, and the `#verificationActions` block made visible. `[index.astro:heading.textContent = "Email Confirmed";]`
 - `#checkStatusButton` stores `{ submissionId }` for `/status/` with `window.__IPC_PREFILL__.set`, clears the stored result and navigates to `/status/`. `[index.astro:window.__IPC_PREFILL__?.set?.("/status/", {]`
 - Session storage key `ipc_verify_result_v1` holds `{ submissionId, token }` after a successful confirmation. `[index.astro:const storedVerificationResultKey = "ipc_verify_result_v1";]`

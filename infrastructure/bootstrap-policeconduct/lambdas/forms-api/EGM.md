@@ -122,8 +122,8 @@ requestId }`, decided before route matching. `[index.mjs:method === "POST" && !a
 
 ### `submitForm` (`POST /forms/submit`)
 
-- Body: `formName`, `recaptchaToken`, optional `draftId`, `releaseId`, and object
-  `data`. Source IP and user agent are read from the request context. `[index.mjs:payload?.recaptchaToken]`
+- Body: `formName`, `recaptchaToken`, optional `draftId`, `releaseId` and
+  `dataVersion`, and object `data`. Source IP and user agent are read from the request context. `[index.mjs:payload?.recaptchaToken]`
 - `formName` must be in `ALLOWED_FORM_NAMES`: `contact`, `volunteer`,
   `civilLitigationNew`, `civilLitigationEdit`, `agencyNew`, `agencyEdit`,
   `personnelNew`, `officerEdit`, `dataSubjectAccessRequest`, `reportNew`,
@@ -134,7 +134,8 @@ requestId }`, decided before route matching. `[index.mjs:method === "POST" && !a
   `agencyNew`, `agencyEdit`, `personnelNew`, `officerEdit`, `videoNew`,
   `videoEdit`. `[index.mjs:const FORMS_WITH_EMAIL_VERIFICATION]`
 - Responses, in evaluation order:
-  - 500 `Missing SUBMISSIONS_BUCKET`, 500 `Missing SUBMISSIONS_KMS_KEY_ID`. `[index.mjs:Missing SUBMISSIONS_KMS_KEY_ID]`
+  - 500 `Missing SUBMISSIONS_BUCKET`, 500 `Missing SUBMISSIONS_KMS_KEY_ID`,
+    500 `Missing RELEASE_DATA_BUCKET`, 500 `Missing FORMS_API_VERSION`. `[index.mjs:Missing SUBMISSIONS_KMS_KEY_ID]` `[index.mjs:Missing FORMS_API_VERSION]`
   - 400 `Missing required formName.` `[index.mjs:"Missing required formName."]`
   - 400 `Unsupported formName.` `[index.mjs:"Unsupported formName."]`
   - 400 `Invalid draftId.` when a given `draftId` is not one safe key segment. `[index.mjs:reason: "invalid_draft_id"]`
@@ -142,9 +143,7 @@ requestId }`, decided before route matching. `[index.mjs:method === "POST" && !a
     `Missing RECAPTCHA_SITE_KEY`, `Missing reCAPTCHA token.`,
     `Invalid reCAPTCHA token.`, `Invalid reCAPTCHA action.`,
     `reCAPTCHA risk score too low.` or `Failed to verify reCAPTCHA Enterprise.` `[index.mjs:"reCAPTCHA risk score too low."]` `[index.mjs:"Failed to verify reCAPTCHA Enterprise."]`
-  - 400 `This form has an unrecognized website release.` `[index.mjs:"This form has an unrecognized website release."]`
   - 500 (the handler's catch) when the reCAPTCHA client cannot be built, when
-    the release marker lookup fails with anything other than an HTTP 404, when
     the sender address, email API key or HMAC secret is missing
     (`verificationConfig`, read before the submission object is written), or
     when the submission object write fails. `[index.mjs:const client = await getRecaptchaClient();]` `[index.mjs:if (error.$metadata?.httpStatusCode === 404) return false;]`
@@ -155,6 +154,10 @@ false }` when the submission was stored but the confirmation email could not
   - 200 `{ message, verificationPending: true }` on success. The message names
     the configured link lifetime through `formatApproximateDuration`, and the
     response does not include the submission id. `[index.mjs:verificationPending: true]` `[index.mjs:open the link within ${formatApproximateDuration(config.ttlMs)}]`
+- The release never stops a submission. An unknown or missing `releaseId` logs
+  `forms.submit.release_mismatch`, a failed lookup logs
+  `forms.submit.release_lookup_failed`, and a missing `dataVersion` logs
+  `forms.submit.data_version_missing`; the submission is stored in each case. `[index.mjs:forms.submit.release_mismatch]` `[index.mjs:forms.submit.release_lookup_failed]` `[index.mjs:forms.submit.data_version_missing]`
 - The emailed confirmation link is `<origin>/verify/?token=<token>`, where
   `<origin>` is the request's allowed `Origin` and the token is URI-encoded. `[index.mjs:${origin}/verify/?token=${encodeURIComponent(token)}]`
 - Failure message wording (`verificationFailureMessage`): one generic message
@@ -208,7 +211,8 @@ pending`). `[index.mjs:async function getSubmissionStatus]` `[index.mjs:function
 | `SUBMISSIONS_KMS_KEY_ID`               | none                                            | 500 from submit, verify and resend                                     |
 | `SUBMISSIONS_PREFIX`                   | `submissions/`                                  | default applies only when unset                                        |
 | `SUBMISSIONS_VERIFY_PREFIX`            | `<SUBMISSIONS_PREFIX>verify/`                   | default applies only when unset                                        |
-| `RELEASE_DATA_BUCKET`                  | none                                            | `Missing RELEASE_DATA_BUCKET` thrown (500) after reCAPTCHA passes      |
+| `RELEASE_DATA_BUCKET`                  | none                                            | 500 `Missing RELEASE_DATA_BUCKET`                                      |
+| `FORMS_API_VERSION`                    | none                                            | 500 `Missing FORMS_API_VERSION`                                        |
 | `RECAPTCHA_PROJECT_ID`                 | none                                            | 400 `Missing RECAPTCHA_PROJECT_ID`                                     |
 | `RECAPTCHA_SITE_KEY`                   | none                                            | 400 `Missing RECAPTCHA_SITE_KEY`                                       |
 | `RECAPTCHA_MIN_SCORE`                  | `0.5`                                           | parsed with `Number`; a non-numeric value lets every finite score pass |
@@ -270,7 +274,8 @@ Citations for the table, one per variable: `[index.mjs:process.env.DRAFTS_BUCKET
   `submittedFormName`. `[index.mjs:submittedFormName]`
 - Submission: `<SUBMISSIONS_PREFIX><UTC date>/<formName>/<submissionId>.json` in
   `SUBMISSIONS_BUCKET`, body `{ submissionId, receivedAt, sourceIp, userAgent,
-payload: { formName, releaseId, data } }`. `[index.mjs:${prefix}${receivedDate}/${formName}/${submissionId}.json]`
+payload: { formName, releaseId, dataVersion, data } }`, with `formsApiVersion`
+  (the commit of the running forms API) beside `receivedAt`. `[index.mjs:${prefix}${receivedDate}/${formName}/${submissionId}.json]`
 - Status: `<SUBMISSIONS_PREFIX>status/<submissionId>.json`, body
   `{ status, statusChangedAt, verificationId }`. `[index.mjs:${prefix}status/${submissionId}.json]`
 - Verification record: `<SUBMISSIONS_VERIFY_PREFIX><verificationId>.json`, with
@@ -286,16 +291,16 @@ payload: { formName, releaseId, data } }`. `[index.mjs:${prefix}${receivedDate}/
   `submissionId`, `formName`, `eventType`, `occurredAt`, `submissionKey`,
   `statutoryClock`, `snsPublished`, `snsReason`, `emailSent`, `emailId`,
   `emailReason`, `recipients`. `[index.mjs:function notificationReceiptKey]` `[index.mjs:submissionKey: key]` `[index.mjs:bucket: config.bucket]`
-- Release marker read (not written): `builds/<releaseId>/data/dynamic.json` in
-  `RELEASE_DATA_BUCKET`. `[index.mjs:builds/${releaseId}/data/dynamic.json]`
+- Release marker read (not written): `builds/<releaseId>/build/release.json` in
+  `RELEASE_DATA_BUCKET`. `[index.mjs:builds/${releaseId}/build/release.json]`
 
 ## Invariants
 
 - Every `POST` and every `OPTIONS` needs an allowed `https` origin; `GET` routes
   are not origin-gated. `[index.mjs:forms.request.origin_rejected]`
 - CORS echoes the specific allowed origin, never `*`. `[index.mjs:function withCors]`
-- Nothing is written for a submission until the form name is allowed, reCAPTCHA
-  passes, and the release id is known. reCAPTCHA assessment errors fail closed. `[index.mjs:async function verifyRecaptchaEnterprise]`
+- Nothing is written for a submission until the form name is allowed and reCAPTCHA
+  passes. reCAPTCHA assessment errors fail closed. `[index.mjs:async function verifyRecaptchaEnterprise]`
 - The expected reCAPTCHA action is `<formName>Submit`; a score equal to the
   threshold passes. reCAPTCHA applies only to `submitForm`. `[index.mjs:${formName}Submit]`
 - A release id must be a non-empty string that is not `.` or `..` and contains

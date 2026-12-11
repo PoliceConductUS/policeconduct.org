@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/astro";
+import { postJson } from "#src/lib/client/post-json.ts";
 
 const createSubmissionSuccessMarkup = () => `<div>
     <p class="mb-1"><strong>Submission received.</strong></p>
@@ -28,6 +29,7 @@ declare global {
       track?: (eventName: string, params?: Record<string, unknown>) => void;
     };
     __IPC_PREFILL__?: {
+      set?: (key: string, payload: Record<string, unknown>) => void;
       readAndConsume?: (key: string) => Record<string, unknown> | null;
       prefillFields?: (options: {
         key: string;
@@ -780,14 +782,13 @@ export const submitJsonForm = async (options: SubmitJsonFormOptions) => {
     };
 
     failureStage = "request";
-    const releaseId = form.ownerDocument.documentElement.dataset.releaseId;
-    if (!releaseId) throw new Error("The form is missing its website release.");
-    const response = await fetch("/api/forms/submit", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ...payload, releaseId }),
+    // The forms API saves a submission without either value and logs it.
+    const { releaseId, dataVersion } =
+      form.ownerDocument.documentElement.dataset;
+    const response = await postJson("/api/forms/submit", {
+      ...payload,
+      releaseId,
+      dataVersion,
     });
     responseStatus = response.status;
 

@@ -9,7 +9,8 @@ Three Bash scripts that operate the `bootstrap-policeconduct` Terraform root:
   reviewed Terraform apply wrapper.
 - `cloudfront_lookup.sh` is a Terraform `external` data-source program that looks
   up existing CloudFront resources by name or alias.
-- `deploy-forms-api.sh` releases Forms API Lambda code only; Terraform keeps
+- `deploy-forms-api.sh` releases Forms API Lambda code and sets
+  `FORMS_API_VERSION` to its commit; Terraform keeps
   ownership of all Lambda configuration.
 
 All three run with `set -euo pipefail`. Paths below are relative to this
@@ -245,6 +246,9 @@ Caller: operators directly. Covered by repo root
 - With `--apply` only, per target function: `aws lambda publish-version`,
   `aws lambda update-function-code --zip-file` and
   `aws lambda wait function-updated`. `[deploy-forms-api.sh:aws lambda publish-version]` `[deploy-forms-api.sh:run aws lambda update-function-code]`
+- `aws lambda update-function-configuration` sets `FORMS_API_VERSION` before the
+  code update. The other settings pass through a private temporary file and are
+  never printed. `[deploy-forms-api.sh:.Variables.FORMS_API_VERSION = $commit]`
 - No Terraform, database, or SNS publish activity. `[deploy-forms-api.sh:Terraform owns all Lambda configuration]`
 
 ## Verification

@@ -22,6 +22,16 @@ test.describe("content pages smoke", () => {
     });
   }
 
+  test("names the release and the data version on the page", async ({
+    page,
+  }) => {
+    await page.goto("/data-and-methods/");
+
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-release-id", /.+/);
+    await expect(html).toHaveAttribute("data-data-version", /.+/);
+  });
+
   test("serves the not-found page for a missing URL", async ({ page }) => {
     const response = await page.goto("/this-page-does-not-exist/");
 

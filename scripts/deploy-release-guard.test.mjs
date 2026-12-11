@@ -36,10 +36,10 @@ function initializeRepository(dir) {
   return git("rev-parse", "HEAD");
 }
 
-function deploy(args, { fail = "", previewName = "" } = {}) {
+function deploy(args, { fail = "", previewName = "", marker = true } = {}) {
   const dir = mkdtempSync(join(resolve(tmpdir()), "redirect-deploy-"));
   try {
-    for (const name of ["scripts", "dist", "bin", ".release", ".release/data"])
+    for (const name of ["scripts", "dist", "bin", ".release", ".release/build"])
       mkdirSync(join(dir, name));
     for (const name of [
       "deploy.sh",
@@ -63,12 +63,7 @@ function deploy(args, { fail = "", previewName = "" } = {}) {
         pr: null,
       }),
     );
-    writeFileSync(join(dir, ".release/data/index.json"), "{}");
-    writeFileSync(
-      join(dir, ".release/data/alias.json"),
-      JSON.stringify({ CoverageLink: {} }),
-    );
-    writeFileSync(join(dir, ".release/data/dynamic.json"), "{}");
+    if (marker) writeFileSync(join(dir, ".release/build/release.json"), "{}");
     writeFileSync(join(dir, "dist/index.html"), "content");
     const seal = spawnSync(
       process.execPath,
@@ -153,14 +148,14 @@ for (const [args, folder, bucket, selected] of [
     assert.equal(status, 0, stderr);
     const site = `s3://${bucket}/${folder(releaseId)}`;
     const target = selected ? releaseId : "--preview pr-12";
-    const data = `s3://private-${bucket}/builds/${releaseId}/data/`;
+    const data = `s3://private-${bucket}/builds/${releaseId}/build/`;
     const expected = [
       ...(args.includes("--skip-build") ? [] : ["npm run build"]),
       derive(target),
       `aws s3 sync dist/ ${site}/ --delete --exclude .prerender/*`,
-      `aws s3 sync .release/data/ ${data} --no-overwrite --exclude dynamic.json`,
-      `aws s3 sync .release/data/ ${data} --no-overwrite --exclude * --include dynamic.json`,
       write(target),
+      `aws s3 sync .release/build/ ${data} --delete --exclude release.json`,
+      `aws s3 cp .release/build/release.json ${data}release.json`,
       `aws s3api head-object --bucket private-${bucket}`,
       `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/index.html`,
       `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/_redirect-map.json`,
@@ -175,6 +170,10 @@ for (const [args, folder, bucket, selected] of [
     ];
     if (!selected)
       assert.ok(calls.every((call) => !call.includes("keyvaluestore")));
+    // The daily job owns data/; a rebuild replaces build/ in full.
+    assert.ok(
+      calls.every((call) => !/\/data\/|--no-overwrite|dynamic/.test(call)),
+    );
     assert.equal(calls.length, expected.length, calls.join("\n"));
     expected.forEach((start, index) =>
       assert.ok(calls[index].startsWith(start), `${calls[index]} | ${start}`),
@@ -203,6 +202,15 @@ for (const [fail, reached] of [
     assert.ok(!calls.some((call) => call.includes("update-keys")));
   });
 }
+
+test("a build without its completion record uploads nothing", () => {
+  const { status, stderr, calls } = deploy(["preview", "--skip-build"], {
+    marker: false,
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /Incomplete release/);
+  assert.deepEqual(calls, [derive("--preview pr-12")]);
+});
 
 test("a failed preview upload publishes nothing", () => {
   const { status, calls } = deploy(["preview", "--skip-build"], {
@@ -255,7 +263,7 @@ test("deploy stops before any call when an environment has no Terraform outputs"
   assert.deepEqual(result.calls, []);
 });
 
-test("successful builds bind matching folder IDs to the site and private roster; failed builds cannot deploy", () => {
+test("successful builds bind the commit and data version to the site and its release record; failed builds cannot deploy", () => {
   const dir = mkdtempSync(join(resolve(tmpdir()), "build-release-"));
   try {
     mkdirSync(join(dir, "scripts"));
@@ -264,13 +272,14 @@ test("successful builds bind matching folder IDs to the site and private roster;
       new URL("build-release.mjs", import.meta.url),
       join(dir, "scripts/build-release.mjs"),
     );
+    mkdirSync(join(dir, "src/lib"), { recursive: true });
     writeFileSync(
-      join(dir, "scripts/write-release-news.mjs"),
-      "import fs from 'node:fs'; fs.mkdirSync('.release/data'); fs.writeFileSync('.release/data/dynamic.json', process.env.RELEASE_ID);",
+      join(dir, "src/lib/data-version.js"),
+      "export const readDataVersion = async () => '000003';",
     );
     writeFileSync(
       join(dir, "bin/npm"),
-      '#!/bin/sh\ntest "$1 $2" = "run build:site" && mkdir -p dist && echo "$RELEASE_ID" > dist/index.html && exit "$BUILD_EXIT"\n',
+      '#!/bin/sh\ntest "$1 $2" = "run build:site" && mkdir -p dist && echo "$RELEASE_ID" > dist/index.html && echo "$DATA_VERSION" > dist/version && exit "$BUILD_EXIT"\n',
       { mode: 0o755 },
     );
     copyFileSync(
@@ -312,13 +321,10 @@ test("successful builds bind matching folder IDs to the site and private roster;
         spawnSync("/usr/bin/git", ["-C", dir, "reset", "--", "new-source.txt"]);
       rmSync(join(dir, "new-source.txt"));
     }
-    const original = readFileSync(
-      join(dir, "scripts/write-release-news.mjs"),
-      "utf8",
-    );
-    writeFileSync(join(dir, "scripts/write-release-news.mjs"), original + "\n");
+    const original = readFileSync(join(dir, "src/lib/data-version.js"), "utf8");
+    writeFileSync(join(dir, "src/lib/data-version.js"), original + "\n");
     assert.match(build().stderr, /clean repository/);
-    writeFileSync(join(dir, "scripts/write-release-news.mjs"), original);
+    writeFileSync(join(dir, "src/lib/data-version.js"), original);
     assert.notEqual(build({ REFRESH_EXIT: "1" }).status, 0);
     assert.throws(() => readFileSync(join(dir, ".release/id")), {
       code: "ENOENT",
@@ -348,6 +354,7 @@ test("successful builds bind matching folder IDs to the site and private roster;
             PATH: join(dir, "bin") + ":" + process.env.PATH,
             PR_NUMBER: pr,
             BUILD_EXIT: exit,
+            DATA_VERSION: "stale",
             RECAPTCHA_SITE_KEY: "fixture-site-key",
           },
         },
@@ -357,10 +364,6 @@ test("successful builds bind matching folder IDs to the site and private roster;
         assert.throws(() => readFileSync(join(dir, ".release/id")), {
           code: "ENOENT",
         });
-        assert.throws(
-          () => readFileSync(join(dir, ".release/data/dynamic.json")),
-          { code: "ENOENT" },
-        );
         continue;
       }
       assert.equal(result.status, 0, result.stderr.toString());
@@ -370,9 +373,19 @@ test("successful builds bind matching folder IDs to the site and private roster;
         readFileSync(join(dir, "dist/index.html"), "utf8").trim(),
         id,
       );
+      for (const file of [
+        ".release/source.json",
+        ".release/build/release.json",
+      ])
+        assert.deepEqual(JSON.parse(readFileSync(join(dir, file), "utf8")), {
+          commit,
+          branch: "main",
+          pr: pr || null,
+          dataVersion: "000003",
+        });
       assert.equal(
-        readFileSync(join(dir, ".release/data/dynamic.json"), "utf8"),
-        id,
+        readFileSync(join(dir, "dist/version"), "utf8").trim(),
+        "000003",
       );
       // The router denies crawlers on non-production hosts; the build never does.
       assert.equal(existsSync(join(dir, "dist/robots.txt")), false);
@@ -582,9 +595,10 @@ test("a production release build is given the Sentry token from Parameter Store,
     ]) {
       copyFileSync(new URL(file, import.meta.url), join(dir, "scripts", file));
     }
+    mkdirSync(join(dir, "src/lib"), { recursive: true });
     writeFileSync(
-      join(dir, "scripts/write-release-news.mjs"),
-      "import fs from 'node:fs'; fs.mkdirSync('.release/data'); fs.writeFileSync('.release/data/dynamic.json', process.env.RELEASE_ID);",
+      join(dir, "src/lib/data-version.js"),
+      "export const readDataVersion = async () => '000003';",
     );
     writeFileSync(
       join(dir, "bin/npm"),

@@ -244,6 +244,16 @@ variable "forms_email_verification_ttl_seconds" {
   default     = 900
 }
 
+variable "forms_api_version" {
+  description = "Full Git commit the forms API is deployed from. scripts/apply.sh sets it."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{40}$", var.forms_api_version))
+    error_message = "forms_api_version must be a full Git commit."
+  }
+}
+
 variable "forms_api_rate_limit_per_5m" {
   description = "Rate limit (requests per 5 minutes per source IP) for forms API."
   type        = number

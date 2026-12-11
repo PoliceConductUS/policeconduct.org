@@ -626,6 +626,7 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
     showFormLoadError,
     submitJsonForm,
   } from "#src/lib/client/forms.ts";
+  import { postJson } from "#src/lib/client/post-json.ts";
 
   type PersonDraft = {
     name?: string;
@@ -1006,13 +1007,9 @@ import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
 
   const saveDraft = async (saveMode: "autosave" | "submit") => {
     try {
-      const response = await fetch(draftEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          draftId: getReportDraftId() || null,
-          data: readReportData(),
-        }),
+      const response = await postJson(draftEndpoint, {
+        draftId: getReportDraftId() || null,
+        data: readReportData(),
       });
 
       if (!response.ok) {

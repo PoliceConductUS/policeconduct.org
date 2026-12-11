@@ -12,7 +12,7 @@ esac
   echo "Release ID must not contain control characters." >&2
   exit 1
 }
-[[ -f .release/data/index.json && -f .release/data/dynamic.json && -f .release/data/alias.json && -f dist/index.html ]] || {
+[[ -f .release/build/release.json && -f dist/index.html ]] || {
   echo "Incomplete release. Run npm run build first." >&2
   exit 1
 }
@@ -25,7 +25,7 @@ if [[ "${namespace}" != prod ]]; then
   redirect_target=(--preview "${namespace}")
 fi
 if [[ "${4:-}" == "--dry-run" ]]; then
-  echo "Would upload dist/ to s3://${bucket}/${prefix}/ and .release/data/ to s3://${private_bucket}/builds/${release_id}/data/."
+  echo "Would upload dist/ to s3://${bucket}/${prefix}/ and .release/build/ to s3://${private_bucket}/builds/${release_id}/build/."
   if [[ "${namespace}" == prod ]]; then echo "Would select production release ${release_id}."; fi
   exit 0
 fi
@@ -46,10 +46,12 @@ metadata="build-commit=${release_id},build-dirty=0"
 # The folder becomes exactly this build. That also removes its redirects, which
 # are written again below, and any page the daily job replaced.
 sync_files dist/ "s3://${bucket}/${prefix}/" --delete --exclude '.prerender/*' --cache-control no-cache --metadata "${metadata}"
-sync_files .release/data/ "s3://${private_bucket}/builds/${release_id}/data/" --no-overwrite --exclude dynamic.json
-# The roster is also the completed-release marker. Upload last.
-sync_files .release/data/ "s3://${private_bucket}/builds/${release_id}/data/" --no-overwrite --exclude '*' --include dynamic.json
 # Writes the set deploy.sh checked, after the pages it points to.
 node scripts/build-redirects.mjs "${redirect_target[@]}" --write
+# Build files for the daily job. The daily job's own files are in data/, which a
+# deploy never touches. release.json marks a complete release, so it is last.
+build_files="s3://${private_bucket}/builds/${release_id}/build/"
+sync_files .release/build/ "${build_files}" --delete --exclude release.json
+aws s3 cp .release/build/release.json "${build_files}release.json" --only-show-errors
 S3_BUCKET="${bucket}" RELEASE_DATA_BUCKET="${private_bucket}" \
   bash scripts/promote.sh "${release_id}" "${namespace}"

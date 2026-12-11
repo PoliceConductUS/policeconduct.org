@@ -15,6 +15,8 @@ process.env.EMAIL_VERIFICATION_FROM_ADDRESS = "noreply@mail.policeconduct.org";
 process.env.EMAIL_VERIFICATION_HMAC_SECRET = "test-hmac-secret";
 // Tests run as the production forms API unless they set another environment.
 process.env.FORMS_ORIGIN_ENVIRONMENT = "production";
+process.env.FORMS_API_VERSION = "0123456789abcdef0123456789abcdef01234567";
+process.env.RELEASE_DATA_BUCKET = "prod-roster";
 
 const { __testables, handler } = await import("./index.mjs");
 
@@ -509,7 +511,7 @@ test("a failed reCAPTCHA client is not kept, so the next request builds a new on
   assert.match(JSON.parse(response.body).error, /Invalid reCAPTCHA token/);
 });
 
-test("submissions retain the known release of the open form in its own environment", async (t) => {
+test("every submission is saved, and one from an unknown or missing release is logged", async (t) => {
   const oldProduction = "prod-temp";
   const newProduction = "next-release";
   const previewOnlyFolder = "preview-folder";
@@ -528,7 +530,7 @@ test("submissions retain the known release of the open form in its own environme
     if (
       !releases
         .get(Bucket)
-        ?.some((id) => Key === `builds/${id}/data/dynamic.json`)
+        ?.some((id) => Key === `builds/${id}/build/release.json`)
     ) {
       throw Object.assign(new Error("Not found"), {
         $metadata: { httpStatusCode: 404 },
@@ -567,24 +569,27 @@ test("submissions retain the known release of the open form in its own environme
       else process.env[key] = value;
     }
   });
-  for (const [bucket, origin, releaseId, expected] of [
-    ["prod-roster", "https://www.policeconduct.org", oldProduction, 200],
+  const warnings = [];
+  t.mock.method(console, "warn", (line) => warnings.push(JSON.parse(line)));
+  const sent = [];
+  for (const [bucket, origin, releaseId, known] of [
+    ["prod-roster", "https://www.policeconduct.org", oldProduction, true],
     [
       "preview-roster",
       "https://pr-42.preview.policeconduct.org",
       previewOnlyFolder,
-      200,
+      true,
     ],
-    ["prod-roster", "https://www.policeconduct.org", previewOnlyFolder, 400],
+    ["prod-roster", "https://www.policeconduct.org", previewOnlyFolder, false],
     [
       "preview-roster",
       "https://pr-42.preview.policeconduct.org",
       oldProduction,
-      400,
+      false,
     ],
-    ["prod-roster", "https://www.policeconduct.org", undefined, 400],
-    ["prod-roster", "https://www.policeconduct.org", "../bad", 400],
-    ["prod-roster", "https://www.policeconduct.org", "missing-folder", 400],
+    ["prod-roster", "https://www.policeconduct.org", undefined, false],
+    ["prod-roster", "https://www.policeconduct.org", "../bad", false],
+    ["prod-roster", "https://www.policeconduct.org", "missing-folder", false],
   ]) {
     process.env.RELEASE_DATA_BUCKET = bucket;
     const response = await withOriginEnvironment(
@@ -598,19 +603,96 @@ test("submissions retain the known release of the open form in its own environme
             body: {
               formName: "contact",
               releaseId,
+              dataVersion: known ? "000014" : undefined,
               recaptchaToken: "test-token",
               data: {},
             },
           }),
         ),
     );
-    assert.equal(response.statusCode, expected, response.body);
+    assert.equal(response.statusCode, 200, response.body);
+    sent.push({ releaseId, known });
   }
   assert.deepEqual(
-    writes.map(({ payload }) => payload.releaseId),
-    [oldProduction, previewOnlyFolder],
+    writes.map(({ formsApiVersion, payload }) => [
+      formsApiVersion,
+      payload.releaseId,
+      payload.dataVersion,
+    ]),
+    sent.map(({ releaseId, known }) => [
+      process.env.FORMS_API_VERSION,
+      releaseId,
+      known ? "000014" : undefined,
+    ]),
+  );
+  const logged = (msg) => warnings.filter((entry) => entry.msg === msg);
+  const unknown = sent.filter(({ known }) => !known);
+  assert.deepEqual(
+    logged("forms.submit.release_mismatch").map(({ releaseId }) => releaseId),
+    unknown.map(({ releaseId }) => releaseId ?? null),
+  );
+  assert.equal(
+    logged("forms.submit.data_version_missing").length,
+    unknown.length,
   );
 });
+
+test("a failed release lookup still saves the submission", async (t) => {
+  setEnv(t, RECAPTCHA_TEST_CONFIG);
+  mockValidRecaptcha(t);
+  const puts = [];
+  const errors = [];
+  t.mock.method(console, "error", (line) => errors.push(String(line)));
+  t.mock.method(S3Client.prototype, "send", async (command) => {
+    if (command.constructor.name === "HeadObjectCommand")
+      throw Object.assign(new Error("Slow down"), {
+        $metadata: { httpStatusCode: 503 },
+      });
+    if (command.constructor.name === "PutObjectCommand")
+      puts.push(command.input.Key);
+    return {};
+  });
+  const response = await handler(submitEvent());
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(puts.length, 1);
+  assert.ok(
+    errors.some(
+      (line) =>
+        line.includes("forms.submit.release_lookup_failed") &&
+        line.includes("Slow down"),
+    ),
+  );
+});
+
+for (const name of ["RELEASE_DATA_BUCKET", "FORMS_API_VERSION"]) {
+  test(`a missing ${name} fails the submission before anything is stored`, async (t) => {
+    setEnv(t, { ...RECAPTCHA_TEST_CONFIG, [name]: undefined });
+    mockValidRecaptcha(t);
+    const calls = [];
+    t.mock.method(S3Client.prototype, "send", async (command) => {
+      calls.push(command.constructor.name);
+      return {};
+    });
+    const response = await handler(submitEvent());
+    assert.equal(response.statusCode, 500, response.body);
+    assert.deepEqual(calls, []);
+  });
+}
+
+function submitEvent() {
+  return apiEvent({
+    method: "POST",
+    path: "/api/forms/submit",
+    origin: "https://www.policeconduct.org",
+    body: {
+      formName: "contact",
+      releaseId: "prod-temp",
+      dataVersion: "000014",
+      recaptchaToken: "test-token",
+      data: {},
+    },
+  });
+}
 
 test("the release lookup does not wait for reCAPTCHA, and its failure does not outrank a failed reCAPTCHA", async (t) => {
   const order = [];

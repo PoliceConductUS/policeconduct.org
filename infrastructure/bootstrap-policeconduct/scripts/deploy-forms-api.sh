@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Deploy forms API application code. Terraform owns all Lambda configuration.
+# Deploy forms API application code. Terraform owns all Lambda configuration
+# except FORMS_API_VERSION, which both set to the commit they deploy from.
 # The bootstrap state has been recovered; notification settings must be changed
 # through its guarded Terraform apply, never merged by this release script.
 # --topic-arn and --recipients assert expected live settings before code writes.
@@ -20,6 +21,8 @@ readonly PREVIEW_FN="policeconduct-forms-api-preview"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SRC_DIR="${SCRIPT_DIR}/../lambdas/forms-api"
+COMMIT="$(git -C "$SCRIPT_DIR" rev-parse HEAD)"
+readonly COMMIT
 
 APPLY=0
 TOPIC_ARN=""
@@ -149,6 +152,19 @@ deploy_one() {
     log "rollback version: $fn:$rollback"
   else
     log "  [dry-run] would publish a rollback version of $fn"
+  fi
+
+  # The code refuses to save a submission without its own version. Set it first:
+  # the running code ignores it. The other settings pass through unprinted.
+  if [[ $APPLY -eq 1 ]]; then
+    ( umask 077
+      aws lambda get-function-configuration --function-name "$fn" --query Environment --output json |
+        jq --arg commit "$COMMIT" '.Variables.FORMS_API_VERSION = $commit' > "${BUILD_DIR}/environment.json" )
+    aws lambda update-function-configuration --function-name "$fn" --environment "file://${BUILD_DIR}/environment.json" --output text --query LastUpdateStatus
+    rm "${BUILD_DIR}/environment.json"
+    aws lambda wait function-updated --function-name "$fn"
+  else
+    log "  [dry-run] would set FORMS_API_VERSION=$COMMIT on $fn"
   fi
 
   run aws lambda update-function-code --function-name "$fn" --zip-file "fileb://${ZIP}" --output text --query CodeSha256

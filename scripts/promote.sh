@@ -28,7 +28,7 @@ if [[ "${namespace}" != prod ]]; then
 else
   : "${KVS_ARN:?KVS_ARN is required}"
 fi
-aws s3api head-object --bucket "${RELEASE_DATA_BUCKET}" --key "builds/${release_id}/data/dynamic.json" >/dev/null
+aws s3api head-object --bucket "${RELEASE_DATA_BUCKET}" --key "builds/${release_id}/build/release.json" >/dev/null
 aws s3api head-object --bucket "${S3_BUCKET}" --key "${prefix}/index.html" >/dev/null
 # The redirect build writes this list last, so it marks a complete set.
 aws s3api head-object --bucket "${S3_BUCKET}" --key "${prefix}/_redirect-map.json" >/dev/null

@@ -171,6 +171,7 @@ data "aws_iam_policy_document" "intake_news" {
   statement {
     actions = ["s3:GetObject"]
     resources = [
+      "${aws_s3_bucket.release_data["prod"].arn}/builds/*/build/*",
       "${aws_s3_bucket.release_data["prod"].arn}/builds/*/data/*",
       "${aws_s3_bucket.release_data["prod"].arn}/com/serpapi/landing-page-search/*",
     ]
@@ -197,8 +198,8 @@ data "aws_iam_policy_document" "intake_news" {
   }
   statement {
     effect    = "Deny"
-    actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.release_data["prod"].arn}/builds/*/data/dynamic.json"]
+    actions   = ["s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.release_data["prod"].arn}/builds/*/build/*"]
   }
   statement {
     actions   = ["cloudfront:GetInvalidation"]

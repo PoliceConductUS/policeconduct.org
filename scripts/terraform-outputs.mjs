@@ -29,7 +29,7 @@ export const TERRAFORM_ENV = {
     policeconduct,
     "preview_cloudfront_distribution_id",
   ],
-  FORMS_API_PROXY_TARGET: [policeconduct, "forms_api_preview_function_url"],
+  FORMS_API_PROXY_TARGET: [policeconduct, "forms_api_preview_origin"],
   SENTRY_ORG: [policeconduct, "sentry_org"],
   SENTRY_PROJECT: [policeconduct, "sentry_project"],
   RECAPTCHA_SITE_KEY: [recaptcha, "recaptcha_site_key"],

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { readDataVersion } from "../src/lib/data-version.js";
 import { resolveTerraformEnv } from "./terraform-outputs.mjs";
 
 // Machine settings come from the optional local .env; the site key comes from
@@ -56,22 +57,22 @@ if (
   }).trim()
 )
   throw new Error("Deployment requires a clean repository");
+// Read from the database every time: a value in the environment may be stale.
+const dataVersion = await readDataVersion();
 const options = {
   stdio: "inherit",
-  env: { ...process.env, RELEASE_ID: releaseId },
+  env: { ...process.env, RELEASE_ID: releaseId, DATA_VERSION: dataVersion },
 };
 
 rmSync(".release/id", { force: true });
-rmSync(".release/data", { recursive: true, force: true });
+rmSync(".release/build", { recursive: true, force: true });
 rmSync(".release/refreshed-at", { force: true });
 rmSync(".release/page-path.json", { force: true });
-mkdirSync(".release", { recursive: true });
-writeFileSync(
-  ".release/source.json",
-  JSON.stringify({ commit, branch, pr: pr || null }),
-);
+mkdirSync(".release/build", { recursive: true });
+const source = JSON.stringify({ commit, branch, pr: pr || null, dataVersion });
+writeFileSync(".release/source.json", source);
+writeFileSync(".release/build/release.json", source);
 execFileSync("npm", ["run", "build:site"], options);
-execFileSync(process.execPath, ["scripts/write-release-news.mjs"], options);
 execFileSync(
   process.execPath,
   ["scripts/verify-refresh-unchanged.mjs"],

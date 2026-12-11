@@ -19,6 +19,10 @@ for (const envFile of envFiles) {
 if (databaseUrl !== undefined) process.env.DATABASE_URL = databaseUrl;
 
 const requiredTables = {
+  data_mutation_applied: {
+    columns: ["version", "previous_version"],
+    notNull: ["version"],
+  },
   data_annotation: {
     columns: [
       "id",

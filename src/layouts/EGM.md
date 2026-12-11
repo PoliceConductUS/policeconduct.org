@@ -69,7 +69,9 @@ of this directory.
   `[SiteLayout.astro:/legal-notice/data-subject-access-request/?action=opt-out]`
 - The footer opens with a visually hidden "Site links" heading.
   `[SiteLayout.astro:<h2 class="visually-hidden">Site links</h2>]`
-- The `<html>` element carries `data-release-id`.
+- The `<html>` element carries `data-release-id` and `data-data-version`. The data
+  version is `DATA_VERSION` in a release build and otherwise read once from the
+  database. `[SiteLayout.astro:data-data-version={dataVersion}]`
   `[SiteLayout.astro:data-release-id={releaseId}]`
 - A skip link targets `#main`. `[SiteLayout.astro:skip-link]`
 

@@ -181,6 +181,7 @@ From `outputs.tf` (none is marked sensitive):
   reused). `[outputs.tf:output "route53_zone_id"]` `[outputs.tf:output "route53_name_servers"]`
 - `site_url`, `www_url` (null when `www` is off). `[outputs.tf:output "site_url"]` `[outputs.tf:output "www_url"]`
 - `forms_api_url` (the constant `/api`), `forms_api_function_url`,
+  `forms_api_preview_origin` (the preview CloudFront URL the dev server uses),
   `forms_api_preview_function_url`. `[outputs.tf:output "forms_api_url"]` `[outputs.tf:output "forms_api_function_url"]` `[outputs.tf:output "forms_api_preview_function_url"]`
 - `recaptcha_site_key`, `recaptcha_project_id`. `[outputs.tf:output "recaptcha_site_key"]` `[outputs.tf:output "recaptcha_project_id"]`
 - `forms_drafts_bucket_name`, `forms_submissions_bucket_name`,
@@ -248,7 +249,9 @@ Compute:
   on `forms_api_prod` (apex, `www` and release hosts) and `preview` on
   `forms_api_preview` (preview hosts). `[main.tf:FORMS_ORIGIN_ENVIRONMENT]`
 - `aws_lambda_function_url` and `aws_lambda_permission` for both forms
-  functions (authorization type `NONE`). `[main.tf:resource "aws_lambda_function_url" "forms_api_prod"]` `[main.tf:AllowPublicInvokeViaFunctionUrlPreview]`
+  functions. The preview URL uses `AWS_IAM`: only the preview distribution may
+  call it, through the `forms_api` origin access control, which signs each
+  request. The production URL still uses `NONE`. `[main.tf:resource "aws_lambda_function_url" "forms_api_prod"]` `[main.tf:AllowPreviewCloudFrontFunctionUrl]` `[main.tf:AllowPreviewCloudFrontInvoke]`
 - `aws_lambda_function.release_api`: timeout 30 s, environment `KVS_ARN`,
   `RELEASE_DATA_BUCKET`, `S3_BUCKET`, `CLOUDFRONT_DIST_ID`; no Function URL. `[release.tf:resource "aws_lambda_function" "release_api"]`
 - `random_password.forms_email_verification_hmac_secret` (64 characters, shared
@@ -275,10 +278,10 @@ Identity:
   `s3:ListBucket` on the site and production release-data buckets,
   `s3:GetObject` on `*/index.html` in the site bucket,
   `s3:GetObject` on
-  `builds/*/data/*` and `com/serpapi/landing-page-search/*` in the production
+  `builds/*/build/*`, `builds/*/data/*` and `com/serpapi/landing-page-search/*` in the production
   release-data bucket, `s3:PutObject` on `*/index.html` in the site bucket and
-  on the same two release-data paths (with an explicit deny for
-  `builds/*/data/dynamic.json`), and `cloudfront:GetInvalidation` on the
+  on the last two release-data paths (with an explicit deny of put and delete for
+  `builds/*/build/*`), and `cloudfront:GetInvalidation` on the
   production distribution. `[release.tf:lambda:InvokeFunction]` `[release.tf:com/serpapi/landing-page-search]` `[release.tf:actions = ["s3:PutObject"]]` `[release.tf:cloudfront:GetInvalidation]`
 
 Edge and network:
@@ -451,7 +454,7 @@ calls it.
 - Release-data buckets are never CloudFront origins. `[release.tf:Page records and acquisition evidence are never CloudFront origins.]`
 - The release API has no Function URL; it is invoked through the Lambda API. `[release.tf:There is no Function URL.]`
 - `intake_news` may replace pages and write release data but is explicitly denied
-  writing `builds/*/data/dynamic.json`. `[release.tf:data/dynamic.json"]`
+  writing or deleting the deploy's files in `builds/*/build/*`. `[release.tf:builds/*/build/*"]`
 - The GitHub Actions role may be assumed only with audience
   `sts.amazonaws.com` and a subject in the configured repository. `[main.tf:GitHubActionsOidcAssumeRole]` `[main.tf:github_repo_sub]`
 - CI has no KeyValueStore data access; the store controls live-site routing.
@@ -502,7 +505,7 @@ calls it.
   bucket's contents. `[main.tf:force_destroy = var.site_bucket_force_destroy]`
 - Secrets are placed in Lambda environment variables and in Terraform state:
   the email API key, the generated HMAC secret and the Sentry DSN. `[main.tf:EMAIL_VERIFICATION_HMAC_SECRET]` `[main.tf:RESEND_API_KEY]`
-- The two Forms API Function URLs are publicly invocable. `[main.tf:AllowPublicInvokeViaFunctionUrlProd]`
+- The production Forms API Function URL is publicly invocable. `[main.tf:AllowPublicInvokeViaFunctionUrlProd]`
 - An empty `submission_notifications_topic_arn` sets
   `SUBMISSION_NOTIFICATIONS_TOPIC_ARN` to empty on both forms Lambdas and
   removes their `sns:Publish` grant. `scripts/apply.sh` therefore sets

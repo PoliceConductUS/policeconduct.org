@@ -102,6 +102,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 ### `release-id.js`
 
 - `releaseId` is a string: the `RELEASE_ID` environment value when set, otherwise the current git commit SHA. It is computed once at module load. `[release-id.js:releaseId]`
+- `headVersion(rows)` returns the one ledger version that no other entry follows and throws when there is not exactly one. `readDataVersion()` reads `public.data_mutation_applied` once per process. `[data-version.js:export function headVersion]` `[data-version.js:export function readDataVersion]`
 
 ### `report-detail.ts`
 

@@ -1931,17 +1931,15 @@ async function resendVerificationLink(event, requestId) {
   });
 }
 
-async function isKnownFormRelease(releaseId) {
-  if (!isSafeKeySegment(releaseId)) {
+async function isKnownFormRelease(bucket, releaseId) {
+  if (typeof releaseId !== "string" || !isSafeKeySegment(releaseId)) {
     return false;
   }
-  const bucket = process.env.RELEASE_DATA_BUCKET;
-  if (!bucket) throw new Error("Missing RELEASE_DATA_BUCKET");
   try {
     await s3.send(
       new HeadObjectCommand({
         Bucket: bucket,
-        Key: `builds/${releaseId}/data/dynamic.json`,
+        Key: `builds/${releaseId}/build/release.json`,
       }),
     );
     return true;
@@ -1960,6 +1958,14 @@ async function submitForm(event, requestId) {
   }
   if (!kmsKeyId) {
     return json(500, { error: "Missing SUBMISSIONS_KMS_KEY_ID" });
+  }
+  const releaseBucket = process.env.RELEASE_DATA_BUCKET;
+  if (!releaseBucket) {
+    return json(500, { error: "Missing RELEASE_DATA_BUCKET" });
+  }
+  const formsApiVersion = process.env.FORMS_API_VERSION;
+  if (!formsApiVersion) {
+    return json(500, { error: "Missing FORMS_API_VERSION" });
   }
 
   const payload = parseJsonBody(event);
@@ -2028,9 +2034,12 @@ async function submitForm(event, requestId) {
 
   // Look up the release while reCAPTCHA is checked: both are network calls,
   // and waiting for one before starting the other adds its time to the
-  // response. A lookup error only matters once reCAPTCHA has passed.
-  const releaseCheck = isKnownFormRelease(payload.releaseId);
-  releaseCheck.catch(() => {});
+  // response. The result is only logged: every submission is saved.
+  const { releaseId, dataVersion } = payload;
+  const releaseCheck = isKnownFormRelease(releaseBucket, releaseId).then(
+    (known) => ({ known }),
+    (error) => ({ error }),
+  );
 
   const recaptcha = await verifyRecaptchaEnterprise(
     recaptchaToken,
@@ -2061,11 +2070,35 @@ async function submitForm(event, requestId) {
     }),
   );
 
-  const releaseId = payload.releaseId;
-  if (!(await releaseCheck)) {
-    return json(400, {
-      error: "This form has an unrecognized website release.",
-    });
+  const release = await releaseCheck;
+  if (release.error) {
+    console.error(
+      JSON.stringify({
+        msg: "forms.submit.release_lookup_failed",
+        requestId,
+        formName,
+        releaseId,
+        error: errorInfo(release.error),
+      }),
+    );
+  } else if (!release.known) {
+    console.warn(
+      JSON.stringify({
+        msg: "forms.submit.release_mismatch",
+        requestId,
+        formName,
+        releaseId: releaseId ?? null,
+      }),
+    );
+  }
+  if (!dataVersion) {
+    console.warn(
+      JSON.stringify({
+        msg: "forms.submit.data_version_missing",
+        requestId,
+        formName,
+      }),
+    );
   }
 
   // Read the email configuration before anything is stored, so a missing
@@ -2090,11 +2123,13 @@ async function submitForm(event, requestId) {
   const record = {
     submissionId,
     receivedAt,
+    formsApiVersion,
     sourceIp,
     userAgent,
     payload: {
       formName,
       releaseId,
+      dataVersion,
       data,
     },
   };

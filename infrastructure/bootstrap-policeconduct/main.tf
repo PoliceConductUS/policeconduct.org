@@ -914,7 +914,7 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
   statement {
     sid       = "IdentifyKnownFormReleases"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.release_data["prod"].arn}/builds/*/data/dynamic.json"]
+    resources = ["${aws_s3_bucket.release_data["prod"].arn}/builds/*/build/release.json"]
   }
   statement {
     sid       = "DistinguishMissingFormReleases"
@@ -1051,7 +1051,7 @@ data "aws_iam_policy_document" "forms_lambda_preview_permissions" {
   statement {
     sid       = "IdentifyKnownFormReleases"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.release_data["preview"].arn}/builds/*/data/dynamic.json"]
+    resources = ["${aws_s3_bucket.release_data["preview"].arn}/builds/*/build/release.json"]
   }
   statement {
     sid       = "DistinguishMissingFormReleases"
@@ -1245,6 +1245,7 @@ resource "aws_lambda_function" "forms_api_prod" {
 
   environment {
     variables = {
+      FORMS_API_VERSION                    = var.forms_api_version
       RELEASE_DATA_BUCKET                  = aws_s3_bucket.release_data["prod"].id
       DRAFTS_BUCKET                        = aws_s3_bucket.forms_drafts.id
       DRAFTS_KMS_KEY_ID                    = aws_kms_key.forms_drafts.arn
@@ -1293,6 +1294,7 @@ resource "aws_lambda_function" "forms_api_preview" {
 
   environment {
     variables = {
+      FORMS_API_VERSION                    = var.forms_api_version
       RELEASE_DATA_BUCKET                  = aws_s3_bucket.release_data["preview"].id
       DRAFTS_BUCKET                        = aws_s3_bucket.forms_drafts_preview.id
       DRAFTS_KMS_KEY_ID                    = aws_kms_key.forms_drafts_preview.arn
@@ -1336,9 +1338,11 @@ resource "aws_lambda_function_url" "forms_api_prod" {
   authorization_type = "NONE"
 }
 
+# Only the preview distribution may call the preview forms API. CloudFront signs
+# each request; see "x-amz-content-sha256" in src/lib/client/post-json.ts.
 resource "aws_lambda_function_url" "forms_api_preview" {
   function_name      = aws_lambda_function.forms_api_preview.function_name
-  authorization_type = "NONE"
+  authorization_type = "AWS_IAM"
 }
 
 resource "aws_lambda_permission" "forms_api_function_url_prod" {
@@ -1350,11 +1354,22 @@ resource "aws_lambda_permission" "forms_api_function_url_prod" {
 }
 
 resource "aws_lambda_permission" "forms_api_function_url_preview" {
-  statement_id           = "AllowPublicInvokeViaFunctionUrlPreview"
+  statement_id           = "AllowPreviewCloudFrontFunctionUrl"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.forms_api_preview.function_name
-  principal              = "*"
-  function_url_auth_type = "NONE"
+  principal              = "cloudfront.amazonaws.com"
+  source_arn             = aws_cloudfront_distribution.preview.arn
+  function_url_auth_type = "AWS_IAM"
+}
+
+# A function URL also needs the invoke permission, limited here to URL requests.
+resource "aws_lambda_permission" "forms_api_invoke_preview" {
+  statement_id             = "AllowPreviewCloudFrontInvoke"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.forms_api_preview.function_name
+  principal                = "cloudfront.amazonaws.com"
+  source_arn               = aws_cloudfront_distribution.preview.arn
+  invoked_via_function_url = true
 }
 
 resource "aws_wafv2_web_acl" "forms_api_cloudfront" {
@@ -2285,6 +2300,14 @@ resource "aws_cloudfront_origin_access_control" "site" {
   signing_protocol                  = "sigv4"
 }
 
+resource "aws_cloudfront_origin_access_control" "forms_api" {
+  name                              = "${var.project_name}-forms-api"
+  description                       = "Signs CloudFront requests to a forms API function URL."
+  origin_access_control_origin_type = "lambda"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
 resource "aws_acm_certificate" "site" {
   provider = aws.us_east_1
 
@@ -2600,8 +2623,9 @@ resource "aws_cloudfront_distribution" "preview" {
   }
 
   origin {
-    domain_name = local.forms_api_preview_origin_domain_name
-    origin_id   = local.forms_api_preview_origin_id
+    domain_name              = local.forms_api_preview_origin_domain_name
+    origin_id                = local.forms_api_preview_origin_id
+    origin_access_control_id = aws_cloudfront_origin_access_control.forms_api.id
 
     custom_origin_config {
       http_port              = 80
