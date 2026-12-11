@@ -200,7 +200,6 @@ run_foundation_apply() {
     "aws_lambda_permission.forms_api_function_url_prod"
     "aws_lambda_function.forms_api_preview"
     "aws_lambda_function_url.forms_api_preview"
-    "aws_lambda_permission.forms_api_function_url_preview"
   )
 
   local -a target_args=()

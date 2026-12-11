@@ -106,7 +106,10 @@
       "postcss-selector-parser": "7.2.1"
     },
     "glob": "14.0.6",
-    "minimatch": "11.0.8"
+    "minimatch": "11.0.12",
+    "cross-spawn": "7.1.2",
+    "css-what": "8.1.0",
+    "tar": "8.1.7"
   },
   "allowScripts": {
     "fsevents@2.3.3": true,
