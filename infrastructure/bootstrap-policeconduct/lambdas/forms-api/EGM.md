@@ -69,8 +69,10 @@ that the user-facing messages in `index.mjs` contain.
   403 `{ error: "Origin not allowed.", requestId }`. `[index.mjs:method === "OPTIONS"]`
 - Any `POST` without an allowed origin: 403 `{ error: "Origin not allowed.",
 requestId }`, decided before route matching. `[index.mjs:method === "POST" && !allowedOrigin]`
-- Anything else: 405 `{ error: "Method not allowed." }` with header
-  `Allow: GET, POST, OPTIONS`. There is no 404. `[index.mjs:"Method not allowed."]`
+- A path the API does not serve: 404 `{ error: "Not found." }` for every method,
+  before any other check. `[index.mjs:if (!isRoute(path))]`
+- Any other method on a served path: 405 `{ error: "Method not allowed." }` with
+  header `Allow: GET, POST, OPTIONS`. `[index.mjs:"Method not allowed."]`
 - Uncaught error in any route: 500 `{ error: "Internal server error", requestId }`.
   The exception message goes only to the `forms.request.error` log line and
   Sentry, never to the caller. `[index.mjs:error: "Internal server error",]`

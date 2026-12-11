@@ -363,14 +363,14 @@ from `main`:
 npm run deploy -- prod
 ```
 
-A release keeps all public originals under `<release-id>/build/`.
+A release is one folder, `<release-id>/`, in the production site bucket.
 The separate private bucket holds the roster and page records under
 `builds/<release-id>/data/`. Uploads can resume. Promotion checks for the
-completed release, loads its redirects, then selects it in CloudFront.
+completed release and its redirects, then selects it in CloudFront.
 To promote a completed local build without rebuilding, run
 `npm run deploy -- prod --skip-build`. To see the upload destinations before
 publishing, add `--dry-run`. To switch back to a previously uploaded release,
-run `bash scripts/promote.sh <production-release-id>` with the same environment.
+run `npm run deploy:promote -- <release-id>`.
 
 ### Landing page search
 
@@ -379,9 +379,9 @@ workflow. The IAM role trusts the Intake repository's main branch using GitHub
 OIDC. Invoke `NEWS_RELEASE_FUNCTION` with `{"operation":"release-snapshot"}`
 and read the returned roster bucket and key for that release ID.
 
-For an updated canonical path, Intake saves the full HTML under
-`builds/<release-id>/override/` in the site bucket. It invokes the same
-function with `operation` set to `publish-page`, the pinned `releaseId`,
+For an updated canonical path, Intake saves the full HTML over the built page,
+`<release-id><path>index.html` in the site bucket. S3 keeps the built page as an
+earlier version of the file. Intake then invokes the same function with `operation` set to `publish-page`, the pinned `releaseId`,
 and the canonical `path`. It waits for the returned `invalidationId` on
 `NEWS_DISTRIBUTION_ID` before recording visibility.
 
@@ -465,15 +465,15 @@ Use `npm run analytics:pull`, `npm run analytics:compare`, and `npm run analytic
 
 ## Deployment folders
 
-Run `npm run deploy -- preview` with `PR_NUMBER` or `PREVIEW_NAME` to publish under the preview hostname's folder. For example, `PREVIEW_NAME=gfn` uploads to `gfn/build/`. Run `npm run deploy -- prod` from main to upload to the full commit folder in the production site bucket. Both require a clean repository. Uploading an existing build also requires its recorded commit to match the current commit.
+Run `npm run deploy -- preview` with `PR_NUMBER` or `PREVIEW_NAME` to publish under the preview hostname's folder. For example, `PREVIEW_NAME=gfn` uploads to `gfn/`. Run `npm run deploy -- prod` from main to upload to the full commit folder in the production site bucket. Both require a clean repository. Uploading an existing build also requires its recorded commit to match the current commit.
 
-Hosting stores originals at `<folder>/build/`, published replacements at `<folder>/override/`, and redirects at `<folder>/redirect/`: one empty file per old URL that holds its new path, and their list, `_redirect-map.json`. Uploading a build leaves its overrides and redirects intact. Private records remain in the private release-data bucket.
+One folder holds everything a host serves, at the paths people request: `pr-58/about/index.html`. A redirect is an empty file at its old path that holds the new one, and `_redirect-map.json` lists them all. The daily news job replaces pages in place. Deleting the folder removes the whole preview or release. Uploading a build again makes the folder equal to that build and its redirects, so pages the daily job replaced return to the built page until its next run. Private records remain in the private release-data bucket.
 
-`npm run deploy -- prod` also builds the redirects: it compares the sitemap of `www` with the new build, stops before the upload if a URL is unaccounted for ([Accounting for missing URLs](docs/route-coverage.md)), and writes the redirects after the pages. A preview deploy does not.
+Every deploy also builds the redirects: it compares the sitemap of `www` with the new build, stops before the upload if a URL is unaccounted for ([Accounting for missing URLs](docs/route-coverage.md)), and writes the redirects after the pages.
 
-- `npm run redirects:build:preview -- <pr-number>` builds the redirects of a deployed preview.
+- `npm run redirects:build:preview -- <label>` writes the redirects of a deployed preview, such as `pr-58`, again.
 - `npm run redirects:build -- <commit>` builds the redirects of a production build that is still in `dist/`.
 - `npm run deploy:promote -- <folder>` selects a completed site-bucket folder and invalidates CloudFront.
-- `npm run deploy:delete -- <folder>` removes a retired site-bucket folder and its private records/markers. It refuses the live production folder and stops if the production pointer cannot be read.
+- `npm run deploy:delete -- <folder>` removes a retired site-bucket folder and its private records. It refuses the live production folder and stops if the production pointer cannot be read.
 
 The completed build inventory includes its source branch, so renaming a folder cannot make a branch build eligible for production. The apex and `www` use the production `current` key. Each `<folder>.release.policeconduct.org` host serves its named site-bucket folder, and each `<folder>.preview.policeconduct.org` host serves its named preview-bucket folder. Static previews use a named hostname. The bare `preview.policeconduct.org` and `release.policeconduct.org` names have no DNS records. A production deploy writes only production resources; it no longer copies the release to the preview buckets. The production forms API accepts the apex, `www` and release hosts; the preview forms API accepts preview hosts. Release hosts start neither Google Analytics nor Sentry.

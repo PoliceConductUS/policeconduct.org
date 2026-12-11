@@ -2,13 +2,13 @@
 
 ### Requirement: Release hosts serve the exact folder
 
-A request for `<folder>.release.<domain>` SHALL use the exact site-bucket folder named by the label, with that folder's redirects and overrides. Promotion SHALL NOT change that mapping.
+A request for `<folder>.release.<domain>` SHALL use the exact site-bucket folder named by the label, with that folder's pages and redirects. Promotion SHALL NOT change that mapping.
 
 #### Scenario: Production promotion
 
 - **WHEN** `www` is switched to an earlier release
 - **THEN** every release host continues serving its own folder
-- **AND** each release host keeps serving its own folder's overrides
+- **AND** each release host keeps serving its own folder's pages
 
 ### Requirement: Each forms API accepts only its own environment's origins
 

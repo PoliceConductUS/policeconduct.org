@@ -73,7 +73,7 @@ The routing doc's step 5 (lines 51-57) is the cutover. verify.md, "Owner steps",
 
 - [x] 9.1 **Removed.** No `release:` keys to backfill (routing doc line 37).
 - [ ] 9.2 Owner step: stage the cutover and apply Terraform (routing doc lines 52-55).
-- [ ] 9.3 Owner step: live checks (routing doc line 55): apex, `www`, `gfn.preview.policeconduct.org`, DNS absence for the bare preview and release names, a migrated redirect and override, valid and missing release labels; the forms `OPTIONS` checks in design.md, Migration Plan; no Google tag and no Sentry request on the release host of a release built after merge.
+- [ ] 9.3 Owner step: live checks (routing doc line 55): apex, `www`, `gfn.preview.policeconduct.org`, DNS absence for the bare preview and release names, a redirect, valid and missing release labels; the forms `OPTIONS` checks in design.md, Migration Plan; no Google tag and no Sentry request on the release host of a release built after merge.
 - [x] 9.4 **Removed.** `current:main` stays while rollback remains an option (routing doc line 57).
 - [x] 9.5 **Removed.** The mirror copies stay while rollback remains an option and are retired by the routing doc's retirement step (line 57).
 - [ ] 9.6 Owner step: record the cutover evidence in `verify.md`.

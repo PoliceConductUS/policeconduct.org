@@ -184,8 +184,7 @@ data "aws_iam_policy_document" "intake_news" {
     resources = [aws_s3_bucket.site.arn, aws_s3_bucket.release_data["prod"].arn]
   }
   statement {
-    # A page the daily job replaced keeps the built page as an earlier version.
-    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.site.arn}/*/index.html"]
   }
   statement {

@@ -8,8 +8,8 @@ bootstrap Terraform root attaches to the site and preview distributions.
 - `router.js` is the shared viewer-request router. Terraform renders it with
   `templatefile` (`shared_router_code` in `../main.tf`) and deploys the result as
   both `aws_cloudfront_function.index_rewrite` and
-  `aws_cloudfront_function.preview_router`; each function associates its own
-  CloudFront KeyValueStore.
+  `aws_cloudfront_function.preview_router`. Only `index_rewrite` has a CloudFront
+  KeyValueStore.
 - `viewer-response.js` is a viewer-response function deployed as
   `aws_cloudfront_function.viewer_response` (loaded with `file(...)` in
   `../main.tf`) on both distributions. It answers a redirect file with a 301.
@@ -30,11 +30,10 @@ load the files as text.
   rather than exported. Input is a CloudFront viewer-request event; it returns
   either the (mutated) `event.request` or a response object. `[router.js:globalThis.handler = handler]`
 - KeyValueStore handle: `cf.kvs()` from the `cloudfront` runtime module, i.e. the
-  store associated with the function in Terraform. `[router.js:const kvs = cf.kvs()]`
-- KeyValueStore key contract read by the router:
-  - `current`: release id served on the apex and canonical hosts. `[router.js:kvs.get("current")]`
-  - `o:<releaseId>:<path>`: marks that an override object exists for an `.html`
-    path. `[router.js:"o:" + releaseId + ":" + path]`
+  store associated with the function in Terraform. It is opened only for the apex
+  and canonical hosts, because the preview function has no store. `[router.js:cf.kvs().get("current")]`
+- The one key the router reads is `current`: the release id served on the apex and
+  canonical hosts. `[router.js:cf.kvs().get("current")]`
 - Host matching uses the `Host` header lower-cased; a request without a `Host`
   header is treated as an empty host. `[router.js:request.headers.host.value.toLowerCase()]`
 - Host routing:
@@ -60,8 +59,7 @@ load the files as text.
 - Origin path rewrite: a URI ending in `/` gets
   `index.html` appended; a URI whose last segment has no `.` gets `/index.html`
   appended; then `request.uri` becomes
-  `/<encodeURIComponent(releaseId)>/override<path>` when the path ends in `.html`
-  and the `o:` key exists, otherwise `/<encodeURIComponent(releaseId)>/build<path>`. `[router.js:(hasOverride ? "/override" : "/build")]`
+  `/<encodeURIComponent(releaseId)><path>`. `[router.js:encodeURIComponent(releaseId) + path]`
 
 ### `viewer-response.js` (viewer-response)
 
@@ -83,8 +81,6 @@ load the files as text.
   - cannot be decoded with `decodeURIComponent`; `[router.js:pathForValidation = decodeURIComponent(uri)]`
   - starts with a reserved top-level prefix `builds`, `data`, `evidence`,
     `news-discovery` or `com/serpapi/landing-page-search`; `[router.js:builds|data|evidence|news-discovery|com\/serpapi\/landing-page-search]`
-  - has `build`, `override`, or `redirect` as its second path segment (direct
-    access to release storage paths); `[router.js:(build|override|redirect)(\/|$)]`
   - contains a `.` or `..` path segment, a backslash, or a `%` after decoding. `[router.js:[\\%]]`
 - The apex-to-canonical redirect runs before path validation and before any
   KeyValueStore read. `[router.js:apexHost !== canonicalHost]`
@@ -98,19 +94,17 @@ load the files as text.
   or `..`, contains no `/` or `\`, and contains no control characters (code
   below 32, or 127). `[router.js:character.charCodeAt(0) === 127]`
 - Only the production hostname looks up a folder in the KeyValueStore, using
-  `current`. `[router.js:kvs.get("current")]`
-- The router knows nothing about redirects to moved pages. They are files in the
-  release's `redirect/` folder, so a set belongs to exactly one release.
-- Overrides apply only to paths ending in `.html`. `[router.js:path.endsWith(".html")]`
+  `current`. `[router.js:cf.kvs().get("current")]`
+- The router knows nothing about redirects to moved pages or about pages the daily
+  job replaced. Both are files in the folder, so they belong to exactly one release.
 - Every redirect file is empty, so all have the same ETag. `viewer-response.js`
   must remove it, or a browser that revalidates keeps an old target. `[viewer-response.js:Every redirect file is empty, so all share one ETag.]`
 
 ## Side Effects
 
-- `router.js` reads the associated CloudFront KeyValueStore (`kvs.exists` and
-  `kvs.get`) on every request that is not answered earlier by the apex
-  redirect, the `/robots.txt` deny-all response, path validation or an
-  unmatched host; it never writes to it. `[router.js:await kvs.exists("o:" + releaseId + ":" + path)]` `[router.js:return missing;]`
+- `router.js` reads the associated CloudFront KeyValueStore once for each
+  request to the apex or canonical host that is not answered earlier by the apex
+  redirect or path validation; it never writes to it. `[router.js:cf.kvs().get("current")]` `[router.js:return missing;]`
 - `router.js` mutates `request.uri` in place before returning the request to
   CloudFront, which changes the S3 origin key that is fetched. `[router.js:request.uri =]`
 - `router.js` short-circuits with generated 200 (`/robots.txt` on

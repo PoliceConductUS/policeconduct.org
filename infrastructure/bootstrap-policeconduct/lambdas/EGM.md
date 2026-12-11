@@ -2,15 +2,13 @@
 
 ## Overview
 
-Source for the three AWS Lambda functions that the `bootstrap-policeconduct`
+Source for the two AWS Lambda functions that the `bootstrap-policeconduct`
 Terraform root packages and deploys. This directory holds no source files of
-its own. Terraform writes the build artifacts `forms-api.zip`,
-`release-api.zip` and `redirect-origin.zip` here (`data.archive_file` in `../main.tf` and
-`../release.tf`); they are generated output, not source.
+its own. Terraform writes the build artifacts `forms-api.zip` and
+`release-api.zip` here (`data.archive_file` in `../main.tf` and `../release.tf`); they are generated output, not source.
 
 The functions are independent: they share no code and run under separate IAM
-roles. `forms-api` and `release-api` have their own `package.json` and lockfile;
-`redirect-origin` has no dependencies.
+roles. Each has its own `package.json` and lockfile.
 
 ## Subdirectories & Boundaries
 
@@ -24,13 +22,9 @@ roles. `forms-api` and `release-api` have their own `package.json` and lockfile;
     [./forms-api/native-domexception/EGM.md](./forms-api/native-domexception/EGM.md) -
     Local replacement for the npm package `node-domexception` that exports the
     Node.js built-in `DOMException`; shipped inside the forms-api zip.
-- redirect-origin: `index.mjs` and its test. A Lambda@Edge origin-request
-  function on both distributions. When CloudFront asks the redirect origin for a
-  missing page, it changes `/<folder>/build/` or `/<folder>/override/` to
-  `/<folder>/redirect/`.
 - release-api: [./release-api/EGM.md](./release-api/EGM.md) - Authenticated
   (IAM-invoked, no Function URL) release control. Exports `handler` from
   `index.mjs` and `createHandler` from `service.mjs`. Operation
   `release-snapshot` returns the current production release id and roster
-  location; `publish-page` verifies an override object, writes a CloudFront
-  KeyValueStore marker and invalidates the page paths.
+  location; `publish-page` verifies that the page file exists and invalidates
+  the page paths.

@@ -190,7 +190,7 @@ From `outputs.tf` (none is marked sensitive):
 - `forms_api_waf_web_acl_arn`. `[outputs.tf:output "forms_api_waf_web_acl_arn"]`
 - `alert_topic_arn` (null when no alert endpoint is configured). `[outputs.tf:output "alert_topic_arn"]`
 - `submission_notifications_enabled` (bool). `[outputs.tf:output "submission_notifications_enabled"]`
-- `site_redirects_kvs_arn`, `preview_redirects_kvs_arn`. `[outputs.tf:output "site_redirects_kvs_arn"]` `[outputs.tf:output "preview_redirects_kvs_arn"]`
+- `site_redirects_kvs_arn`. `[outputs.tf:output "site_redirects_kvs_arn"]`
 - `sentry_org`, `sentry_project`. `[outputs.tf:output "sentry_org"]` `[outputs.tf:output "sentry_project"]`
 
 From `release.tf`:
@@ -225,9 +225,8 @@ Storage and encryption:
   `site`, `preview`. `[main.tf:resource "aws_s3_bucket_policy" "terraform_state_tls_only"]` `[main.tf:resource "aws_s3_bucket_policy" "preview"]`
 - `aws_kms_key` and `aws_kms_alias`: `forms_drafts`, `forms_submissions`,
   `forms_drafts_preview`, `forms_submissions_preview`, with key rotation on. `[main.tf:resource "aws_kms_key" "forms_drafts_preview"]` `[main.tf:enable_key_rotation]`
-- `aws_s3_object.preview_entrypoint`: `index.html`, `pr-13/index.html` and
-  `404.html` at the preview bucket root. The router never serves the first two;
-  `404.html` is the preview distribution's not-found page. `[preview-entrypoints.tf:resource "aws_s3_object" "preview_entrypoint"]`
+- `aws_s3_object.preview_entrypoint`: `index.html` and `404.html` at
+  the preview bucket root. The router never serves the first; `404.html` is the preview distribution's not-found page. `[preview-entrypoints.tf:resource "aws_s3_object" "preview_entrypoint"]`
 
 Compute:
 
@@ -265,20 +264,19 @@ Identity:
 - `aws_iam_openid_connect_provider.github` (only when no existing provider ARN
   is supplied). `[main.tf:resource "aws_iam_openid_connect_provider" "github"]`
 - `github_actions` policy statements: `S3CreateBucket`, `StateBucketAccess`,
-  `DeploymentBucketsAccess`, `CloudFrontAccess`,
-  `CloudFrontKeyValueStorePreviewAccess`, `AcmAccess`, `Route53Access`,
-  `WafReadAccess`. `[main.tf:CloudFrontKeyValueStorePreviewAccess]` `[main.tf:WafReadAccess]`
+  `DeploymentBucketsAccess`, `CloudFrontAccess`, `AcmAccess`, `Route53Access`,
+  `WafReadAccess`. `[main.tf:WafReadAccess]`
 - `intake_news` trust: GitHub OIDC, subject limited to the `intake`
   repository's `main` branch. `[release.tf:/intake:ref:refs/heads/main]`
-- `release_api` role policy: KeyValueStore `GetKey`, `DescribeKeyValueStore`
-  and `UpdateKeys` on the production `site_redirects` store, `s3:GetObject` on
-  `*/override/*` in the site bucket, and `cloudfront:CreateInvalidation` on the
-  production distribution. `[release.tf:cloudfront-keyvaluestore:UpdateKeys]` `[release.tf:cloudfront:CreateInvalidation]`
+- `release_api` role policy: KeyValueStore `GetKey` on the production
+  `site_redirects` store, `s3:GetObject` on `*/index.html` in the site bucket, and `cloudfront:CreateInvalidation` on the
+  production distribution. `[release.tf:cloudfront-keyvaluestore:GetKey]` `[release.tf:cloudfront:CreateInvalidation]`
 - `intake_news` role policy: `lambda:InvokeFunction` on the release API,
   `s3:ListBucket` on the site and production release-data buckets,
-  `s3:GetObject` on `*/build/*` and `*/override/*` in the site bucket and on
+  `s3:GetObject` on `*/index.html` in the site bucket,
+  `s3:GetObject` on
   `builds/*/data/*` and `com/serpapi/landing-page-search/*` in the production
-  release-data bucket, `s3:PutObject` on `*/override/*` in the site bucket and
+  release-data bucket, `s3:PutObject` on `*/index.html` in the site bucket and
   on the same two release-data paths (with an explicit deny for
   `builds/*/data/dynamic.json`), and `cloudfront:GetInvalidation` on the
   production distribution. `[release.tf:lambda:InvokeFunction]` `[release.tf:com/serpapi/landing-page-search]` `[release.tf:actions = ["s3:PutObject"]]` `[release.tf:cloudfront:GetInvalidation]`
@@ -295,8 +293,8 @@ Edge and network:
   serves only `*.preview.<domain>`. `[main.tf:concat([var.domain_name], local.certificate_san_names)]` `[main.tf:preview_distribution_aliases         = [local.preview_wildcard_domain]]` `[main.tf:Managed-CachingDisabled]` `[main.tf:resource "aws_cloudfront_distribution" "site"]` `[main.tf:resource "aws_cloudfront_distribution" "preview"]` `[main.tf:path_pattern]`
 - `aws_cloudfront_function`: `index_rewrite` and `preview_router` (both the
   rendered `functions/router.js`), and `viewer_response`. `[main.tf:shared_router_code]` `[main.tf:resource "aws_cloudfront_function" "viewer_response"]`
-- `aws_lambda_function.redirect_origin` in us-east-1, with its role and log policy. `[main.tf:resource "aws_lambda_function" "redirect_origin"]`
-- `aws_cloudfront_key_value_store`: `site_redirects`, `preview_redirects`. `[main.tf:resource "aws_cloudfront_key_value_store" "site_redirects"]` `[main.tf:resource "aws_cloudfront_key_value_store" "preview_redirects"]`
+- `aws_cloudfront_key_value_store.site_redirects`: holds only `current`, the
+  release production serves. `[main.tf:resource "aws_cloudfront_key_value_store" "site_redirects"]`
 - `aws_cloudfront_origin_access_control.site` and
   `aws_cloudfront_response_headers_policy.site_security_headers` (CSP,
   Permissions-Policy, HSTS, frame, referrer, content-type-options,
@@ -361,7 +359,6 @@ GitHub:
   set `GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`,
   `RECAPTCHA_SITE_KEY`, and for production only `SENTRY_ORG` and
   `SENTRY_PROJECT`. `[main.tf:github_environment_variable_bindings]` `[main.tf:PUBLIC_SENTRY_ENVIRONMENT]`
-- `github_actions_environment_variable.preview_kvs_arn` (`KVS_ARN_PREVIEW`). `[main.tf:KVS_ARN_PREVIEW]`
 - `github_actions_environment_secret.sentry_auth_token` (production only, when
   a token is supplied). `[main.tf:resource "github_actions_environment_secret" "sentry_auth_token"]`
 - `github_repository.merge_policy` for a fixed set of repositories: squash
@@ -448,22 +445,17 @@ calls it.
 - `forms_readonly` can list, read and decrypt submissions only; it has no
   access to drafts and no write access. `[main.tf:DecryptSubmissionObjects]`
 - The site and preview bucket policies grant read access only to CloudFront,
-  only for `*/build/*`, `*/override/*` and `404.html`, and only from that
-  bucket's own distribution. Roles in the account also read these buckets
+  and only from that bucket's own distribution. Roles in the account also read these buckets
   through their own IAM policies: `github_actions` (both buckets), and
   `intake_news` and `release_api` (site bucket). `[main.tf:AllowCloudFrontServicePrincipalReadOnly]` `[main.tf:AllowPreviewCloudFrontServicePrincipalReadOnly]` `[main.tf:DeploymentBucketsAccess]` `[release.tf:data "aws_iam_policy_document" "release_api"]` `[release.tf:data "aws_iam_policy_document" "intake_news"]`
 - Release-data buckets are never CloudFront origins. `[release.tf:Page records and acquisition evidence are never CloudFront origins.]`
 - The release API has no Function URL; it is invoked through the Lambda API. `[release.tf:There is no Function URL.]`
-- `intake_news` may write overrides and release data but is explicitly denied
+- `intake_news` may replace pages and write release data but is explicitly denied
   writing `builds/*/data/dynamic.json`. `[release.tf:data/dynamic.json"]`
 - The GitHub Actions role may be assumed only with audience
   `sts.amazonaws.com` and a subject in the configured repository. `[main.tf:GitHubActionsOidcAssumeRole]` `[main.tf:github_repo_sub]`
-- CI has KeyValueStore data access to the preview store only; the production
-  store controls live-site routing and is excluded. `[main.tf:CloudFrontKeyValueStorePreviewAccess]`
-- `KVS_ARN_PREVIEW` is published to GitHub only after the role policy that
-  grants the store access exists. `[main.tf:depends_on = [aws_iam_role_policy.github_actions_permissions]]`
+- CI has no KeyValueStore data access; the store controls live-site routing.
 - Only the preview distribution sends `X-Robots-Tag: noindex, nofollow`, through `aws_cloudfront_response_headers_policy.preview_security_headers`. `[main.tf:resource "aws_cloudfront_response_headers_policy" "preview_security_headers"]`
-- On both distributions the default behavior uses an origin group: the site bucket, then, on 403 or 404, the redirect origin. `[main.tf:page-or-redirect]`
 - One router template and one response headers policy serve both
   distributions, so a change to either affects production and preview
   together. `[main.tf:shared_router_code]`

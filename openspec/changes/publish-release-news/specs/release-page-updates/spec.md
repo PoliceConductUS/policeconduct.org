@@ -2,12 +2,12 @@
 
 ### Requirement: Regenerate a page from its original release and saved parts
 
-The publisher SHALL merge new data into the selected release's saved object, apply every keyed part to the original release HTML and publish a complete replacement at the corresponding path. The original page SHALL be its only source from the build. Each entry SHALL identify its target, a template taken from the original page, and its rendering data.
+The publisher SHALL merge new data into the selected release's saved object, apply every keyed part to the latest HTML of the page and publish a complete replacement at the corresponding path. The page SHALL be its only source from the build. Each entry SHALL identify its target, a template taken from the original page, and its rendering data.
 
 #### Scenario: First update to a page
 
 - **WHEN** the daily Action updates a page that has no saved object under `builds/<release-id>/data/`
-- **THEN** it reads the baseline from the news items in the original page `<release-id>/build<path>index.html`
+- **THEN** it reads the baseline from the news items in the page `<release-id><path>index.html`
 - **AND** the published page contains those items and the new article once each
 
 #### Scenario: Second update changes a different part
@@ -129,45 +129,51 @@ The website SHALL embed its release identity in each built form and submit it as
 
 ### Requirement: Publish a page only for the current release
 
-The release-api `publish-page` operation SHALL write an `o:` marker and invalidate paths only for the release that KVS `current` selects, and only after the override object exists.
+The release-api `publish-page` operation SHALL invalidate paths only for the release that KVS `current` selects, and only when the page file exists.
 
 #### Scenario: The named release is not current
 
 - **WHEN** `publish-page` names a release other than `current`
-- **THEN** it fails, and no marker or invalidation is written
+- **THEN** it fails, and nothing is invalidated
 
-#### Scenario: The override object is missing
+#### Scenario: The page file is missing
 
-- **WHEN** `publish-page` is called and `<release-id>/override<path>index.html` does not exist
-- **THEN** no `o:` marker is written
+- **WHEN** `publish-page` is called and `<release-id><path>index.html` does not exist
+- **THEN** it fails, and nothing is invalidated
 
-### Requirement: Serve the override when present
+### Requirement: An update replaces the page in place
 
-The router SHALL serve `<release-id>/override<path>index.html` when the `o:<release-id>:<path>index.html` marker exists for the selected release, and `<release-id>/build<path>index.html` otherwise.
+The daily Action SHALL write an updated page at `<release-id><path>index.html`, only where the release has a page. It SHALL start from the latest page, replace each saved part in full, and write only if the page has not changed since it was read.
 
-#### Scenario: A page has an override
+#### Scenario: Repeated updates
 
-- **WHEN** `o:<release-id>:<path>index.html` exists for the selected release
-- **THEN** the router serves `<release-id>/override<path>index.html`
+- **WHEN** the daily Action updates a page it already updated
+- **THEN** each part shows exactly its saved data, with nothing repeated
+- **AND** the rest of the page is unchanged
 
-#### Scenario: A page has no override
+#### Scenario: The page changed during the update
 
-- **WHEN** no `o:` marker exists for the path in the selected release
-- **THEN** the router serves `<release-id>/build<path>index.html`
+- **WHEN** the page changed after the daily Action read it
+- **THEN** the write is refused, and the daily Action reads the page and its data again
+
+#### Scenario: The path is a redirect or has no file
+
+- **WHEN** the path has no page in the release
+- **THEN** the update fails and nothing is written
 
 ### Requirement: Refresh cached pages on publication
 
-Publishing an override SHALL make the next request for that canonical path return the newest override.
+Publishing an updated page SHALL make the next request for that canonical path return the newest page.
 
 #### Scenario: The original was cached
 
-- **WHEN** a path's original was cached and then an override is published
-- **THEN** the next request returns the override
+- **WHEN** a path's original was cached and then an updated page is published
+- **THEN** the next request returns the updated page
 
-#### Scenario: A later override replaces an earlier one
+#### Scenario: A later update replaces an earlier one
 
-- **WHEN** a path's first override was cached and a second override is published
-- **THEN** the next request returns the second override
+- **WHEN** a path's first updated page was cached and a second one is published
+- **THEN** the next request returns the second one
 
 ### Requirement: Publish to one release
 
@@ -176,7 +182,7 @@ The daily Action SHALL publish every destination of a run to the release it pinn
 #### Scenario: Promotion changes `current` during a run
 
 - **WHEN** promotion changes `current` while the daily Action is publishing
-- **THEN** `publish-page` rejects the old release, and that run writes no marker for the new release
+- **THEN** `publish-page` rejects the old release, and that run changes no page of the new release
 
 #### Scenario: The pinned release is no longer current
 
@@ -220,17 +226,17 @@ The release-api `release-snapshot` operation SHALL report the release that the p
 - **THEN** its `releaseId` equals the KVS `current` value that the production router uses
 - **AND** it returns the build artifact location `builds/<release-id>/build/` in the release data bucket and no roster
 
-### Requirement: The daily Action writes only its own prefixes
+### Requirement: The daily Action writes only pages and its own records
 
-The daily Action SHALL write only `<release-id>/override/`, `builds/<release-id>/data/` and `com/serpapi/landing-page-search/`. It SHALL read the build's output from `<release-id>/build/` and `builds/<release-id>/build/` and SHALL NOT write either. The `intake_news` role SHALL deny writes to `builds/*/build/*` and `*/build/*`.
+The daily Action SHALL write only page files in `<release-id>/`, `builds/<release-id>/data/` and `com/serpapi/landing-page-search/`. The `intake_news` role SHALL allow site writes only to `*/index.html` and SHALL deny writes to `builds/*/build/*`.
 
 #### Scenario: The daily Action tries to write a build prefix
 
-- **WHEN** the `intake_news` role puts an object under `builds/<release-id>/build/` or `<release-id>/build/`
+- **WHEN** the `intake_news` role puts an object under `builds/<release-id>/build/`
 - **THEN** the write is denied
 
 #### Scenario: The daily Action needs the roster
 
 - **WHEN** the daily Action needs profile paths, names or assignments for a release
-- **THEN** it reads them from the original pages in `<release-id>/build/`
+- **THEN** it reads them from the original pages in `<release-id>/`
 - **AND** it reads no build-written roster

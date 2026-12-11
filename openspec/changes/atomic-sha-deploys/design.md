@@ -6,22 +6,22 @@
 
 - **Preview**: a build of an open PR, served at `pr-<N>.preview.<domain>` from the folder `pr-<N>/` in the preview site bucket. Not a release.
 - **Release**: a published build of a commit on `main`, stored as a folder in the production site bucket. Not every `main` commit is released.
-- **Promote**: write the production `current` key so `www` and the apex serve a chosen release. A preview deploy updates `pr-<N>/build/` in place and writes no selection key.
+- **Promote**: write the production `current` key so `www` and the apex serve a chosen release. A preview deploy updates `pr-<N>/` in place and writes no selection key.
 - **Release ID**: the full 40-character commit of any build (`.release/id`, `RELEASE_ID`). It names the production folder and the private `builds/<release-id>/` folder of every build.
 - **Folder** (`<folder>`): the top-level folder a host serves. It is the release ID in the production site bucket and the host label, such as `pr-58`, in the preview site bucket.
 - **Release data bucket**: the private bucket that holds `builds/<release-id>/build/` (build-owned: the completion marker `release.json` and any build artifacts for the daily job) and `builds/<release-id>/data/` (daily job only). There is one per distribution; the preview one holds only preview builds' files.
-- **Override**: a page the release API publishes into `<release-id>/override/` after the release is promoted.
+- **Replaced page**: a page the daily job writes over the built page, at the same file name. S3 keeps the built page as an earlier version of that file.
 - **Page in the target**: a path whose HTML file is in the target build's `dist/`.
 - **Aged out** (`aged_out`): the status of a `page_path` row for a page intake no longer publishes, for example because its agency is no longer selected. The site does not build the page.
-- **Redirect file**: an empty S3 object in `<folder>/redirect/` that holds the new path of an old URL in its metadata.
-- **Release API**: the `release_api` Lambda (`infrastructure/bootstrap-policeconduct/lambdas/release-api/`, defined in `release.tf`), with operations `release-snapshot` and `publish-page`. The daily job calls it.
-- **Intake**: the separate data-import application that loads the site's database. The **daily job** is intake's daily news job (`.github/workflows/discover-news.yml` in the intake repository). It writes `builds/<release-id>/data/` and publishes overrides through the release API.
+- **Redirect file**: an empty S3 object at an old path in `<folder>/`. Its metadata holds the new path.
+- **Release API**: the `release_api` Lambda (`infrastructure/bootstrap-policeconduct/lambdas/release-api/`, defined in `release.tf`), with operations `release-snapshot` and `publish-page`. `publish-page` checks that the page is in the live release and clears its cached copies. The daily job calls it.
+- **Intake**: the separate data-import application that loads the site's database. The **daily job** is intake's daily news job (`.github/workflows/discover-news.yml` in the intake repository). It writes `builds/<release-id>/data/` and replaces pages in the live release.
 
 These terms are the owner's (Terms, `.egm-reviews/owner-decisions-round1.md`).
 
-## Current deploy model (baseline, shipped)
+## Deploy model before this change (baseline)
 
-This change starts from the deploy model already in the repository:
+This change starts from the deploy model on `main`. "One folder" below replaces its folder layout, override keys and redirect keys:
 
 - `npm run deploy -- <environment> [--skip-build] [--dry-run]` (`scripts/deploy.sh`) builds the current commit, runs `npm run validate:redirects`, and calls `scripts/upload-release.sh`.
 - The release ID is the full current commit of a clean working tree (`scripts/build-release.mjs`). Site files go to `<folder>/build/`. A production upload uses `--no-overwrite`; a preview upload uses `--delete`. Today the build also uploads its page data, roster and aliases to `<release data bucket>/builds/<release-id>/data/`, with `dynamic.json` uploaded last as the completion marker. This change replaces that (see "Build and daily storage").
@@ -41,10 +41,11 @@ A build folder `<release-id>/build/` changes only when the same commit is rebuil
 
 - Record the shipped deploy model as the baseline, in the project's terms.
 - Let a commit be redeployed against newer data into its same release folder, and record the data version the build read.
-- Keep every release folder. Closing a PR removes exactly its `pr-<N>/` folder and override keys.
-- Document that overrides stay with their release.
+- Keep every release folder. Closing a PR removes exactly its `pr-<N>/` folder.
+- Keep replaced pages with their release.
 - Move the route coverage rule into `shared-redirects`, checked against the redirect build's output.
-- Serve redirects from redirect files in `<folder>/redirect/` instead of KVS `r:` keys, derived each time by a separate redirect build that compares the `www` sitemap with a target release or open-PR preview.
+- Hold everything a host serves in one folder: pages, replaced pages and redirect files. Adding or removing a PR or a release changes only files in S3.
+- Serve redirects from redirect files instead of KVS `r:` keys, derived each time by a separate redirect build that compares the `www` sitemap with a target release or open-PR preview.
 
 ## Non-Goals
 
@@ -55,31 +56,51 @@ A build folder `<release-id>/build/` changes only when the same commit is rebuil
 - The intake database handoff (intake's work).
 - Redirects for changed slugs. Published slugs never change.
 
+## One folder
+
+Owner decision, 2026-12-10. It replaces the sibling `build/`, `override/` and `redirect/` folders of 2026-11-22.
+
+A host serves one folder: `<commit>/` for a release, `pr-<N>/` for a preview. A file's key is the folder plus the requested path:
+
+| Request                    | File                         |
+| -------------------------- | ---------------------------- |
+| `pr-58.preview…/about/`    | `pr-58/about/index.html`     |
+| `<commit>.release…/about/` | `<commit>/about/index.html`  |
+| `www…/about/`              | `<current>/about/index.html` |
+
+Three things write to the folder, and the file at a path is one of these:
+
+- **A page or asset** the build uploaded.
+- **A page the daily job replaced**, at the same key. Both site buckets keep every version of a file, so the replaced page can be restored.
+- **A redirect file**, only at a path that has no page (see "Redirect files").
+
+A path with no file gets the 404 page. Each request is one S3 read. The router adds the folder name and looks up nothing else. The production key value store holds one key, `current`. The preview distribution has no store.
+
+Owner requirements this meets (2026-12-10): deleting one folder removes everything a PR or release has; adding one needs uploads only, no infrastructure change; nothing is stored twice; no store records which pages were replaced; no Lambda runs between CloudFront and S3.
+
 ## Rebuilding a commit against newer data
 
 The release ID stays the full 40-character commit. A rebuild of the same commit against newer data goes to the same folder.
 
 - The build records the data version it read (see "Data version" below). Every page carries it, and `.release/source.json` records it as `dataVersion`, beside `commit`, `branch` and `pr`. `scripts/build-release.mjs` writes the same four values to `.release/build/release.json`, which is uploaded last as the completion marker (see "Build and daily storage").
-- `scripts/upload-release.sh` replaces the build-owned files instead of skipping existing ones. It syncs `dist/` to `<folder>/build/` and `.release/build/` to `builds/<commit>/build/` without `--no-overwrite` and with `--delete`, so changed files are replaced and files the new build no longer produces are removed. Those two prefixes then equal the latest build.
-- `--delete` applies only to those two build-owned prefixes. No upload names `<folder>/override/`, `<folder>/redirect/` or `builds/<commit>/data/`.
+- `scripts/upload-release.sh` makes the folder equal to the new build. It syncs `dist/` to `<folder>/` and `.release/build/` to `builds/<commit>/build/` without `--no-overwrite` and with `--delete`, so changed files are replaced and files the new build no longer produces are removed.
+- The sync also removes the folder's redirect files and replaces the pages the daily job wrote. The deploy writes the redirect files again at once. The daily job replaces its pages again on its next run (owner decision, 2026-12-10: a rebuild can drop daily pages). No upload names `builds/<commit>/data/`.
 - `release.json` is uploaded last. The `.release/build/` sync excludes it, so `--delete` does not remove it; the last step replaces it.
 - A rerun with `--skip-build` resumes an interrupted upload: sync uploads only files that differ.
 - A `prod` deploy writes only the production buckets, and a preview deploy only the preview buckets.
 - `scripts/release-files.mjs --verify` keeps its check that the release ID and `.release/source.json` `commit` equal the current commit. Its completion inventory covers `dist/` and `.release/build/`.
-- `promote.sh` checks `builds/<id>/build/release.json` (task 2.7). The release API routing needs no change. Redirects move to their own folder (see "Redirect build").
+- `promote.sh` checks `builds/<id>/build/release.json` (task 2.7). The release API routing needs no change.
 - Existing release folders are already named by the bare commit. Nothing is migrated.
 
 ## Build and daily storage
 
-Owner decision, 2026-11-22: a rebuild of a commit cannot and will not overwrite anything the daily job generated. The build does not upload the data it used; the daily job has no access to it and rebuilds pages from the original page.
+The build does not upload the data it used; the daily job has no access to it and rebuilds pages from the built page (owner decision, 2026-11-22).
 
-| Bucket       | Prefix                   | Owner          | Rebuild                        |
-| ------------ | ------------------------ | -------------- | ------------------------------ |
-| site         | `<folder>/build/`        | build          | replaced, `--delete`           |
-| site         | `<folder>/override/`     | daily job      | never written, deleted or read |
-| site         | `<folder>/redirect/`     | redirect build | never written, deleted or read |
-| release data | `builds/<commit>/build/` | build          | replaced, `--delete`           |
-| release data | `builds/<commit>/data/`  | daily job      | never written, deleted or read |
+| Bucket       | Prefix                   | Written by                                           | Rebuild                        |
+| ------------ | ------------------------ | ---------------------------------------------------- | ------------------------------ |
+| site         | `<folder>/`              | build, then redirect build; daily job replaces pages | replaced, `--delete`           |
+| release data | `builds/<commit>/build/` | build                                                | replaced, `--delete`           |
+| release data | `builds/<commit>/data/`  | daily job                                            | never written, deleted or read |
 
 - `builds/<commit>/build/` holds only build-specific artifacts meant for the daily job, plus `release.json`. Today `release.json` is the only file. A later change may add artifacts such as templates there.
 - `release.json` is `{commit, branch, pr, dataVersion}`. It is uploaded last. Its presence marks a complete release for `promote.sh`, the Forms API release check (`publish-release-news` task 7.11).
@@ -103,16 +124,16 @@ Owner decision, 2026-11-20 to 2026-11-22 ("Later decisions", `.egm-reviews/owner
 
 The router serves any `<label>.preview.<domain>` from the folder `<label>/` in the preview site bucket, as the routing doc states. A PR preview uses the label `pr-<N>`. Whether `scripts/deploy.sh` keeps accepting `PREVIEW_NAME` for other labels is an open question below.
 
-## Overrides stay with their release
+## Replaced pages stay with their release
 
-The router looks up `o:<release-id>:<path>` for the promoted release only. A new release starts with no overrides; its build renders the same content from data, and the release API publishes new overrides to it. Promoting an earlier release serves that release's own overrides. Promotion does not copy overrides between releases (owner decision Q6, `.egm-reviews/owner-decisions-round1.md`).
+The daily job replaces pages in the release `www` serves. The replacement is a file in that release's folder, so a new release starts without it and promoting an earlier release serves that release's own pages. Promotion copies nothing between releases (owner decision Q6, `.egm-reviews/owner-decisions-round1.md`).
 
-A rebuild of the same commit keeps that release's overrides. Each override keeps the `data-data-version` of the build it was rendered from until the daily job publishes that page again from the rebuilt original (owner, 2026-11-20 to 2026-11-22: override pages keep their release's data version).
+The daily job reads the latest page, rebuilds its news section from the saved page data and writes the page back only if it has not changed since it was read (owner decision, 2026-12-10). Earlier S3 versions are a backup; nothing reads them.
 
 ## Lifecycle
 
 - Release folders in the production site bucket and their production release data (`builds/<release-id>/build/` and `builds/<release-id>/data/`) are kept forever (owner decision Q7, `.egm-reviews/owner-decisions-round1.md`). `scripts/manage-release.mjs` no longer deletes a production release folder.
-- When a PR closes, `scripts/cleanup-preview.mjs` deletes exactly the `pr-<N>/` folder in the preview site bucket, which holds its build, overrides and redirect files, and its `o:pr-<N>:` keys, then invalidates the preview distribution. Other previews and the private `builds/<commit>/` records stay. This is shipped; this change only removes its `r:` key deletion once no `r:` keys are left.
+- When a PR closes, `scripts/cleanup-preview.mjs` deletes exactly the `pr-<N>/` folder in the preview site bucket, which holds everything the preview serves, then invalidates the preview distribution. Other previews and the private `builds/<commit>/` records stay.
 - `npm run deploy:delete` is removed (task 4.2).
 
 ## Route coverage
@@ -139,9 +160,8 @@ Every `www` sitemap path has one of five outcomes in the target build:
 Owner decisions, 2026-11-22 and 2026-12-10 ("Redirect layer" and its correction, `.egm-reviews/owner-decisions-round1.md`):
 
 - A separate redirect build compares the `www` sitemap with a target and derives the full redirect set every time. Nothing is committed.
-- It writes only redirect files, to `<folder>/redirect/` in the target's site bucket. `<folder>` is the full commit for a release and `pr-<N>` for a preview.
-- `<folder>/build/` (release build), `<folder>/override/` (daily job) and `<folder>/redirect/` (redirect build) are three independent sibling folders. No writer touches another's folder.
-- CloudFront checks the redirect folder last, through an origin group, only when the page would be a 404.
+- It writes only redirect files, at their old paths in `<folder>/` in the target's site bucket. `<folder>` is the full commit for a release and the host label, such as `pr-58`, for a preview.
+- It never writes a path that has a page (see "Coverage check").
 
 ### Page identity
 
@@ -156,15 +176,15 @@ Each page names the record it shows, in its ld+json, so a later redirect build c
 
 One script, `scripts/build-redirects.mjs`, exposed as two npm scripts. With `--derive` it stops after step 5; with `--write` it runs only step 6.
 
-- `npm run redirects:build -- [<commit>]` targets a release. The default is the tip of `origin/main`. It writes `<commit>/redirect/` in the production site bucket.
-- `npm run redirects:build:preview -- <pr-number>` targets an open PR's preview. It writes `pr-<N>/redirect/` in the preview site bucket and never touches the production bucket.
+- `npm run redirects:build -- [<commit>]` targets a release. The default is the tip of `origin/main`. It writes to `<commit>/` in the production site bucket.
+- `npm run redirects:build:preview -- <label>` targets a preview folder, such as `pr-58`. It writes to that folder in the preview site bucket and never touches the production bucket.
 
-The target must be the local build: `dist/` and `.release/page-path.json`, with `.release/source.json` naming the target commit. For a preview, the target commit is the checkout's `HEAD`, and `https://pr-<N>.preview.policeconduct.org/` must serve that commit in `data-release-id`. Anything else stops the command before it writes. Reading a target from its release host (owner decision, 2026-11-22) is task 7.14, after release hosts are live.
+The target must be the local build: `dist/` and `.release/page-path.json`, with `.release/source.json` naming the target commit. For a preview, the target commit is the checkout's `HEAD`. Before it writes, the command reads the `build-commit` metadata of `<folder>/404.html`, which every upload sets and the daily job never replaces. Another commit, or no file, stops the command. Reading a target from its release host (owner decision, 2026-11-22) is task 7.14, after release hosts are live.
 
 It reads from `www`:
 
 - the sitemap;
-- `/_redirect-map.json`, the redirects `www` serves now. The current production build publishes this file from its `build/` folder. Every later release publishes it from its `redirect/` folder, at the same URL. So the first run and every later run read the same thing the same way;
+- `/_redirect-map.json`, the redirects `www` serves now. The current production build publishes this file. Every later release publishes the list its redirect build wrote, at the same URL. So the first run and every later run read the same thing the same way;
 - each old page it must resolve.
 
 Steps:
@@ -187,56 +207,41 @@ Steps:
 
 A comparison on 2026-12-10 of `www`'s list and sitemap with this branch's last build gave 25,647 redirects, all carried, and 179 missing paths: 160 exclusions and 19 aged-out pages. With that data no old page is read and nothing is asked.
 
-The command prints the number of redirects carried, added, re-pointed and dropped, the paths with no target by reason, and, after writing, the files written and deleted. The saved file holds the set, the paths with no target, and the redirects re-pointed and dropped. It never reads or writes the database or the intake workspace, and never names `<folder>/build/` or `<folder>/override/` in a bucket call.
+The command prints the number of redirects carried, added, re-pointed and dropped, the paths with no target by reason, and, after writing, the files written and deleted. The saved file holds the set, the paths with no target, and the redirects re-pointed and dropped. It never reads or writes the database or the intake workspace.
 
 ### Redirect files
 
-A redirect file is an empty S3 object whose user metadata `redirect-location` holds the target path. Its key is `<folder>/redirect/` plus the file name the router asks for: `/a/b/` and `/a/b` become `a/b/index.html`, and `/a/b.xml` stays `a/b.xml` (`scripts/redirect-object-key.mjs`).
+A redirect file is an empty S3 object whose user metadata `redirect-location` holds the target path. Its key is `<folder>/` plus the file name the router asks for: `/a/b/` and `/a/b` become `a/b/index.html`, and `/a/b.xml` stays `a/b.xml` (`scripts/redirect-object-key.mjs`).
 
 Paths start with one `/`, end in `/` unless the last segment holds a `.`, and hold only printable ASCII without whitespace, `%`, `?`, `#` or `\`, because S3 metadata cannot carry other characters. A path that breaks a rule stops the command before it writes.
 
-`<folder>/redirect/_redirect-map.json` lists the full set, in the format the site already publishes: `{ "generatedAt", "redirects": [{ "from", "to", "status": 301 }] }`.
+`<folder>/_redirect-map.json` lists the full set, in the format the site already publishes: `{ "generatedAt", "redirects": [{ "from", "to", "status": 301 }] }`.
 
 The command writes in this order and stops when a call still fails after the SDK's retries:
 
 1. Put every redirect file, with `Content-Type: text/html; charset=utf-8` and `Cache-Control: no-cache`.
-2. List the folder and delete each key the set does not hold, except `_redirect-map.json`.
+2. Delete the files of the redirects that the folder's earlier `_redirect-map.json` lists and the set does not hold. The folder also holds the pages, so nothing else is deleted.
 3. Put `_redirect-map.json` last. On the first run for a folder, the list exists only if every redirect file was written.
 
 A rerun writes every file again. If a rerun stops early, the folder holds a mix of old and new files and still has the earlier list. Run the command again to repair it. Objects are written through `@aws-sdk/client-s3`, which the Lambdas in this repository already use, because `aws s3 sync` cannot set a different target on each file.
 
 ### Serving
 
-Each distribution gets a second S3 origin and an origin group:
-
-- The primary origin is the site bucket, as today.
-- The redirect origin is the same bucket with the same origin access control and one custom header, `x-site-origin: redirect`.
-- The origin group fails over from the first to the second on 403 and 404. The default cache behavior targets the group. `/api/*` does not change.
-
-CloudFront sends the failover request with the same path as the first one, and an origin's `origin_path` only adds fixed text in front of it. Neither can turn `pr-58/build/a/index.html` into `pr-58/redirect/a/index.html`. A Lambda@Edge origin-request function does that (`infrastructure/bootstrap-policeconduct/lambdas/redirect-origin/index.mjs`):
-
-- If the request's origin carries `x-site-origin: redirect`, replace `/<folder>/build/` or `/<folder>/override/` at the start of the URI with `/<folder>/redirect/`.
-- Otherwise return the request unchanged.
-
-The function runs each time CloudFront asks S3 for a file. Files are sent with `no-cache`, so it runs on most requests. It runs twice when the file is missing. It holds no state and calls nothing.
-
-AWS documents that the function runs again for the failover request, that it can read the origin's custom headers and that it can change the URI. AWS does not document whether the S3 signature covers the changed URI. Task 7.1 tests this on the preview distribution with one redirect file. No later task starts until it passes. If it fails, stop and report to the owner.
+The router turns a request into one file name, and CloudFront reads that file from the site bucket. For an `.html` file the router removes the `Range` header: a redirect file is empty, and S3 answers 416 to a byte range of an empty file. `/api/*` does not change.
 
 A viewer-response CloudFront Function (`functions/viewer-response.js`), one resource on both distributions, turns a response that has `x-amz-meta-redirect-location` into a 301. `location` is the header value plus the request's query string, with repeated values kept. It deletes the metadata header. It also deletes `etag` and `last-modified`: every redirect file is empty and so has the same ETag, and a browser that revalidates with it would keep an old target. CloudFront does not run the function when the origin answers 400 or above.
 
 A cache behavior allows one function per event, so `functions/viewer-response.js` replaces `functions/noindex.js`, which is deleted. The preview distribution gets its own response headers policy: the security headers both distributions send today plus `X-Robots-Tag: noindex, nofollow`. It covers every response except `/api/*`, including 404 pages and redirects.
 
-When the redirect file is missing too, the existing `custom_error_response` entries return `/404.html` with status 404, as today.
-
-S3 answers 403, not 404, for a missing file, because the bucket policies grant CloudFront `s3:GetObject` and no `s3:ListBucket`. Both policies add `<bucket>/*/redirect/*` to their allowed resources.
-
-A viewer cannot read a redirect file by its own path: the router answers 404 for `/<x>/redirect/`.
+When there is no file, the existing `custom_error_response` entries return `/404.html` with status 404, as today. S3 answers 403, not 404, for a missing file, because the bucket policies grant CloudFront `s3:GetObject` and no `s3:ListBucket`; the entries cover both. Both policies grant `<bucket>/*`.
 
 ### Router and removed code
 
-- The router drops `mappedTarget`, its `r:` lookup. It still reads `current` (production) and `o:` keys. A page or override always wins over a redirect.
-- `scripts/promote.sh` no longer copies `_redirect-map.json` or runs `load-redirects.mjs`. For `prod` it checks that `<commit>/redirect/_redirect-map.json` exists before it writes `current`, as it checks the build's own marker.
-- Deleted with their tests: `scripts/load-redirects.mjs`, `scripts/generate-redirect-map.mjs`, `scripts/workspace-redirects.mjs`. The build no longer writes `dist/_redirect-map.json`, so a request for `/_redirect-map.json` falls through to `<folder>/redirect/_redirect-map.json`. Nothing reads the intake workspace `redirects.json`; its entries are already in the list `www` serves.
+- The router drops `mappedTarget`, its `r:` lookup, and its `o:` lookup. It reads `current`, for production only.
+- The preview key value store, its CI permission and the `KVS_ARN_PREVIEW` repository variable are removed. `preview-entrypoints.tf` no longer writes `pr-13/index.html`, which would be a served page now.
+- The release API no longer writes a store key. Its role reads `current` and page files, and invalidates.
+- `scripts/promote.sh` no longer copies `_redirect-map.json` or runs `load-redirects.mjs`. It checks that `<folder>/_redirect-map.json` exists, as it checks the build's own marker, and for `prod` writes `current`.
+- Deleted with their tests: `scripts/load-redirects.mjs`, `scripts/generate-redirect-map.mjs`, `scripts/workspace-redirects.mjs`. The build no longer writes `dist/_redirect-map.json`, so `<folder>/_redirect-map.json` is always the list the redirect build wrote. Nothing reads the intake workspace `redirects.json`; its entries are already in the list `www` serves.
 
 ### Coverage check
 
@@ -250,42 +255,41 @@ A missing path whose page row is `published` fails unless it is in `route-absenc
 
 ### Order
 
-- `npm run deploy -- prod`: build, derive and check the redirect set (`scripts/build-redirects.mjs <commit> --derive`), upload the pages, write the checked set (`--write`), promote. The check needs only the local build and `www`, so a bad set stops the deploy before the 7.6 GB upload. The files are written after the pages they point to. `<commit>` is the one in `.release/id`. Rerun with `--skip-build`. `npm run deploy -- prod --dry-run` stops after the check.
-- `npm run deploy -- preview`: build and upload, with no coverage check. Then run `npm run redirects:build:preview -- <N>`, which checks and writes. The folder is stable, so redirects stay in place between pushes; rerun the command after a push that moves or removes pages.
+- `npm run deploy -- <environment>`: build, derive and check the redirect set (`scripts/build-redirects.mjs … --derive`), upload the pages, write the checked set (`--write`), then for `prod` promote. The check needs only the local build and `www`, so a bad set stops the deploy before the 7.6 GB upload. The files are written after the pages they point to. Rerun with `--skip-build`. `--dry-run` stops after the check.
+- `npm run redirects:build:preview -- <label>` repeats the derive, check and write steps for a folder that is already uploaded.
 - Closing a PR deletes `pr-<N>/`, which holds its redirects.
 - Promoting an earlier release serves the redirects in that release's own folder. A release uploaded before this change has no redirect files, though it may have a `_redirect-map.json` that the earlier `scripts/promote.sh` copied. It also has no `release.json`, so the new `scripts/promote.sh` refuses it (task 2.7).
 
 ### Cutover
 
-Before merge, task 7.1 applies only the preview distribution, its bucket policy, the log permission of the new function, and the resources they depend on, with `-target`. The plan also carries two preview changes of `release-hosts`: the bare `preview.<domain>` alias goes away and the preview forms function is updated. No production resource changes. The new function shares the Lambda limit with the production forms function, so the limit is raised before task 7.1.
+Before merge, only the preview distribution, its bucket policy and the resources they depend on are applied, with `-target`. The plan also carries two preview changes of `release-hosts`: the bare `preview.<domain>` alias goes away and the preview forms function is updated. No production resource changes. The preview store is deleted after the new router works. A named preview such as `gfn` is copied from `gfn/build/` to `gfn/` in the same step.
 
-After merge, follow plan.md, "Redirect cutover". Two applies: first the forms functions and the certificate, which work with the old release; then, after the deploy, everything else.
+After merge, follow plan.md, "Cutover".
 
-- **Raise the Lambda limit before any use.** This account allows 10 Lambda executions at a time in each Region, shared with the forms functions in us-east-1 (read 2026-12-10). CloudFront answers an error for a request it cannot run the function for. AWS's usual limit is 1,000.
-- **Deploy first, then apply.** `www` serves the old release and its `r:` keys until promotion. Old URLs return 404 from the promotion until the apply finishes, because the old router looks for `r:` keys the new release does not have. Applying first would break old URLs for the whole build and upload.
-- **Run no redirect build between the promotion and the end of the apply.** `www` cannot serve `/_redirect-map.json` until the origin group exists.
-- **Keep the `r:` keys until the owner closes the rollback window.** The previous router reads them.
-- **To roll back**, promote the earlier release with the previous `scripts/promote.sh`, then restore the routers and both distributions with the targeted apply in `openspec/changes/release-hosts/verify.md`, step 12. Both run from a worktree of the commit before the merge. Old URLs return 404 until that apply finishes. The new functions stay in place unused.
+- **Put the live release in the new layout first, then apply, then deploy.** The router on `www` reads `<current>/build/` and the `r:` keys; the new one reads `<current>/` and redirect files. With the live release present in both layouts, the router can change at any moment and `www` keeps serving the same pages and redirects. Deploying first would break every page on `www` until the apply.
+- **The copy is temporary in one direction only.** `<live>/build/` and the `r:` keys stay until the owner closes the rollback window, because the previous router reads them. Then both are deleted.
+- **To roll back**, restore the previous router with the targeted apply in `openspec/changes/release-hosts/verify.md`, step 12, and set `current` to the earlier release.
 
 ## Alternatives considered
 
-- One distribution vs two: two kept. Previews need their own certificate, bucket, KVS and `noindex` header.
+- One distribution vs two: two kept. Previews need their own certificate, bucket and `noindex` header.
 - Pointer promotion vs overwriting the bucket root: pointer kept. Rolling back is promoting an earlier release.
 - A new folder per rebuild (a version or data version in the release ID) vs the same folder: same folder chosen (owner decision Q4, corrected 2026-11-20, `.egm-reviews/owner-decisions-round1.md`). A folder per rebuild would give an atomic switch and keep the earlier build for rollback. It would change the release-ID contract in `scripts/build-release.mjs`, `scripts/release-files.mjs`, the Forms API release check and `<commit>.release` hosts. The same folder keeps the release ID equal to the commit, and the build records the data version it read.
 - Upload to a staging prefix, then switch: not chosen. The switch would need a second pointer per release, or a copy of the whole folder (about 7.6 GB per build), and Q4 keeps one folder per commit.
 - Newest row by `applied_at` vs the chain head: chain head chosen. `applied_at` defaults to the transaction start time (`now()`), so entries applied in one transaction share a timestamp. The chain is the order intake enforces.
 - Preview cleanup by a sweep of every folder no `current*` key names (owner decision, 2026-11-22) vs the exact `pr-<N>/` folder: exact folder. Preview keys stopped naming folders with the routing doc (2026-12-08), so the sweep would delete every open preview.
-- Copying overrides on promotion: not done. Each release renders its own content from data.
+- Copying replaced pages on promotion: not done. Each release renders its own content from data.
 - Redirects in the KVS (`r:` keys) vs redirect files: files chosen (owner decision, 2026-11-22). One release's keys fill most of the 5 MB store.
 - Astro `redirects` vs redirect files: Astro writes meta-refresh pages with status 200, not 301.
 - Expanding `/*` entries from database counts, or a retired prefix list in the router, vs no wildcards: no wildcards. One pattern sends many old URLs to one page, and the check cannot compare old and new URL by URL (owner decision, 2026-11-22, "wildcard patterns go away"). Old video URLs and old page numbers that no sitemap listed return 404.
 - A page map (old URL to record) vs reading the record from the old page: the old page. A map is a second copy of each URL's record that can drift from the page (owner decision, 2026-11-22, "no page map").
-- A redirect list committed in this repository, or redirect files written into `<folder>/build/` by the release build, vs a separate redirect build with its own sibling folder: the redirect build (owner decision "Redirect layer", 2026-11-22). A rebuild of a commit never touches its redirects, and the release build never depends on `www`.
-- Redirect lookup in the router (KVS keys or a HEAD per request) vs an origin group that checks `<folder>/redirect/` only for a missing page: origin group (same decision). A router lookup would add work to every request.
-- A top-level `redirect/<folder>/build/` folder reached with `origin_path = "/redirect"` and no edge function vs the sibling `<folder>/redirect/` with a Lambda@Edge rewrite: sibling (owner, 2026-11-22 and 2026-12-10). One folder then holds everything a host serves.
-- Setting the folder on each origin from the router (`updateRequestOrigin`, `createRequestOriginGroup`) vs Lambda@Edge: Lambda@Edge. The first changes only the primary origin of a group, and the second accepts no path per origin.
-- Failover on 404 only vs 403 and 404: both. S3 answers 403 for a missing file without `s3:ListBucket`.
-- Carry-forward by listing the served redirect folder and reading each object vs one published list: the list (owner decision, 2026-11-22, allowed either). `www` already publishes `/_redirect-map.json`, so the first run needs no special case and no run reads the production bucket. Listing needs one request per redirect, about 25,600. The list is written last.
+- A redirect list committed in this repository, or redirects written by the release build, vs a separate redirect build: the redirect build (owner decision "Redirect layer", 2026-11-22). The release build never depends on `www`.
+- One folder vs sibling `build/`, `override/` and `redirect/` folders: one folder (owner, 2026-12-10). With siblings, each request needs an ordered lookup, and every way to do it broke a requirement:
+  - A CloudFront origin group checks at most two places and sends the same path to both. Only the first origin's path can be set per request, so the second lookup needs a Lambda@Edge rewrite, which would run on nearly every page view.
+  - Store markers for replaced pages or redirects are a second record of what S3 already holds.
+  - A merged copy of the three folders stores the 7.6 GB build twice.
+- Rendering each update from the latest page vs from the built original: the latest page (owner, 2026-12-10). The news section is rebuilt in full from saved data, so both give the same section, and no version has to be tracked. Damage outside that section would stay until an earlier S3 version is restored or the release is rebuilt.
+- Carry-forward by reading each redirect file vs one published list: the list (owner decision, 2026-11-22, allowed either). `www` already publishes `/_redirect-map.json`, so the first run needs no special case and no run reads the production bucket. Listing needs one request per redirect, about 25,600. The list is written last.
 - Redirects on previews: served (owner decision, 2026-11-22). A PR shows the redirects it would get as a release.
 - A new committed file of retired URLs vs `route-absences.json`: `route-absences.json` (owner decision, 2026-11-22). It already holds exact paths with reasons for old URLs that may return 404, so it becomes the list of redirect exclusions instead of being deleted.
 
@@ -294,18 +298,16 @@ After merge, follow plan.md, "Redirect cutover". Two applies: first the forms fu
 - KVS propagation: a pointer change reaches edge locations over time; the `/*` invalidation follows it.
 - Partial deploy: a production deploy can stop after the upload but before promotion. Rerunning with `--skip-build` resumes, because sync uploads only files that differ.
 - Rewriting a served folder is not atomic: when a commit that `www` serves is rebuilt, the upload rewrites the folder `www` is reading. Visitors can see a mix of old and new files during the upload, and cached pages stay old until the `/*` invalidation after promotion. Mitigation: promotion invalidates `/*` once the upload is complete.
-- Daily output on a rebuild: a rebuild never touches `<commit>/override/` or `builds/<commit>/data/`. An override built from the old original stays served for its path until the daily job republishes it from the new original.
+- Daily output on a rebuild: a rebuild replaces the daily job's pages with the newly built ones until its next run. It never touches `builds/<commit>/data/`.
+- A daily page written while its release is being uploaded can be lost or can keep a page the new build dropped. Rebuilding the live commit is rare; the next deploy or daily run corrects it.
 - Concurrent deploys: two deploys of the same commit write the same folder, and it can hold a mix of both builds until the last one finishes. Run one deploy of a commit at a time; rerun the deploy to make the folder equal one build. Pointer updates use the KVS ETag; the second writer fails and must rerun.
-- Redirect cutover gap: old URLs return 404 between the first promotion and the end of the Terraform apply. Review the Terraform plan before the deploy, so the apply follows at once. The certificate is replaced and validated before the deploy, so the last apply does not wait for it. If the last apply stops partway, fix the cause and rerun it, or roll back.
-- Preview redirect build not yet run: a preview serves 404 for old URLs until `npm run redirects:build:preview -- <N>` runs once. A push that moves pages needs another run.
+- Live release missing from the new layout: the new router would answer 404 for it. plan.md checks pages and redirects of the copied release before the apply.
 - Exclusion hides a move: a path in `route-absences.json` gets no redirect even when its record has a page in the target. Delete the entry before the next promotion to get one; after it, the old path is no longer in either source.
 - Exclusions come from the checkout: the command reads `route-absences.json` from the folder it runs in, not from the target commit. Run release redirect builds from the `main` folder; `npm run deploy -- prod` does.
 - A first redirect build that stops before the list is written leaves a folder `scripts/promote.sh` refuses, so `www` always has a list for the next redirect build.
 - `www` down: the redirect build writes nothing, and `npm run deploy -- prod` stops before promotion. Rerun when `www` answers.
-- Latency: a missing page makes a second S3 request, and the Lambda@Edge function runs on each request CloudFront sends to S3. Error answers stay cached for 60 seconds (`error_caching_min_ttl`). `no-cache` on every file is why most views reach S3; a longer edge lifetime is a separate change.
-- Redirect build time: each run puts about 25,600 objects. Task 7.10 records the time.
-- Lambda@Edge failure: an error in the function fails every page view that reaches S3, not only redirects. The function has no dependency and no I/O, is tested with both origins, and reaches production only after the preview proof.
-- Lambda limit: `www` had at most 1,707 requests in one minute in the week to 2026-12-09, and 4.9 million in 30 days. At about 10 ms each that is under one execution at a time on average, but one page view asks for many files at once and can pass 10. The limit increase comes before task 7.1.
+- Latency: each request is one S3 read, the same as today, with one store read fewer. `no-cache` on every file is why most views reach S3; a longer edge lifetime is a separate change.
+- Redirect build time: each run puts about 25,600 objects. Task 7.11 records the time.
 - Redirect rewrite on the commit `www` serves: between writing the redirects and the end of the run, `www` can serve a mix. Rebuilding the live commit already has this property (see "Rewriting a served folder is not atomic").
 - Wrong identity on an old page gives a wrong redirect that the coverage check cannot detect, because the target is a real page. The identity comes from `page_path`; fix it in intake, rebuild and rerun.
 - Until a release with page identifiers is promoted, unresolved old pages are asked about again on every run. At the end of input the rest stay unresolved and the check fails.

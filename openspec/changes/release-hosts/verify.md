@@ -105,7 +105,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
 
    ```bash
    git pull --ff-only
-   eval "$(node scripts/terraform-outputs.mjs S3_BUCKET KVS_ARN CLOUDFRONT_DIST_ID S3_BUCKET_PREVIEW KVS_ARN_PREVIEW CLOUDFRONT_DIST_PREVIEW)"
+   eval "$(node scripts/terraform-outputs.mjs S3_BUCKET KVS_ARN CLOUDFRONT_DIST_ID S3_BUCKET_PREVIEW CLOUDFRONT_DIST_PREVIEW)"
    ```
 
 3. Inventory the public site-bucket folders. Every listed folder becomes reachable at `<folder>.release.policeconduct.org`. Move material that must stay private out of the served prefixes before step 8.
@@ -116,87 +116,15 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
    cat "$work/site-folders"
    ```
 
-4. Capture the old preview keys and folders, and write the labels to stage. `current:main` is left out, because the old router shared it between the bare preview and `main.preview`. A `pr-<N>` label is left out unless pull request N is open. Keep the files until the rollback window ends.
+4. Check the named previews. The preview distribution was switched before the merge (`atomic-sha-deploys` task 7.1), its key value store is gone, and each named preview was copied to the one-folder layout then.
 
    ```bash
-   preview_keys() { # every "key<TAB>value" in the preview store, paged
-     local token="" page
-     while :; do
-       page="$(aws cloudfront-keyvaluestore list-keys --kvs-arn "$KVS_ARN_PREVIEW" ${token:+--next-token "$token"} --output json)" || return 1
-       node -e 'const j=JSON.parse(process.argv[1]);for(const i of j.Items||[])console.log(i.Key+"\t"+i.Value)' "$page"
-       token="$(node -e 'console.log(JSON.parse(process.argv[1]).NextToken||"")' "$page")"
-       [[ -n "$token" ]] || break
-     done
-   }
-   preview_keys > "$work/preview-keys"
    aws s3api list-objects-v2 --bucket "$S3_BUCKET_PREVIEW" --delimiter / \
-     --query 'CommonPrefixes[].Prefix' --output text | tr '\t' '\n' > "$work/preview-folders"
-   awk -F'\t' '$1 ~ /^current:/ && $1 != "current:main" {sub(/^current:/, "", $1); print $1 "\t" $2}' \
-     "$work/preview-keys" > "$work/label-folder-all"
-   : > "$work/label-folder"
-   while IFS=$'\t' read -r label folder; do
-     if [[ "$label" =~ ^pr-([0-9]+)$ ]]; then
-       [[ "$(gh pr view "${BASH_REMATCH[1]}" --json state --jq .state < /dev/null)" == OPEN ]] || continue
-     fi
-     printf '%s\t%s\n' "$label" "$folder" >> "$work/label-folder"
-   done < "$work/label-folder-all"
-   cat "$work/label-folder"
+     --query 'CommonPrefixes[].Prefix' --output text | tr '\t' '\n' | tee "$work/preview-folders"
    ```
 
-   To stage `main` after its source is independently confirmed to be a named `main` preview, run:
-
-   ```bash
-   awk -F'\t' '$1 == "current:main" {print "main\t" $2}' "$work/preview-keys" >> "$work/label-folder"
-   ```
-
-5. Check each planned destination. The block prints `STOP` for a label whose folder or key namespace already belongs to a different legacy folder; any `STOP` blocks the cutover.
-
-   ```bash
-   collisions=0
-   while IFS=$'\t' read -r label folder; do
-     [[ "$label" == "$folder" ]] && continue
-     if grep -Fxq "$label/" "$work/preview-folders"; then
-       echo "STOP: $label/ is an existing legacy folder"; collisions=$((collisions + 1))
-     fi
-     if cut -f1 "$work/preview-keys" | grep -Eq "^o:$label:"; then
-       echo "STOP: o:$label: keys already exist"; collisions=$((collisions + 1))
-     fi
-   done < "$work/label-folder"
-   echo "collisions: $collisions"
-   ```
-
-6. Stage each label: copy its folder, then copy its override keys. Old objects and keys stay. Redirect files are not copied: after the apply, `npm run redirects:build:preview -- <pr-number>` writes them for a pull request preview.
-
-   ```bash
-   while IFS=$'\t' read -r label folder; do
-     [[ "$label" == "$folder" ]] && continue
-     aws s3 cp --recursive "s3://$S3_BUCKET_PREVIEW/$folder/build/" "s3://$S3_BUCKET_PREVIEW/$label/build/" --metadata-directive COPY < /dev/null
-     aws s3 cp --recursive "s3://$S3_BUCKET_PREVIEW/$folder/override/" "s3://$S3_BUCKET_PREVIEW/$label/override/" --metadata-directive COPY < /dev/null
-   done < "$work/label-folder"
-   node -e '
-     const fs = require("node:fs");
-     const pairs = fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean).map((l) => l.split("\t")).filter(([label, folder]) => label !== folder);
-     const keys = fs.readFileSync(process.argv[2], "utf8").split("\n").filter(Boolean).map((l) => l.split("\t"));
-     const puts = [];
-     for (const [label, folder] of pairs)
-       for (const [key, value] of keys)
-         if (key.startsWith(`o:${folder}:`))
-           puts.push({ Key: `o:${label}:` + key.slice(folder.length + 3), Value: value });
-     const bytes = keys.reduce((n, [k, v]) => n + Buffer.byteLength(k) + Buffer.byteLength(v), 0)
-       + puts.reduce((n, p) => n + Buffer.byteLength(p.Key) + Buffer.byteLength(p.Value), 0);
-     console.error(`${puts.length} keys to copy; store after copy: ${bytes} bytes of 5 MiB`);
-     if (bytes > 5 * 1024 * 1024) process.exit(1);
-     for (let i = 0; i < puts.length; i += 50)
-       fs.writeFileSync(`${process.argv[3]}/puts-${String(i / 50).padStart(5, "0")}.json`, JSON.stringify(puts.slice(i, i + 50)));
-   ' "$work/label-folder" "$work/preview-keys" "$work" &&
-   for batch in "$work"/puts-*.json; do
-     [[ -e "$batch" ]] || continue
-     etag="$(aws cloudfront-keyvaluestore describe-key-value-store --kvs-arn "$KVS_ARN_PREVIEW" --query ETag --output text)"
-     aws cloudfront-keyvaluestore update-keys --kvs-arn "$KVS_ARN_PREVIEW" --if-match "$etag" --puts "file://$batch" >/dev/null
-   done
-   ```
-
-   A size failure (`node` exits 1 and no key is written) blocks the cutover until the migration sequence or storage is resolved.
+5. Run the first steps of `atomic-sha-deploys/plan.md`, "Cutover": the forms functions and the certificate.
+6. Put the live release in the one-folder layout (the same plan, step 2), so `www` keeps its pages and redirects when the router changes.
 
 7. Read-only plan. Run the wrapper and read the printed plan; answer anything but `yes` at the prompt.
 
@@ -214,7 +142,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
 
    `aws_cloudfront_function.preview_noindex` belongs to `atomic-sha-deploys`; leave it out when the preview apply in its task 7.1 already removed it. Read the expected plans of `atomic-sha-deploys` and `publish-release-news` before approving any other destroy.
 
-8. Run `npm run deploy -- prod` from this checkout first, so `www` has a release with redirect files (`atomic-sha-deploys/plan.md`, "Redirect cutover"). Then apply at once: run the step 7 command that matched the plan and answer `yes`. If the apply stops on certificate validation, read the `*.release.policeconduct.org` validation record, then rerun the same command:
+8. Apply: run the step 7 command that matched the plan and answer `yes`. If the apply stops on certificate validation, read the `*.release.policeconduct.org` validation record, then rerun the same command:
 
    ```bash
    aws route53 list-resource-record-sets --hosted-zone-id "$(terraform -chdir=infrastructure/bootstrap-policeconduct output -raw route53_zone_id)" \
@@ -235,9 +163,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
 
     ```bash
     release_id="$(aws cloudfront-keyvaluestore get-key --kvs-arn "$KVS_ARN" --key current --query Value --output text)"
-    IFS=$'\t' read -r label folder < "$work/label-folder"
     redirect_path="$(curl -s https://www.policeconduct.org/_redirect-map.json | node -e 'let s="";process.stdin.on("data",(c)=>(s+=c)).on("end",()=>console.log(JSON.parse(s).redirects[0].from))')"
-    override_path="$(awk -F'\t' -v p="o:$folder:" 'index($1, p) == 1 {sub(/index\.html$/, "", $1); print substr($1, length(p) + 1); exit}' "$work/preview-keys")"
     code() { curl -s -o /dev/null -w "%{http_code} $1\n" "$1"; }
     curl -sI https://policeconduct.org/ | head -1                          # 301 (200 when www_record_mode is none)
     code https://www.policeconduct.org/                                     # 200
@@ -247,11 +173,10 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     curl -s "https://$release_id.release.policeconduct.org/robots.txt"      # User-agent: * / Disallow: /
     curl -s https://gfn.preview.policeconduct.org/robots.txt                # User-agent: * / Disallow: /
     code "https://$release_id.release.policeconduct.org/data/"              # 404
-    code "https://$release_id.release.policeconduct.org/$release_id/redirect/_redirect-map.json"  # 404
+    code "https://$release_id.release.policeconduct.org/$release_id/_redirect-map.json"  # 404
     code https://gfn.preview.policeconduct.org/data/                        # 404
     code https://0000000.release.policeconduct.org/                         # 404
     code "https://www.policeconduct.org$redirect_path"                      # 301
-    if [[ -n "$label" && -n "$override_path" ]]; then code "https://$label.preview.policeconduct.org$override_path"; else echo "no migrated override"; fi  # 200
     for origin in "https://$release_id.release.policeconduct.org" https://www.policeconduct.org https://gfn.preview.policeconduct.org; do
       curl -s -o /dev/null -w "$origin %{http_code}\n" -X OPTIONS -H "Origin: $origin" https://www.policeconduct.org/api/forms/submit
     done   # 204, 204, 403
@@ -268,7 +193,7 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     gh workflow enable cleanup-preview.yml
     ```
 
-12. On failure: keep `cleanup-preview.yml` disabled and previews paused. Restore only this change's resources from a worktree of the pre-merge commit: the router functions, both distributions (their aliases and certificate), the site certificate and its validation records, the release wildcard records and the bare preview records. The `-target` list keeps every other resource out of the plan, so the other stacked changes stay applied. A targeted resource is restored whole from the pre-merge config, so an edit another change made to the router or a distribution is reverted with it; read the plan before answering `yes`.
+12. On failure: restore only this change's production resources from a worktree of the pre-merge commit: the router function, the site distribution (its aliases and certificate), the site certificate and its validation records, and the release wildcard records. The preview distribution stays as it is; the previous preview router needs a store that no longer exists. The `-target` list keeps every other resource out of the plan. A targeted resource is restored whole from the pre-merge config, so an edit another change made to the router or the distribution is reverted with it; read the plan before answering `yes`.
 
     ```bash
     rollback="$(dirname "$PWD")/release-hosts-rollback"
@@ -279,44 +204,21 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
     TERRAFORM_APPROVED_DESTROYS=$'aws_acm_certificate.site\naws_acm_certificate_validation.site\naws_route53_record.release_wildcard["A"]\naws_route53_record.release_wildcard["AAAA"]\naws_route53_record.acm_validation["*.release.policeconduct.org"]' \
       PHASE=full bash "$rollback/infrastructure/bootstrap-policeconduct/scripts/apply.sh" \
       -target=aws_cloudfront_function.index_rewrite \
-      -target=aws_cloudfront_function.preview_router \
       -target=aws_cloudfront_distribution.site \
-      -target=aws_cloudfront_distribution.preview \
       -target=aws_acm_certificate.site \
       -target=aws_acm_certificate_validation.site \
       -target=aws_route53_record.acm_validation \
-      -target=aws_route53_record.release_wildcard \
-      -target=aws_route53_record.preview_root
+      -target=aws_route53_record.release_wildcard
     ```
 
-    Pass: the plan deletes or replaces only the five approved addresses, creates `aws_route53_record.preview_root["A"]` and `["AAAA"]`, and updates the targeted functions and distributions. When the plan also replaces `aws_route53_record.acm_validation["policeconduct.org"]` and `aws_route53_record.acm_validation["www.policeconduct.org"]` (as in step 7), run the same command with those two addresses appended to the list. Any other delete is refused by the guard; nothing changes, and the plan output names the resource. Then invalidate and check:
+    Pass: the plan deletes or replaces only the five approved addresses and updates the router function and the site distribution. When the plan also replaces `aws_route53_record.acm_validation["policeconduct.org"]` and `aws_route53_record.acm_validation["www.policeconduct.org"]` (as in step 7), run the same command with those two addresses appended to the list. Any other delete is refused by the guard; nothing changes, and the plan output names the resource. Then invalidate and check:
 
     ```bash
-    for dist in "$CLOUDFRONT_DIST_ID" "$CLOUDFRONT_DIST_PREVIEW"; do
-      id="$(aws cloudfront create-invalidation --distribution-id "$dist" --paths '/*' --query Invalidation.Id --output text)"
-      aws cloudfront wait distribution-deployed --id "$dist"
-      aws cloudfront wait invalidation-completed --distribution-id "$dist" --id "$id"
-    done
-    curl -s -o /dev/null -w "%{http_code} bare preview\n" https://preview.policeconduct.org/   # 200
+    id="$(aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DIST_ID" --paths '/*' --query Invalidation.Id --output text)"
+    aws cloudfront wait distribution-deployed --id "$CLOUDFRONT_DIST_ID"
+    aws cloudfront wait invalidation-completed --distribution-id "$CLOUDFRONT_DIST_ID" --id "$id"
     curl -s -o /dev/null -w "%{http_code} www\n" https://www.policeconduct.org/               # 200
     ```
 
-    Then, in the same Bash session (it holds `AWS_PROFILE` and the step 2 names such as `$KVS_ARN_PREVIEW`), run a disposable preview deploy and its cleanup with the restored scripts, before any preview is published again:
-
-    ```bash
-    (cd "$rollback" && npm ci && PR_NUMBER=999999 npm run deploy:preview)
-    curl -s -o /dev/null -w "%{http_code} disposable preview\n" https://pr-999999.preview.policeconduct.org/   # 200
-    (cd "$rollback" && PR_NUMBER=999999 KVS_ARN_PREVIEW="$KVS_ARN_PREVIEW" node scripts/cleanup-preview.mjs)
-    ```
-
-    `cleanup-preview.yml` stays disabled until a revert of this change merges to `main`, because the workflow runs the cleanup script on `main`.
-
-13. Retain the old preview objects and keys while rollback remains an option. After the window ends, list the legacy folders that no staged label uses; remove their keys only after this list is checked.
-
-    ```bash
-    cut -f2 "$work/label-folder" | sort -u > "$work/staged-folders"
-    cut -f1 "$work/label-folder" | sort -u > "$work/staged-labels"
-    sed 's:/$::' "$work/preview-folders" | sort -u | comm -23 - "$work/staged-labels" | comm -12 - "$work/staged-folders"
-    ```
-
+13. Keep `<live>/build/` and the production `r:` keys while rollback remains an option (`atomic-sha-deploys/plan.md`, "Cutover", step 6).
 14. Record the evidence from steps 3-11 in this file.

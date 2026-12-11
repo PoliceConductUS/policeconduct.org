@@ -1,6 +1,6 @@
 ## Purpose
 
-Define how each build reaches its hosts: the production commit folder and the preview host folders, promotion through the production `current` key, exact-folder routing for preview and release hosts, overrides that stay with their folder, crawl rules for non-production hosts, and the lifetime of releases and previews.
+Define how each build reaches its hosts: the production commit folder and the preview host folders, promotion through the production `current` key, exact-folder routing for preview and release hosts, pages the daily job replaces in their folder, crawl rules for non-production hosts, and the lifetime of releases and previews.
 
 ## ADDED Requirements
 
@@ -11,7 +11,7 @@ The system SHALL name public production folders by full commit and public previe
 #### Scenario: Folder layout
 
 - **WHEN** a release uploads
-- **THEN** site files go to `<folder>/build/`, where the folder is the commit for production or the host label for preview and build artifacts for the daily job go to `builds/<commit>/build/`
+- **THEN** site files go to `<folder>/`, where the folder is the commit for production or the host label for preview and build artifacts for the daily job go to `builds/<commit>/build/`
 - **AND** `builds/<commit>/build/release.json`, holding `commit`, `branch`, `pr` and `dataVersion`, is uploaded last as the completion marker
 
 #### Scenario: The build uploads no data
@@ -32,7 +32,7 @@ The system SHALL name public production folders by full commit and public previe
 #### Scenario: Redeploying a commit against newer data
 
 - **WHEN** a commit that already has a release folder is deployed again
-- **THEN** the new build uploads into the same `<folder>/build/` and `builds/<commit>/build/` prefixes
+- **THEN** the new build uploads into the same `<folder>/` and `builds/<commit>/build/` prefixes
 - **AND** files the new build changed are replaced
 - **AND** files the new build no longer produces are removed from those two prefixes only
 - **AND** `release.json` is uploaded last
@@ -59,21 +59,35 @@ The system SHALL name public production folders by full commit and public previe
 - **WHEN** `npm run deploy -- <environment> --skip-build` reruns with the same build
 - **THEN** the upload sends only files that differ and ends with the folder equal to that build
 
-### Requirement: A rebuild never touches daily output
+### Requirement: One folder holds everything a host serves
 
-A build or rebuild SHALL NOT write, delete or read `<folder>/override/` or `<folder>/redirect/` in the site bucket or `builds/<commit>/data/` in the release data bucket. The daily job and the redirect build own those prefixes.
+`<folder>/` SHALL hold the built pages and assets, the pages the daily job replaced and the redirect files, each at the file name the router asks for. Nothing a host serves SHALL be recorded outside that folder, except the production `current` key. Adding or removing a PR or release SHALL need no infrastructure change.
 
-#### Scenario: A rebuild leaves daily output alone
+#### Scenario: One read per request
 
-- **WHEN** a commit whose `<commit>/override/` and `builds/<commit>/data/` hold daily job output is deployed again
-- **THEN** every object under those two prefixes is unchanged
-- **AND** no deploy command writes, deletes or reads them
+- **WHEN** a path is requested from the folder a host serves
+- **THEN** CloudFront reads one file, `<folder>/<file name>`, and answers 404 when it does not exist
 
-#### Scenario: Rebuild of a release that has overrides
+#### Scenario: The daily job replaces a page
 
-- **WHEN** a commit whose release has overrides is rebuilt into its folder
-- **THEN** its `<commit>/override/` objects and `o:<commit>:` keys are unchanged
-- **AND** each overridden page keeps the `data-data-version` of the build it was rendered from
+- **WHEN** the daily job writes a page at a built page's file name
+- **THEN** the host serves the new page
+- **AND** S3 keeps the replaced page as an earlier version of the file
+
+### Requirement: A rebuild replaces the folder
+
+A rebuild of a commit SHALL make `<folder>/` equal to the new build plus its redirects. It MAY drop pages the daily job replaced. It SHALL NOT write, delete or read `builds/<commit>/data/` in the release data bucket.
+
+#### Scenario: Rebuild of a release the daily job changed
+
+- **WHEN** a commit whose folder holds replaced pages is deployed again
+- **THEN** those pages are the newly built ones until the daily job runs again
+- **AND** every object under `builds/<commit>/data/` is unchanged
+
+#### Scenario: Redirects after a rebuild
+
+- **WHEN** the upload of a rebuild removed the folder's redirect files
+- **THEN** the same deploy writes the redirect set again before it publishes
 
 ### Requirement: Promotion moves a pointer
 
@@ -87,7 +101,7 @@ Production promotion SHALL check the completed release, copy its `404.html` to t
 #### Scenario: Preview redeployed
 
 - **WHEN** a named preview is redeployed
-- **THEN** its public build files are refreshed in the same host folder and its overrides are preserved
+- **THEN** its host folder equals the new build and its redirects
 
 #### Scenario: Incomplete release or release from before the storage split
 
@@ -101,13 +115,13 @@ The apex and canonical host SHALL use the production `current` key when serving 
 #### Scenario: Preview root
 
 - **WHEN** a request arrives for `gfn.preview.<domain>/`
-- **THEN** the selected folder is `gfn` in the preview bucket, and the default object is `gfn/build/index.html`
+- **THEN** the selected folder is `gfn` in the preview bucket, and the default object is `gfn/index.html`
 - **AND** absent or stale preview selection keys have no effect
 
 #### Scenario: Release root
 
 - **WHEN** a request arrives for `<folder>.release.<domain>/`
-- **THEN** the selected folder is the exact label in the site bucket, and the default object is `<folder>/build/index.html`
+- **THEN** the selected folder is the exact label in the site bucket, and the default object is `<folder>/index.html`
 - **AND** a shorter label does not select a longer folder name
 
 #### Scenario: Unsafe path or unknown host
@@ -115,25 +129,19 @@ The apex and canonical host SHALL use the production `current` key when serving 
 - **WHEN** the request has an invalid label, unknown host, or unsafe or reserved path
 - **THEN** the router returns 404
 
-#### Scenario: Folder-specific updates
+### Requirement: Replaced pages stay with their release
 
-- **WHEN** a path in the selected folder has an HTML override, or has no page and has a redirect file
-- **THEN** the override or redirect belonging to that folder is used
-
-### Requirement: Overrides stay with their release
-
-An override SHALL serve wherever its folder is served: on the apex and canonical host while `current` names its release, and on the preview or release host whose label names its folder. Promotion SHALL NOT copy overrides between releases.
+A page the daily job replaced SHALL serve wherever its folder is served: on the apex and canonical host while `current` names its release, and on the release host whose label names its folder. Promotion SHALL NOT copy pages between releases.
 
 #### Scenario: New release promoted
 
 - **WHEN** a new release is promoted
-- **THEN** pages on the canonical host serve from its `build/` folder until the release API publishes overrides for it
-- **AND** the previous release's overrides no longer serve on the canonical host
+- **THEN** pages on the canonical host are that release's built pages until the daily job replaces them
 
 #### Scenario: Earlier release promoted again
 
 - **WHEN** an earlier release is promoted again
-- **THEN** its own overrides serve again
+- **THEN** its own replaced pages serve again
 
 ### Requirement: Non-production hosts are not indexed
 
@@ -156,15 +164,15 @@ The system SHALL send `X-Robots-Tag: noindex, nofollow` on every preview distrib
 
 ### Requirement: Releases are kept and previews end with their PR
 
-Production releases SHALL remain in the site bucket. Closing a PR SHALL remove only the exact public `pr-<N>/` folder (build, overrides and redirect files) and its override keys from the preview environment. The cleanup SHALL invalidate the preview distribution. Shared private commit data SHALL remain available.
+Production releases SHALL remain in the site bucket. Closing a PR SHALL remove only the exact public `pr-<N>/` folder from the preview environment. The cleanup SHALL invalidate the preview distribution. Shared private commit data SHALL remain available.
 
 #### Scenario: PR closes
 
 - **WHEN** PR 12 closes
-- **THEN** the public `pr-12/` folder and its override keys are removed
+- **THEN** the public `pr-12/` folder is removed and nothing it served remains
 - **AND** `pr-123/`, other preview folders, private commit data and production remain untouched
 
 #### Scenario: Cleanup retries
 
 - **WHEN** the cleanup runs again after a partial failure
-- **THEN** it removes the remaining objects and keys within that same scope
+- **THEN** it removes the remaining objects in that folder

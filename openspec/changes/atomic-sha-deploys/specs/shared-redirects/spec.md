@@ -6,7 +6,7 @@ Every host either distribution serves SHALL use the same redirect mechanism. Red
 
 #### Scenario: A mapped legacy URL is requested
 
-- **WHEN** a request path has no page and no override in the served folder and has a redirect file in `<folder>/redirect/`
+- **WHEN** a request path has a redirect file in the served folder
 - **THEN** the response is HTTP 301 to the stored target on the same host, preserving query parameters
 - **AND** the response carries no `x-amz-meta-redirect-location`, `etag` or `last-modified`
 
@@ -17,8 +17,8 @@ Every host either distribution serves SHALL use the same redirect mechanism. Red
 
 #### Scenario: A current page is requested
 
-- **WHEN** the served folder has the page or override the router requests
-- **THEN** that page is served, even if a redirect file exists for the same path
+- **WHEN** the served folder has a page at the requested path
+- **THEN** that page is served, because no redirect is written at a path that has a page
 
 #### Scenario: A path under an old wildcard is requested
 
@@ -29,7 +29,7 @@ Every host either distribution serves SHALL use the same redirect mechanism. Red
 
 ### Requirement: Local publication loads redirects safely
 
-**Reason**: Publication no longer loads redirects. The redirect build writes redirect files to their own folder.
+**Reason**: Publication no longer loads redirects. The redirect build writes redirect files.
 
 **Migration**: KVS `r:` keys are deleted by hand after the rollback window closes. `scripts/load-redirects.mjs` is deleted.
 
@@ -65,42 +65,33 @@ Every host either distribution serves SHALL use the same redirect mechanism. Red
 
 ## ADDED Requirements
 
-### Requirement: Redirects are files in a sibling of the build folder
+### Requirement: Redirects are files beside the pages
 
-Redirects SHALL be empty S3 objects in `<folder>/redirect/`, beside `<folder>/build/` and `<folder>/override/`, each at the file name the router asks for and each carrying its target in the S3 metadata header `x-amz-meta-redirect-location`.
+Redirects SHALL be empty S3 objects in `<folder>/`, each at the file name the router asks for and each carrying its target in the S3 metadata header `x-amz-meta-redirect-location`.
 
 #### Scenario: A preview host is requested
 
-- **WHEN** `pr-58.preview.<domain>/old/` is requested and `pr-58/build/old/index.html` does not exist
-- **THEN** `pr-58/redirect/old/index.html` answers with a 301 if it exists
+- **WHEN** `pr-58.preview.<domain>/old/` is requested and `pr-58/old/index.html` is a redirect file
+- **THEN** the response is a 301 to its target
 
 #### Scenario: A release host is requested
 
 - **WHEN** `<commit>.release.<domain>/old/` is requested and the release has no such page
 - **THEN** that release's own redirect file answers with a 301 if it exists
 
-### Requirement: CloudFront checks the redirect folder last
-
-Each distribution SHALL serve redirect files through an origin group that fails over from the site bucket to a redirect origin on 403 and 404. A Lambda@Edge origin-request function SHALL change the build or override folder to the redirect folder for the redirect origin only.
-
-#### Scenario: Request to the first origin
-
-- **WHEN** the function runs for the first origin
-- **THEN** it returns the request unchanged
-
-#### Scenario: Request to the redirect origin
-
-- **WHEN** the function runs for the redirect origin with `/<folder>/build/<file>` or `/<folder>/override/<file>`
-- **THEN** CloudFront requests `/<folder>/redirect/<file>`
-
 #### Scenario: No page and no redirect
 
-- **WHEN** both requests find no file
+- **WHEN** the served folder has no file for the path
 - **THEN** the response is the normal 404 page
 
-### Requirement: The redirect build writes only its own folder
+### Requirement: The redirect build writes only redirects
 
-The redirect build SHALL write only under `<folder>/redirect/` in the site bucket of its target. A preview run SHALL NOT call the production bucket. It SHALL NOT read, write or delete `<folder>/build/` or `<folder>/override/` in a bucket.
+The redirect build SHALL write only redirect files and their list, in the folder of its target. It SHALL NOT write at a path that has a page, and SHALL delete only files that the folder's earlier list names as redirects. A preview run SHALL NOT call the production bucket.
+
+#### Scenario: The folder holds another build
+
+- **WHEN** the `build-commit` metadata of `<folder>/404.html` is not the target commit
+- **THEN** the redirect build stops before writing any file
 
 #### Scenario: Invalid redirect set
 
@@ -110,22 +101,22 @@ The redirect build SHALL write only under `<folder>/redirect/` in the site bucke
 #### Scenario: Rerun for the same folder
 
 - **WHEN** the redirect build runs again for a folder
-- **THEN** it writes every file of the set and deletes files the set does not hold
+- **THEN** it writes every file of the set and deletes the earlier redirects the set does not hold
 
 #### Scenario: A redirect write fails
 
 - **WHEN** a file still fails to upload or delete after its retries
 - **THEN** the redirect build exits non-zero and does not write the list
-- **AND** `npm run deploy -- prod` stops before promotion
+- **AND** the deploy stops before it publishes
 
 #### Scenario: Promotion without redirects
 
-- **WHEN** production promotion is asked for a release with no `<commit>/redirect/_redirect-map.json`
+- **WHEN** production promotion is asked for a release with no `<commit>/_redirect-map.json`
 - **THEN** it stops before changing the `current` key
 
 ### Requirement: Every site publishes its redirect list
 
-The redirect build SHALL write the full set as `<folder>/redirect/_redirect-map.json` after every other file, so a host serves its own list at `/_redirect-map.json`.
+The redirect build SHALL write the full set as `<folder>/_redirect-map.json` after every other file, so a host serves its own list at `/_redirect-map.json`.
 
 #### Scenario: The next redirect build
 
@@ -134,7 +125,18 @@ The redirect build SHALL write the full set as `<folder>/redirect/_redirect-map.
 
 ### Requirement: A redirect build derives the redirect set
 
-Each run SHALL derive the full redirect set. Nothing SHALL be committed. `npm run redirects:build -- [<commit>]` SHALL target a release; the default is the tip of `origin/main`. `npm run redirects:build:preview -- <pr-number>` SHALL target an open PR's preview. The set SHALL be the exact redirects `www` serves, pointed at current pages, plus one redirect for each `www` sitemap path whose page moved. The redirect build SHALL report every old path with no target, with the reason.
+Each run SHALL derive the full redirect set: the exact redirects `www` serves, pointed at current pages, plus one redirect for each `www` sitemap path whose page moved. Nothing SHALL be committed. The redirect build SHALL report every old path with no target, with the reason.
+
+#### Scenario: Choosing the target
+
+- **WHEN** `npm run redirects:build -- [<commit>]` runs
+- **THEN** it targets that release, or the tip of `origin/main` when no commit is named
+- **AND** `npm run redirects:build:preview -- <label>` targets that preview folder
+
+#### Scenario: A deploy
+
+- **WHEN** `npm run deploy -- <environment>` runs
+- **THEN** it derives, checks and writes the set for its own folder
 
 #### Scenario: A page moved
 

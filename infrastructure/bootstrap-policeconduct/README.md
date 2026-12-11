@@ -117,7 +117,7 @@ Before it changes anything, `scripts/apply.sh`:
 
 ## Redirects
 
-Redirects are files in the site buckets, one empty file per old URL in `<folder>/redirect/`, with the new path in the object's `redirect-location` metadata. Nothing in Terraform lists them. Both distributions ask for the page first; when it is missing, their origin group asks the same bucket again and `lambdas/redirect-origin` points that request at the `redirect/` folder. `functions/viewer-response.js` turns the file into a 301. `scripts/build-redirects.mjs` writes the files.
+Redirects are files in the site buckets: one empty file at each old path in `<folder>/`, with the new path in the object's `redirect-location` metadata. Nothing in Terraform lists them. `functions/viewer-response.js` turns the file into a 301. `scripts/build-redirects.mjs` writes the files.
 
 ## Which AWS Account Is Used?
 

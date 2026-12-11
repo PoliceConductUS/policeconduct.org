@@ -41,9 +41,13 @@ function router(entries = {}, options = {}) {
     },
   });
   vm.runInContext(rendered, context);
-  return (host, uri, querystring = {}) =>
+  return (host, uri, querystring = {}, headers = {}) =>
     context.handler({
-      request: { uri, headers: { host: { value: host } }, querystring },
+      request: {
+        uri,
+        headers: { host: { value: host }, ...headers },
+        querystring,
+      },
     });
 }
 
@@ -68,6 +72,17 @@ for (const [host, prefix] of [
     }
   });
 }
+
+test("a byte range reaches S3 for downloads, not for pages or redirects", async () => {
+  const run = router();
+  const range = { range: { value: "bytes=0-1023" } };
+  for (const uri of ["/old/", "/old", "/old/index.html"]) {
+    const request = await run("www.example.org", uri, {}, { ...range });
+    assert.equal(request.headers.range, undefined);
+  }
+  const file = await run("www.example.org", "/report.pdf", {}, { ...range });
+  assert.equal(file.headers.range.value, "bytes=0-1023");
+});
 
 test("a store failure on a production host remains an error", async () => {
   await assert.rejects(

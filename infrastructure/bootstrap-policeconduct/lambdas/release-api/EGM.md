@@ -3,7 +3,7 @@
 ## Overview
 
 A small AWS Lambda that lets an authenticated caller read the current production
-release and publish a single overridden page into it. `service.mjs` holds the
+release and publish a single replaced page in it. `service.mjs` holds the
 pure request logic behind injected dependencies; `index.mjs` wires those
 dependencies to the CloudFront KeyValueStore, S3 and CloudFront APIs.
 
@@ -23,16 +23,16 @@ runs `npm ci --omit=dev` in this directory before Terraform. The repo root test
   the live AWS implementations. `[index.mjs:export const handler = createHandler]`
 - Environment variables read:
   - `KVS_ARN`: ARN of the CloudFront KeyValueStore that holds the `current`
-    pointer and override markers. `[index.mjs:process.env.KVS_ARN]`
+    pointer. `[index.mjs:process.env.KVS_ARN]`
   - `RELEASE_DATA_BUCKET`: name of the private release-data bucket returned in
     the snapshot. `[index.mjs:process.env.RELEASE_DATA_BUCKET]`
-  - `S3_BUCKET`: site bucket in which the override object must already exist. `[index.mjs:process.env.S3_BUCKET]`
+  - `S3_BUCKET`: site bucket in which the page file must already exist. `[index.mjs:process.env.S3_BUCKET]`
   - `CLOUDFRONT_DIST_ID`: distribution to invalidate. `[index.mjs:process.env.CLOUDFRONT_DIST_ID]`
 - No defaults exist for any of these variables. `[index.mjs:const KvsARN = process.env.KVS_ARN]`
 
 ### `service.mjs`
 
-- `export function createHandler({ privateBucket, readCurrent, verifyOverride, releasePage, invalidate })`
+- `export function createHandler({ privateBucket, readCurrent, verifyPage, invalidate })`
   returns `async (event) => result`. `[service.mjs:export function createHandler]`
 - Operation `release-snapshot` (`event.operation`): returns
   `{ releaseId, roster: { bucket, key } }` where `releaseId` is the current
@@ -57,16 +57,11 @@ runs `npm ci --omit=dev` in this directory before Terraform. The repo root test
   inspected. `[service.mjs:const current = await readCurrent()]`
 - A page can be published only into the release that is current at call time;
   the caller must echo that release id. `[service.mjs:current !== event.releaseId]`
-- `publish-page` order is fixed: verify the override object exists, then write
-  the KeyValueStore marker, then invalidate. A missing override object stops the
-  call before the marker is written. `[service.mjs:await verifyOverride(current + "/override" + file)]`
-- The override object key is `<releaseId>/override<path>index.html` and the
-  marker key is `o:<releaseId>:<path>index.html`; these match the keys the
-  CloudFront router in `../../functions/router.js` reads. `[service.mjs:"o:" + current + ":" + file]`
-- The KeyValueStore write is conditional on the ETag read immediately before it
-  (`IfMatch`), so a concurrent store update makes the write fail rather than
-  overwrite. `[index.mjs:IfMatch: ETag]`
-- The marker value is the string `1`; only the key's existence matters. `[index.mjs:Value: "1"]`
+- `publish-page` verifies that the page file exists, then invalidates. A missing
+  file stops the call. `[service.mjs:await verifyPage(current + file)]`
+- The page file is `<releaseId><path>index.html`, the key the CloudFront router in
+  `../../functions/router.js` asks for. `[service.mjs:await verifyPage(current + file)]`
+- The function writes no KeyValueStore key and no S3 object.
 - The KeyValueStore and CloudFront clients are pinned to `us-east-1`; the S3
   client uses the Lambda's default region. `[index.mjs:region: "us-east-1"]`
 - `@aws-sdk/signature-v4a` is imported for its side effect only (no binding is
@@ -77,15 +72,12 @@ runs `npm ci --omit=dev` in this directory before Terraform. The repo root test
 ## Side Effects
 
 - CloudFront KeyValueStore `GetKey` for key `current` on every invocation. `[index.mjs:GetKeyCommand({ KvsARN, Key: "current" })]`
-- S3 `HeadObject` on the site bucket for the override object (`publish-page`). `[index.mjs:HeadObjectCommand]`
-- CloudFront KeyValueStore `DescribeKeyValueStore` followed by `UpdateKeys` with
-  one `Puts` entry (`publish-page`). `[index.mjs:UpdateKeysCommand]`
+- S3 `HeadObject` on the site bucket for the page file (`publish-page`). `[index.mjs:HeadObjectCommand]`
 - CloudFront `CreateInvalidation` on the configured distribution with a random
   UUID caller reference (`publish-page`). The invalidated paths are the page
-  path, `<path>index.html`, `/<releaseId>/override<path>index.html`,
-  `/<releaseId>/build<path>index.html`, and, unless the path is `/`, the path
-  without its trailing slash. In the two release-prefixed paths the release id
-  is URI-encoded; in the S3 object key and the marker key it is not. `[index.mjs:CreateInvalidationCommand]` `[service.mjs:paths.push(path.slice(0, -1))]` `[service.mjs:const prefix = "/" + encodeURIComponent(current);]`
+  path, `<path>index.html`, `/<releaseId><path>index.html`, and, unless the path is `/`, the path
+  without its trailing slash. In the release-prefixed path the release id
+  is URI-encoded; in the S3 object key it is not. `[index.mjs:CreateInvalidationCommand]` `[service.mjs:paths.push(path.slice(0, -1))]` `[service.mjs:"/" + encodeURIComponent(current) + file]`
 - `release-snapshot` writes nothing; it only reads the `current` key. `[service.mjs:roster:]`
 - No database tables, disk writes, or log statements. `[service.mjs:return async (event) =>]`
 

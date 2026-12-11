@@ -2,29 +2,26 @@
 
 # Plan
 
-This change records the shipped deploy model and adds four deltas: rebuilding a commit into its same folder, the release lifecycle, the route coverage requirement on `shared-redirects`, and redirect files in place of KVS redirect keys. The route coverage work below is done. Tasks are in `tasks.md`.
+This change records the shipped deploy model and adds five deltas: one folder per PR or release, rebuilding a commit into its same folder, the release lifecycle, the route coverage requirement on `shared-redirects`, and redirect files in place of KVS redirect keys. The route coverage work below is done. Tasks are in `tasks.md`.
 
 ## Remaining work
 
 Sections run in this order. Section 7 comes first, so the owner can test redirects on the PR's preview before merge.
 
-1. Redirects (tasks 7.1-7.11). 7.1 proves the CloudFront fallback on the preview distribution with one file; the rest waits for it. Then: object names (7.2), page identity (7.3), the redirect build (7.4, 7.5), the coverage check (7.6), the router (7.7), deploy and promotion (7.8), documents (7.9), the live check script (7.10), and the full gate and preview run (7.11).
-2. Rebuilding a commit (tasks 2.x): `src/lib/data-version.js`, `data-data-version` on every page, `release.json` as the completion marker, uploads that replace only build-owned prefixes, and no uploaded page data.
+1. One folder and redirects (tasks 7.1-7.11). Left: the preview apply and the live checks (7.1, 7.11).
+2. Rebuilding a commit (tasks 2.x): `src/lib/data-version.js`, `data-data-version` on every page, `release.json` as the completion marker, and no uploaded page data.
 3. Lifecycle (tasks 4.x): remove `npm run deploy:delete`.
 4. Documentation (tasks 5.x) and verification (tasks 6.x).
 
 The preview label question (3.1) waits for the owner.
 
-Before PR #58 merges: 7.0-7.11, 2.1-2.8, 5.x, 6.8, and the tasks `publish-release-news` task 6.3 requires. After the merge: 7.12, then 6.1, 6.3, 6.4, 6.7, 4.3 and 7.13.
+Before PR #58 merges: 7.1-7.11, 2.1-2.8, 5.x, 6.8, and the tasks `publish-release-news` task 6.3 requires. After the merge: 7.12, then 6.1, 6.3, 6.4, 6.7 and 7.13.
 
-## Redirect cutover
+## Cutover
 
-Run from the `main` folder after PR #58 merges (task 7.12). The same Terraform apply publishes `release-hosts`, so follow the preparation steps in `openspec/changes/release-hosts/verify.md` first.
+Run from the `main` folder after PR #58 merges (task 7.12). The same Terraform apply publishes `release-hosts`, so follow the preparation steps in `openspec/changes/release-hosts/verify.md` first. `<live>` is the release the production `current` key names. No step leaves `www` without pages or redirects.
 
-1. Check what the cutover needs:
-   - The Lambda concurrency limit (task 7.0) is 1,000 in every Region listed there.
-   - The release `www` serves has `builds/<id>/data/dynamic.json` in the release data bucket, which the previous `scripts/promote.sh` requires for a rollback.
-2. Apply the forms functions and the certificate. Read the plan before answering yes:
+1. Apply the forms functions and the certificate. Read the plan before answering yes:
 
    ```bash
    TERRAFORM_APPROVED_DESTROYS=$'aws_acm_certificate.site\naws_acm_certificate_validation.site' PHASE=full \
@@ -36,12 +33,16 @@ Run from the `main` folder after PR #58 merges (task 7.12). The same Terraform a
      -target=aws_acm_certificate_validation.site
    ```
 
-   When the plan replaces the two `aws_route53_record.acm_validation` records, add their addresses as in `release-hosts/verify.md` step 7. The new forms function accepts submissions from the old and the new release (`publish-release-news` tasks 7.4a and 7.11). The old certificate is in use until step 4, so AWS may refuse to delete it; step 4 then deletes it.
+   When the plan replaces the two `aws_route53_record.acm_validation` records, add their addresses as in `release-hosts/verify.md` step 7. The new forms function accepts submissions from the old and the new release (`publish-release-news` tasks 7.4a and 7.11). The old certificate is in use until step 3, so AWS may refuse to delete it; step 3 then deletes it.
 
-3. Review the plan of the full apply: `bash infrastructure/bootstrap-policeconduct/scripts/apply.sh` and answer no at the approval prompt, with `TERRAFORM_APPROVED_DESTROYS` listing exactly the destroys both changes expect: `aws_cloudfront_function.preview_noindex` and those in `release-hosts/verify.md`. Then run `npm run deploy -- prod`: build, redirect check, upload, redirect write, promote. Until the promotion, `www` serves the old release and its redirects.
-4. Apply at once: run the same command with the same `TERRAFORM_APPROVED_DESTROYS` and answer yes. Old URLs return 404 from the promotion until the apply finishes. Then run `release-hosts/verify.md` steps 9-11 and check the redirects on `www` (task 7.12). If the apply stops partway, fix the cause and rerun it, or go back as below.
-5. To go back, from a worktree of the commit before the merge: promote the earlier release with that commit's `scripts/promote.sh`, then run the targeted apply in `openspec/changes/release-hosts/verify.md`, step 12. The previous router reads the `r:` keys, which are still in the store.
-6. After the owner closes the rollback window, delete the `r:` keys in both stores and the old `current:*` keys in the preview store: list them with `aws cloudfront-keyvaluestore list-keys` (paged with `--next-token`) and delete with `update-keys` in batches of 50, reading a fresh ETag before each batch. Never delete `current`, `o:` (override) or `release:` (release news order) keys. Record the counts in `verify.md`.
+2. Put the live release in the new layout, beside its `build/` folder. Nothing reads these files yet:
+   - `aws s3 sync s3://<bucket>/<live>/build/ s3://<bucket>/<live>/ --exclude _redirect-map.json`. The copy stays inside S3 and keeps each file's metadata.
+   - Write a redirect file for each exact entry of `<live>/build/_redirect-map.json` whose old path is not a page in `<live>/build/`, with `writeRedirects()` of `scripts/build-redirects.mjs`. Wildcard entries are dropped (owner decision, 2026-11-22).
+   - Compare the two lists of keys. Every page in `<live>/build/` must be in `<live>/`.
+3. Apply the rest: `bash infrastructure/bootstrap-policeconduct/scripts/apply.sh`, with `TERRAFORM_APPROVED_DESTROYS` listing exactly the destroys in `release-hosts/verify.md`. `www` serves the same release through the new router. Run `release-hosts/verify.md` steps 9-11. Check 50 pages of the sitemap and 50 redirects on `www`. If a check fails, go back as in step 5.
+4. Run `npm run deploy -- prod`: build, redirect check, upload, redirect write, promote. Then run the live check of task 7.12.
+5. To go back before step 4, run the targeted apply in `openspec/changes/release-hosts/verify.md`, step 12, from a worktree of the commit before the merge. The previous router reads `<live>/build/` and the `r:` keys, which are still there. After step 4, also set `current` to `<live>`.
+6. After the owner closes the rollback window, delete `<live>/build/` and the `r:` keys in the production store: list them with `aws cloudfront-keyvaluestore list-keys` (paged with `--next-token`) and delete with `update-keys` in batches of 50, reading a fresh ETag before each batch. Only `current` stays. Record the counts in `verify.md`.
 
 ## Route coverage adjustment (done)
 

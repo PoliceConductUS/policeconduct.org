@@ -110,6 +110,8 @@ async function handler(event) {
   } else if (path.substring(path.lastIndexOf("/") + 1).indexOf(".") === -1) {
     path += "/index.html";
   }
+  // A redirect file is empty, and S3 answers 416 to a byte range of an empty file.
+  if (path.endsWith(".html")) delete request.headers.range;
   request.uri = "/" + encodeURIComponent(releaseId) + path;
   return request;
 }

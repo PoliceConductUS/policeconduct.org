@@ -2,7 +2,7 @@
 
 ## Problem
 
-The preview router originally required a stored selection for each hostname. Uploading `gfn/build/index.html` could still yield a 404 because the router stopped before S3 when the selection was absent. A later release-host proposal also called for resolving labels through a store.
+The preview router originally required a stored selection for each hostname. Uploading a `gfn/` folder could still yield a 404 because the router stopped before S3 when the selection was absent. A later release-host proposal also called for resolving labels through a store.
 
 ## Scope
 
@@ -17,22 +17,21 @@ Make preview and release URLs predictable from the S3 layout. Keep production pr
 | `<folder>.release.policeconduct.org` | Site      | The leftmost hostname label (`<folder>`)                                                                  |
 | `<folder>.preview.policeconduct.org` | Preview   | The leftmost hostname label (`<folder>`)                                                                  |
 
-Folder labels contain 1–63 lowercase letters, digits and internal hyphens. The router lowercases the hostname. A shortened commit SHA selects the folder with that exact label. For example, `gfn.preview.policeconduct.org/` requests `gfn/build/index.html` unless an HTML override applies. A missing page is looked up in `gfn/redirect/`, then gets the 404 page. A missing folder reaches its distribution's shared 404 handling. A folder label does not bypass the request filters for paths such as `/data/`, `/gfn/build/`, or a path with a `..` segment. Named release and preview hosts return a deny-all `robots.txt`.
+Folder labels contain 1–63 lowercase letters, digits and internal hyphens. The router lowercases the hostname. A shortened commit SHA selects the folder with that exact label. For example, `gfn.preview.policeconduct.org/` requests `gfn/index.html`. A path with no file gets the 404 page. A missing folder reaches its distribution's shared 404 handling. A folder label does not bypass the request filters for paths such as `/data/` or a path with a `..` segment. Named release and preview hosts return a deny-all `robots.txt`.
 
 Terraform publishes wildcard DNS and CloudFront aliases for the named preview and release hosts only. The existing preview certificate stays in place. A `pr-<number>` label shares that pull request's cleanup lifecycle even when supplied through `PREVIEW_NAME`. The table covers static requests. `/api/*` uses the existing API behaviors and allowed origins. Forms API requests must satisfy the existing origin allowlist.
 
-The same folder layout applies in both buckets.
+One folder holds everything a host serves, in both buckets. Its name plus the requested path is the file's key: `pr-58/about/index.html`. The file is one of these:
 
-| Prefix               | Contents                                                                                      |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| `<folder>/build/`    | HTML and public build assets                                                                  |
-| `<folder>/override/` | Published HTML replacements                                                                   |
-| `<folder>/redirect/` | One empty file per old URL, holding its new path, and the list of them (`_redirect-map.json`) |
+- a page or asset the build uploaded;
+- a page the daily news job wrote over the built one; S3 keeps the built page as an earlier version of the file;
+- an empty redirect file at an old path that has no page, with the new path in its `redirect-location` metadata. `_redirect-map.json` lists them.
 
-The preview and production distributions use separate S3 buckets and KeyValueStores. The request function chooses the folder, then selects an HTML override or the normal build object. CloudFront asks for the redirect file only when that object is missing. Only production reads the `current` selection key, which production promotion updates.
+Adding a PR or release only uploads files. Removing one deletes its folder. The two distributions use separate S3 buckets. Only production has a key value store, and it holds only the `current` key, which production promotion updates.
 
 ## Alternatives considered
 
+- Separate `build/`, `override/` and `redirect/` folders under each host folder need an ordered lookup for each request. CloudFront can do that only with a Lambda on nearly every page view, with a store of markers, or with a merged second copy of the build. One folder needs one read.
 - A lookup key for every preview could switch between fully uploaded builds, giving preview an atomic cutover and easy rollback. It would require every named preview to have a correctly populated selector. That requirement caused the original failure and conflicts with direct folder URLs.
 - A short-SHA index could provide shorter links and hide releases absent from the index. It would need collision handling, backfills and a withdrawal process. Exact folder names avoid that dependency. Production keeps its one selection key for the stable public hostname.
 
@@ -44,23 +43,17 @@ The preview and production distributions use separate S3 buckets and KeyValueSto
 
 ## Detailed Implementation Plan
 
-1. The [CloudFront request function](../infrastructure/bootstrap-policeconduct/functions/router.js) selects the folder according to the table. Existing path normalization, the apex redirect, HTML overrides, and preview indexing protection apply. [Terraform](../infrastructure/bootstrap-policeconduct/main.tf) adds the release wildcard to the site distribution, its ACM certificate, and Route 53. The preview distribution keeps its wildcard and existing certificate. Remove the bare preview's Route 53 records and distribution alias.
-2. [Upload](../scripts/upload-release.sh) keeps the production site's commit folder and publishes preview content into the label's `build/` folder. Preview upload replaces stale build files in that prefix and preserves overrides and redirect files. Private form and build records stay addressed by commit so shared preview records remain usable. Each deploy uploads to the buckets for its target environment.
+1. The [CloudFront request function](../infrastructure/bootstrap-policeconduct/functions/router.js) selects the folder according to the table. Existing path normalization, the apex redirect, and preview indexing protection apply. [Terraform](../infrastructure/bootstrap-policeconduct/main.tf) adds the release wildcard to the site distribution, its ACM certificate, and Route 53. The preview distribution keeps its wildcard and existing certificate. Remove the bare preview's Route 53 records and distribution alias.
+2. [Upload](../scripts/upload-release.sh) keeps the production site's commit folder and publishes preview content into the label's folder. It makes the folder equal to the build, then writes the redirect files. Private form and build records stay addressed by commit so shared preview records remain usable. Each deploy uploads to the buckets for its target environment.
 3. [Publication](../scripts/promote.sh) updates the production bucket's shared `404.html` from the deployed folder and requests a `/*` invalidation. It writes the ETag-guarded `current` key for production only. A preview upload updates a live folder in place, so readers can see a partial update during a failed or ongoing upload. Retry the same completed build to finish an interrupted update. Production retains separate commit folders for promotion and rollback.
-4. [PR close cleanup](../scripts/cleanup-preview.mjs) removes current objects under the exact public `pr-<number>/` prefix in the versioned preview bucket, which includes its redirect files, clears its `o:` keys (and `r:` keys until the old ones are deleted), and invalidates the preview distribution. Shared private commit records and other preview folders are preserved. Retry the cleanup after a partial failure.
-5. Stage and verify the cutover:
-   - Inventory public site-bucket folders before enabling release wildcard DNS. Move material that must remain private outside the served prefixes. The Terraform plan should keep the old site certificate attached until ACM issues the replacement that covers the release wildcard.
-   - Pause preview publishers and PR-close cleanup. Capture the old preview keys and their selected folders. Preserve the old bare preview selection for rollback. Since the previous router shared `current:main` between bare preview and `main.preview`, stage it only if its source is independently confirmed to be a named `main` preview.
-   - Compare each planned destination with all old object and key prefixes. Stop on a destination that would change a different active legacy folder. Copy each `<old-folder>/build/` and `<old-folder>/override/` to the same subfolder under `<label>/`, preserving object metadata. Copy existing `o:<old-folder>:/` records into `o:<label>:/`, preserving existing keys needed for rollback. Create a preview's redirect files with `npm run redirects:build:preview -- <pr-number>`.
-   - Once staging and the approved Terraform plan pass, apply the preview routing and release wildcard changes from the release checkout. Invalidate both affected distributions. Wait for CloudFront deployment and cache invalidations before checking apex, `www`, `gfn.preview.policeconduct.org`, DNS absence for the bare preview and release names, a migrated redirect and override, and valid and missing release labels. Resume preview publishing and cleanup after those checks pass.
-   - On failure, keep writers paused and restore the prior preview function, deploy scripts, and PR-close cleanup together. Check the restored routes, then run a disposable deploy and cleanup before resuming. If release aliases must be rolled back, remove the release wildcard aliases and restore the previous site certificate with Terraform if the certificate change also needs reverting.
-   - Retain the old preview objects and keys while rollback remains an option. After ending that window, remove obsolete keys only after checking that no live folder uses their namespace.
-6. The [routing tests](../scripts/cloudfront-router.test.mjs) cover exact folder selection with absent or stale pointer keys, lookups scoped by folder, and preservation of production `current`. The [deploy and cleanup tests](../scripts/deploy-release-guard.test.mjs) assert upload destinations, that only production writes a selection key, and exact PR scope.
+4. [PR close cleanup](../scripts/cleanup-preview.mjs) removes current objects under the exact public `pr-<number>/` prefix in the versioned preview bucket and invalidates the preview distribution. Shared private commit records and other preview folders are preserved. Retry the cleanup after a partial failure.
+5. The cutover steps are in `openspec/changes/atomic-sha-deploys/plan.md` ("Cutover").
+6. The [routing tests](../scripts/cloudfront-router.test.mjs) cover exact folder selection and that only production reads the store. The [deploy and cleanup tests](../scripts/deploy-release-guard.test.mjs) assert upload destinations, that only production writes a selection key, and exact PR scope.
 
 ## Files and verification
 
 - Terraform and its shared viewer-request function define the host mapping. The router tests assert direct preview and release routing, the DNS label limit, and the production `current` selection.
 - [The deploy entry point](../scripts/deploy.sh), [upload](../scripts/upload-release.sh) and [publication](../scripts/promote.sh) define the folder and rollout behavior. The redirect test suite covers the destination, environment isolation, label validation and selection writes.
-- [The PR-close workflow](../.github/workflows/cleanup-preview.yml) passes the preview resources to the cleanup script. The cleanup test asserts paginated key deletion and protects neighboring PR folders and key namespaces.
+- [The PR-close workflow](../.github/workflows/cleanup-preview.yml) passes the preview resources to the cleanup script. The cleanup test asserts that only that folder is deleted.
 - [The README](../README.md), [script contract](../scripts/EGM.md), and the active OpenSpec deployment specs record these decisions for future changes. Other proposed features in those changes remain separate.
 - Run `npm run test:redirects`, Terraform formatting and validation, and OpenSpec validation before rollout. A provider startup failure leaves Terraform validation pending.
