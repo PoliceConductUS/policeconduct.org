@@ -60,6 +60,15 @@ Commit `6bcc15cb6a601dca9dfb0f35d9c3026380377d4a`, PR 58. Data version `000016`.
 - `gfn.preview.policeconduct.org` returns 200 with the same page as before. `www` returns 200 from its own commit.
 - Task 7.1 stays open for the preview store, whose deletion goes with the production cutover.
 
+## PR head `a9fe959`, 2026-12-11
+
+Commit `a9fe9599b5476c180a8d84ad0001060f00475008`, PR 58. Data version `000017`.
+
+- Task 6.8: `npm run validate` on Node 26.13.1: exit 0. Node suites 594 passed, 0 failed, 0 skipped. Playwright 288 passed, 0 skipped. Astro checked 377 files with 0 errors, warnings or hints. Schema contract passed for 37 tables. OpenSpec 52 passed, 0 failed. Personal-data scan: 0 findings.
+- `PR_NUMBER=58 npm run deploy -- preview`: exit 0. 176,490 pages; 25,647 redirects, all carried, 0 with a new target, 0 added, 0 dropped; "Wrote 25647 and deleted 0 redirects in pr-58/". 151 production paths without a page are in `route-absences.json`, and 24 are aged-out personnel pages.
+- The live checks of task 7.1 gave the same results as for `6bcc15c`, with `x-amz-meta-build-commit` and `data-release-id` naming this commit.
+- CI passes on this head.
+
 ## Final verification
 
 Not yet run. Record for the final head: commit SHA, the redirect cutover steps, the first redirect build's counts and `r:` key counts (tasks 6.7 and 7.12), the live checks (tasks 7.1 and 7.12), `npm run test:redirects` and `npm run validate` with exit codes and test counts, and `npx openspec validate atomic-sha-deploys`.

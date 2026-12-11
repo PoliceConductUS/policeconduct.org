@@ -47,7 +47,7 @@ The live checks 6.1, 6.3 and 6.4 run after the Terraform apply and production de
 - [ ] 6.5 Closing PR N removes `pr-<N>/`; other previews and every production folder stay.
 - [ ] 6.6 Before archiving, confirm `openspec/changes/publish-release-news/specs/release-deployment` does not exist (owner decision Q13: `deploy-hosting` is the one release capability).
 - [ ] 6.7 After the rollback window closes: `aws cloudfront-keyvaluestore list-keys` on the production store returns only `current`, and `<live>/build/` is gone. Record the deleted counts in `verify.md`.
-- [ ] 6.8 Run `npm run validate` on the final head; record commit, command, exit code and test counts in `verify.md`.
+- [x] 6.8 Run `npm run validate` on the final head; record commit, command, exit code and test counts in `verify.md`.
 
 ## 7. Redirect build
 

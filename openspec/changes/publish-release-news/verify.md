@@ -79,3 +79,14 @@ The daily Action's integration tests exercise the free allowance, resuming pagin
 The daily Action now sends the original traffic term and the release roster’s quoted agency name and state. Its HTTP integration test covers a profile with two agencies, a repeated assignment, grouped OR alternatives, a single organic query, pagination and term history. The article test skips a blocked URL and an empty body before linking the following readable story.
 
 A live isolated run with one supplied traffic row returned seven organic links on page one and zero on the next. None qualified. An immediate rerun issued zero provider searches. The run wrote no production pages.
+
+## Cutover check on PR head `a9fe959` (task 6.3), 2026-12-11
+
+- `npm run validate`: exit 0, 0 warnings, 0 skipped (`atomic-sha-deploys` verify.md, "PR head `a9fe959`"). CI passes on this head.
+- In `infrastructure/bootstrap-policeconduct`: `terraform fmt -check -recursive` exit 0; `terraform validate` passed.
+- Read-only plan against production (`PHASE=full scripts/apply.sh` with no input, so it stopped before applying): 7 to add, 11 to change, 5 to destroy. Every change is on the allowed list:
+  - `release-hosts` 4.5: the two site certificate resources and the apex and `www` validation records are replaced; the `*.release` validation record and both `release_wildcard` records are added; `aws_cloudfront_distribution.site` and `aws_cloudfront_function.index_rewrite` are updated in place.
+  - `atomic-sha-deploys` 7.1 and 7.7: `aws_s3_bucket_policy.site` drops the `*/build/*` and `*/override/*` reads; `aws_iam_role_policy.release_api` drops the store and `*/override/*` grants; `aws_iam_role_policy.github_actions_permissions` drops the preview store grant; `aws_cloudfront_function.preview_noindex`, unassociated since the preview headers policy replaced it, is destroyed; `aws_cloudfront_response_headers_policy.site_security_headers` changes only its comment.
+  - `aws_lambda_function.forms_api_prod`, `forms_api_preview` and `release_api` are updated in place; `aws_iam_role_policy.forms_lambda_permissions` (7.11) and `intake_news` (7.12) are updated.
+  - `aws_s3_object.preview_entrypoint["404.html"]` shows no drift.
+- Intake `pageKey` returns `<id><path>index.html` on PR #99 (`d2c1531`). Intake `main` still returns the `build` and `override` keys, so this part passes when PR #99 merges. Task 6.3 stays open for it.
