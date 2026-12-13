@@ -121,28 +121,3 @@ test("federal parents show every office and link each office with a published pa
     }
   }
 });
-
-test("every federal office has a page", async ({ page }) => {
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  try {
-    const { rows } = await client.query<{ agency_id: string }>(
-      `select a.id as agency_id
-       from public.agency a
-       where a.parent_federal_agency_id is not null
-         and not exists (
-           select 1 from public.page_path page
-           where page.page_type = 'agency'
-             and page.entity_kind = 'Agency'
-             and page.entity_id = a.id
-             and page.status = 'published'
-         )`,
-    );
-    expect(rows).toEqual([]);
-  } finally {
-    await client.end();
-  }
-  const office = offices.find((candidate) => candidate.published_path);
-  expect(office).toBeDefined();
-  expect((await page.goto(office!.published_path!))?.status()).toBe(200);
-});

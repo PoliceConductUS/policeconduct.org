@@ -89,8 +89,8 @@ test("direct discipline returns one full record with its exact authority and dis
       ) links
       join (values (1, 'test-discipline-link-one'), (2, 'test-discipline-link-two'))
         as fixture(position, id) on fixture.position = links.position;
-      insert into public.agency_personnel (id, agency_id, personnel_id, title, start_date)
-      select 'test-discipline-repeated-assignment', ap.agency_id, ap.personnel_id, ap.title, ap.start_date
+      insert into public.agency_personnel (id, agency_id, personnel_id, title, start_date, labels)
+      select 'test-discipline-repeated-assignment', ap.agency_id, ap.personnel_id, ap.title, ap.start_date, ap.labels
       from public.discipline_agency_personnel dap
       join public.agency_personnel ap on ap.id = dap.agency_personnel_id
       where dap.id = 'test-discipline-link-one';

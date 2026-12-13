@@ -1,19 +1,19 @@
 ## ADDED Requirements
 
-### Requirement: Every federal office has a page through its direct parent relationship
+### Requirement: Federal offices are listed through their direct parent relationship
 
-The site MUST identify federal branch agencies through `agency.parent_federal_agency_id` referencing `federal_agency.id`. Federal listings, counts, parent links, and legacy redirects SHALL use this replacement relationship. Every federal office SHALL have a page, whatever its personnel.
+The site MUST identify federal branch agencies through `agency.parent_federal_agency_id` referencing `federal_agency.id`. Federal listings, counts, parent links, and legacy redirects SHALL use this replacement relationship. A federal office has a page exactly when intake's `selected_agency` selects it, by the same rule as every other agency (intake change `remove-federal-offices`, owner, 2026-12-12).
 
-#### Scenario: Federal office has no personnel
+#### Scenario: Federal office is not selected
 
-- **WHEN** an agency has a parent_federal_agency_id and no `agency_personnel` row
-- **THEN** it has a published `page_path` row, an agency page and an entry in its federal directory
+- **WHEN** an agency has a parent_federal_agency_id and no published `page_path` row
+- **THEN** its federal directory lists it as text, with no link
 
 #### Scenario: Reader browses federal offices
 
 - **WHEN** a federal directory or detail page is loaded
 - **THEN** branch counts and office lists match the direct FK relationships
-- **AND** each office links to its database-backed canonical agency path
+- **AND** each office with a published page links to its database-backed canonical agency path
 - **AND** its agency page links back to its federal parent
 
 ### Requirement: The build refreshes intake projections for one as-of date
@@ -58,6 +58,6 @@ The site MUST NOT read or write `build_page_payload`, `agency_zip_index` or `loc
 
 ### Requirement: Federal offices use the direct parent relationship
 
-**Reason**: Federal offices no longer need current personnel; every federal office is selected.
+**Reason**: Federal offices are selected by the same rule as every other agency.
 
-**Migration**: See "Every federal office has a page through its direct parent relationship".
+**Migration**: See "Federal offices are listed through their direct parent relationship".

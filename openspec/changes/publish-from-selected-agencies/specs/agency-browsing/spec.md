@@ -28,6 +28,6 @@ Agency page generation, office navigation and redirects built from database rows
 
 ### Requirement: Agency offices require current personnel
 
-**Reason**: Intake's `selected_agency` replaces the `end_date IS NULL` rule; an agency with a `Former` row inside the state's filing period, and every federal office, now has a page.
+**Reason**: Intake's `selected_agency` replaces the `end_date IS NULL` rule; an agency with a `Former` row inside the state's filing period now has a page.
 
 **Migration**: Agency routes read `page_path`; see "Agency pages follow intake selection".

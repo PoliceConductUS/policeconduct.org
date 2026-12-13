@@ -34,7 +34,7 @@ None.
 
 ### Modified Capabilities
 
-- `current-schema-consumers`: the build calls `refresh_site_projections(as_of)`, reads intake's `site_*` views and `page_path`, and fails when the refresh changed during the build; every federal office has a page.
+- `current-schema-consumers`: the build calls `refresh_site_projections(as_of)`, reads intake's `site_*` views and `page_path`, and fails when the refresh changed during the build; a federal office has a page when intake selects it (superseded by intake `remove-federal-offices`, owner, 2026-12-12: the original text said every federal office has a page).
 - `public-record-coverage`: an agency page exists when `page_path` says so, not when an assignment has no end date.
 - `agency-browsing`: agency pages follow `page_path`; personnel history links an agency only when its page is published.
 - `annotation-employment`: employment status comes from intake's `employment_status()` at the refresh's as-of date; an end on or after as-of is `Current`.
