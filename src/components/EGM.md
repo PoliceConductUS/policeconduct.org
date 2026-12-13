@@ -139,6 +139,16 @@ of this directory.
   `[ArrestBeatMap.astro:Agency arrests]`
 - `LicenseTimeline`: props `entries: LicenseTimelineEntry[]` and optional
   `initialCount` (default 8). `[LicenseTimeline.astro:initialCount = 8]`
+- `LicensingAuthorityExplanations`: prop `explanations:
+AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
+- `LicensingAuthorityExplanations` renders one section per explanation with
+  `id` `explanation.anchor`: the heading as an H2, the rendered body, and a
+  "Laws" list linking each citation to its `url`.
+  `[LicensingAuthorityExplanations.astro:set:html={explanation.bodyHtml}]`
+- `RecordLabels`: prop `labels: RecordLabel[]`; renders nothing when empty,
+  else one list item per label with class `record-label--<tone>`, the text
+  linked to `label.href` when it is set.
+  `[RecordLabels.astro:record-label--${label.tone}]`
 - `LicensingAuthorityRecords`: props are the fields of `AuthorityRecords`:
   `licenses`, `actions`, `discipline`.
   `[LicensingAuthorityRecords.astro:AuthorityRecords]`
@@ -149,7 +159,8 @@ of this directory.
   `profile.agency.href` when it is set and shows the name as text otherwise.
   `[PersonnelArrestProfiles.astro:profile.agency.href ? (]`
 - `PersonnelAssignments`: props `assignmentHistory` (each with `id`, optional
-  `title`, `license_id`, `start_date`, `end_date`, and an `agency` with `id`,
+  `title`, `license_id`, `start_date`, `end_date`, `labels: RecordLabel[]`,
+  and an `agency` with `id`,
   `name` and `page_path`), `annotations` (the active `AgencyPersonnel`
   annotation rows, loaded by the page) and `licensing: PersonnelLicensing`.
   `[PersonnelAssignments.astro:assignmentHistory]`
@@ -376,7 +387,8 @@ of this directory.
   `[ReportNarrative.astro:set:html={description}]`
 - `LicenseTimeline` shows the first `initialCount` entries and puts the rest in
   a `<details>`; an entry with no `actionDate` shows no date. Every entry is
-  styled the same; the site does not classify actions.
+  styled the same; the site does not classify actions. Each entry shows its
+  stored labels with `RecordLabels` under the action.
   `[LicenseTimeline.astro:Show all {entries.length} license events]`
   `[LicenseTimeline.astro:formatShortDate(entry.actionDate) : null]`
 - `LicensingAuthorityRecords` renders a section nav plus up to three sections:
@@ -394,7 +406,8 @@ of this directory.
   credits, sponsor, instructor) under controls that start `hidden`.
   `[PersonnelEducation.astro:data-education-controls hidden]`
 - `PersonnelAssignments` renders columns Agency, Role, License, Start Date and
-  End Date; a null date shows an empty cell; `DataAnnotations` is
+  End Date; a null date shows an empty cell; the Start Date cell shows the
+  assignment's labels with `RecordLabels`; `DataAnnotations` is
   rendered for the `start_date` and `end_date` fields.
   `[PersonnelAssignments.astro:field="end_date"]`
 - `PersonnelArrestProfiles` renders one `<article data-arrest-profile-id>` per

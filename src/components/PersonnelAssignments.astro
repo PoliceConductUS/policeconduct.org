@@ -3,7 +3,11 @@ import DataAnnotations from "#src/components/DataAnnotations.astro";
 import { annotationFromRecord } from "#src/lib/data/annotation-values.js";
 import { formatAssignmentDate } from "#src/lib/data/assignment-status.js";
 import { metricLabels } from "#src/lib/metric-vocabulary.js";
-import type { PersonnelLicensing } from "#src/lib/data/licensing.js";
+import RecordLabels from "#src/components/RecordLabels.astro";
+import type {
+  PersonnelLicensing,
+  RecordLabel,
+} from "#src/lib/data/licensing.js";
 
 interface Props {
   assignmentHistory: {
@@ -12,6 +16,7 @@ interface Props {
     license_id?: string | null;
     start_date?: string | null;
     end_date?: string | null;
+    labels: RecordLabel[];
     agency: {
       id: string;
       name: string;
@@ -79,6 +84,7 @@ const {
               </td>
               <td>
                 {entry.start_date ? formatAssignmentDate(entry.start_date) : ""}
+                <RecordLabels labels={entry.labels} />
                 <DataAnnotations
                   annotations={assignmentAnnotations
                     .filter((annotation) => annotation.subject_id === entry.id)

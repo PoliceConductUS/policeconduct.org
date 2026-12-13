@@ -108,8 +108,9 @@ const requiredTables = {
       "license_id",
       "start_date",
       "end_date",
+      "labels",
     ],
-    notNull: ["id", "personnel_id", "title"],
+    notNull: ["id", "personnel_id", "title", "labels"],
   },
   agency_arrest_profile: {
     columns: [
@@ -280,8 +281,26 @@ const requiredTables = {
     uniqueColumnSets: [["personnel_id", "authority_license_id"]],
   },
   license_action: {
-    columns: ["id", "license_id", "action", "action_date", "status"],
-    notNull: ["id", "license_id", "action"],
+    columns: ["id", "license_id", "action", "action_date", "status", "labels"],
+    notNull: ["id", "license_id", "action", "labels"],
+  },
+  licensing_authority_explanation: {
+    columns: [
+      "id",
+      "licensing_authority_id",
+      "heading",
+      "body",
+      "citations",
+      "sort_order",
+    ],
+    notNull: [
+      "id",
+      "licensing_authority_id",
+      "heading",
+      "body",
+      "citations",
+      "sort_order",
+    ],
   },
   licensing_authority: {
     columns: ["id", "name", "abbreviation", "website", "location_path_id"],

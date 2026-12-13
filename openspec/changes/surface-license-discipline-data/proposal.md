@@ -43,7 +43,7 @@ licenses, license history and discipline on their personnel page.
   and, when one is recorded, the issuing authority linked to its page on this
   site) and a single **newest-first vertical timeline** merging every
   `license_action` across all of a person's licenses. The site no longer decides
-  which actions to emphasize. Once intake links each action to its type
+  which actions to emphasize. Superseded by intake `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions and assignments, and there are no license action type tables. Original text: Once intake links each action to its type
   (`license_action.license_action_type_id`, intake change
   `supply-site-display-data`), each entry shows the type name and category as
   stored under the visible label "License Action", and entries in the
@@ -118,8 +118,7 @@ local database had 0 `discipline_agency_personnel` rows
   - Create: `tests/e2e/personnel-licensing.spec.ts`,
     `tests/e2e/agency-roster-license.spec.ts`.
 - Files (Phase 2, after intake ships): Modify
-  `scripts/validate-schema-contract.mjs` (`license_action_type`,
-  `license_action.license_action_type_id`, and the `discipline_count` columns of
+  `scripts/validate-schema-contract.mjs` (the `discipline_count` columns of
   `site_personnel_count` and `site_agency_count`), `src/lib/data/licensing.ts`,
   `src/lib/data/agency-detail.ts`, `src/components/LicenseTimeline.astro`,
   `src/pages/personnel/[slug]/index.astro`,
@@ -127,7 +126,7 @@ local database had 0 `discipline_agency_personnel` rows
   `src/lib/data/EGM.md`, `src/components/EGM.md`.
 - No new routes or URL changes. Build memory: see `design.md` Risks.
 - Intake dependencies (Phase 2), all in the intake change
-  `supply-site-display-data`: (1) license action types (`license_action_type`,
+  `supply-site-display-data`: (1) Superseded by intake `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions and assignments, and there are no license action type tables. Original text: license action types (`license_action_type`,
   `license_action_text`, `license_action.license_action_type_id`; its tasks
   3.1-3.3); (2) the discipline count columns `site_personnel_count.discipline_count`
   (any source) and `site_agency_count.discipline_count` (explicit links) (its

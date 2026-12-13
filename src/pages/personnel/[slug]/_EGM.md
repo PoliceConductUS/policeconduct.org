@@ -95,6 +95,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The "Civil Cases" section renders only when there are civil cases; its table shows at most the first four. `[index.astro:{civilCasesWithPaths.slice(0, 4).map((caseItem) => (]`
 - The civil case table columns are case name (a link when the case has a published path, text otherwise), filed date, court and cause number. `[index.astro:caseItem.caseUrl ? (]`
 - Renders `PersonnelAssignments` (`src/components/PersonnelAssignments.astro`) with the props `annotations`, `assignmentHistory` and `licensing`. `[index.astro:<PersonnelAssignments]`
+- Each `assignmentHistory` entry carries `labels`, the stored `agency_personnel.labels` resolved with `resolveLabels` and `loadExplanationHrefs`; the build fails on a label linked to a missing explanation. `[index.astro:const explanationHrefs = await loadExplanationHrefs();]`
 - The footer holds a `PrefillNavButton` "Add a civil case" to `/civil-cases/new/` with the civil case payload. `[index.astro:payload={addCivilCasePrefillPayload}]`
 - The footer holds a `PrefillNavButton` "Submit past employer" to `/personnel/new/` with the past employer payload. `[index.astro:payload={pastEmployerPrefillPayload}]`
 - The footer holds a `PrefillNavButton` "Notify Me" to `/about/contact/` with an object payload (`whoami: "Subscriber"` and a message naming the profile path) and `data-testid="personnel-subscribe-link"`. `[index.astro:data-testid="personnel-subscribe-link"]`

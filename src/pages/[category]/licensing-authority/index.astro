@@ -1,10 +1,12 @@
 ---
 import PageShell from "#src/layouts/PageShell.astro";
 import LicensingAuthorityRecords from "#src/components/LicensingAuthorityRecords.astro";
+import LicensingAuthorityExplanations from "#src/components/LicensingAuthorityExplanations.astro";
 import {
   loadStateAuthorityPaths,
   loadStateAuthority,
   loadAuthorityRecords,
+  loadAuthorityExplanations,
 } from "#src/lib/data/licensing-authority.js";
 import "#src/styles/civic-ledger.css";
 
@@ -13,6 +15,7 @@ export async function getStaticPaths() {
 }
 const authority = await loadStateAuthority(`/${Astro.params.category}/`);
 const records = await loadAuthorityRecords(authority.id);
+const explanations = await loadAuthorityExplanations(authority.id);
 const pagePath = `${authority.statePath}licensing-authority/`;
 ---
 
@@ -39,4 +42,5 @@ const pagePath = `${authority.statePath}licensing-authority/`;
     <a href={`${pagePath}data-annotations/`}>Source data notes and downloads</a>
   </p>
   <LicensingAuthorityRecords {...records} />
+  <LicensingAuthorityExplanations explanations={explanations} />
 </PageShell>

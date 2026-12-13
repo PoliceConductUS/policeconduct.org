@@ -1,4 +1,6 @@
 import { withDb } from "#src/lib/db.js";
+import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
+import { explanationAnchor } from "#src/lib/data/licensing.js";
 
 export type StateAuthority = {
   id: string;
@@ -172,3 +174,48 @@ export const loadAuthorityRecords = async (
     actions.sort((a, b) => collator.compare(a.action, b.action));
     return { licenses, actions, discipline };
   });
+
+export type AuthorityExplanation = {
+  id: string;
+  anchor: string;
+  heading: string;
+  bodyHtml: string;
+  citations: { citation: string; url: string }[];
+};
+
+// The explanations a source wrote about this authority, in sort_order, with
+// each markdown body rendered by Astro's markdown renderer.
+export const loadAuthorityExplanations = async (
+  authorityId: string,
+): Promise<AuthorityExplanation[]> => {
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{
+          id: string;
+          heading: string;
+          body: string;
+          citations: { citation: string; url: string }[];
+        }>(
+          `
+            select id, heading, body, citations
+            from public.licensing_authority_explanation
+            where licensing_authority_id = $1
+            order by sort_order, id
+          `,
+          [authorityId],
+        )
+      ).rows,
+  );
+  if (!rows.length) return [];
+  const renderer = await createSatteriMarkdownProcessor();
+  return Promise.all(
+    rows.map(async (row) => ({
+      id: row.id,
+      anchor: explanationAnchor(row.id),
+      heading: row.heading,
+      bodyHtml: (await renderer.render(row.body)).code,
+      citations: row.citations,
+    })),
+  );
+};

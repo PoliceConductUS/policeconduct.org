@@ -29,7 +29,9 @@ import { loadArrestProfilesForPersonnel } from "#src/lib/data/arrest-profiles.js
 import PersonnelEducation from "#src/components/PersonnelEducation.astro";
 import {
   loadDisciplineForPersonnel,
+  loadExplanationHrefs,
   loadLicensingForPersonnel,
+  resolveLabels,
 } from "#src/lib/data/licensing.js";
 import { loadEducationForPersonnel } from "#src/lib/data/personnel-education.js";
 import {
@@ -66,8 +68,14 @@ if (missingAgencyAssignment) {
     `Personnel ${data.officer.slug} assignment ${missingAgencyAssignment.id} references agency ${missingAgencyAssignment.agency_id}, which the agency query (public.agency by id) did not return.`,
   );
 }
+const explanationHrefs = await loadExplanationHrefs();
 const assignmentHistory = history.map((entry) => ({
   ...entry,
+  labels: resolveLabels(
+    entry.labels,
+    explanationHrefs,
+    `AgencyPersonnel ${entry.id}`,
+  ),
   agency: agenciesById[entry.agency_id],
 }));
 const headlineWording = {

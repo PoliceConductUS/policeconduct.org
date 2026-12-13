@@ -16,8 +16,18 @@ export type License = {
   authority: LicensingAuthority | null;
 };
 
+// A label a source set on a license action or assignment. href links to the
+// labeled explanation on its licensing authority page; null when that page is
+// not published.
+export type RecordLabel = {
+  text: string;
+  tone: "warning";
+  href: string | null;
+};
+
 export type LicenseTimelineEntry = {
   id: string;
+  labels: RecordLabel[];
   action: string;
   actionDate: string | null;
   status: string | null;
@@ -76,6 +86,7 @@ type RawAction = {
   action: string;
   action_date: unknown;
   status: string | null;
+  labels: unknown;
 };
 
 // Every personnel page needs licensing, so at build time (153k+ pages) load all
@@ -133,7 +144,7 @@ const loadAllLicensing = () => {
       const actionRows: RawAction[] = (
         await client.query(
           `
-            select id, license_id, action, action_date, status
+            select id, license_id, action, action_date, status, labels
             from public.license_action
             order by action_date desc nulls last, id
           `,
@@ -155,6 +166,79 @@ const loadAllLicensing = () => {
   return allLicensingPromise;
 };
 
+// Explanation id -> link to it on its licensing authority page. Loaded once
+// per process; the table holds a handful of rows.
+let explanationHrefsPromise: Promise<Map<string, string | null>> | null = null;
+
+export const loadExplanationHrefs = () => {
+  if (!explanationHrefsPromise) {
+    explanationHrefsPromise = withDb(async (client) => {
+      const rows: { id: string; page_path: string | null }[] = (
+        await client.query(
+          `
+            select e.id, page.path as page_path
+            from public.licensing_authority_explanation e
+            left join public.page_path page
+              on page.entity_kind = 'LicensingAuthority'
+             and page.entity_id = e.licensing_authority_id
+             and page.page_type = 'licensing_authority'
+             and page.status = 'published'
+          `,
+        )
+      ).rows;
+      return new Map(
+        rows.map((row) => [
+          row.id,
+          row.page_path
+            ? `${row.page_path}#${explanationAnchor(row.id)}`
+            : null,
+        ]),
+      );
+    }).catch((error: unknown) => {
+      explanationHrefsPromise = null;
+      throw error;
+    });
+  }
+  return explanationHrefsPromise;
+};
+
+// The id attribute of an explanation on its licensing authority page.
+export const explanationAnchor = (id: string): string =>
+  `explanation-${id.replace(/[^A-Za-z0-9_-]+/g, "-")}`;
+
+// Stored labels -> RecordLabel. Fails on a malformed label or a label linked
+// to an explanation that does not exist.
+export const resolveLabels = (
+  value: unknown,
+  explanationHrefs: Map<string, string | null>,
+  subject: string,
+): RecordLabel[] => {
+  if (!Array.isArray(value)) {
+    throw new Error(`${subject} labels must be an array.`);
+  }
+  return value.map(
+    (label: { text?: unknown; tone?: unknown; explanation_id?: unknown }) => {
+      if (typeof label?.text !== "string" || label.tone !== "warning") {
+        throw new Error(`${subject} has a malformed label.`);
+      }
+      if (label.explanation_id === undefined) {
+        return { text: label.text, tone: "warning", href: null };
+      }
+      const explanationId = String(label.explanation_id);
+      if (!explanationHrefs.has(explanationId)) {
+        throw new Error(
+          `${subject} has a label linked to explanation ${explanationId}, which public.licensing_authority_explanation does not hold.`,
+        );
+      }
+      return {
+        text: label.text,
+        tone: "warning",
+        href: explanationHrefs.get(explanationId) ?? null,
+      };
+    },
+  );
+};
+
 const actionSortTime = (value: string | null): number =>
   value ? new Date(value).getTime() || 0 : Number.NEGATIVE_INFINITY;
 
@@ -162,6 +246,7 @@ export const loadLicensingForPersonnel = async (
   personnelId: string,
 ): Promise<PersonnelLicensing> => {
   const { licensesByPersonnel, actionsByLicense } = await loadAllLicensing();
+  const explanationHrefs = await loadExplanationHrefs();
   const licenseRows = licensesByPersonnel.get(personnelId) || [];
 
   const licenses: License[] = licenseRows.map((row) => ({
@@ -189,6 +274,11 @@ export const loadLicensingForPersonnel = async (
     for (const row of actionsByLicense.get(license.id) || []) {
       timeline.push({
         id: row.id,
+        labels: resolveLabels(
+          row.labels,
+          explanationHrefs,
+          `LicenseAction ${row.id}`,
+        ),
         action: row.action,
         actionDate: row.action_date ? String(row.action_date) : null,
         status: row.status,

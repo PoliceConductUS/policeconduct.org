@@ -253,7 +253,12 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Type `LicensingAuthority`: `id`, `name`, `abbreviation`, `website`, `href`. [licensing.ts:export type LicensingAuthority]
 - Type `License`: `id`, `licenseType`, `status`, `firstAwarded`, `authority`. [licensing.ts:export type License]
-- Type `LicenseTimelineEntry`: `id`, `action`, `actionDate`, `status`, `licenseId`, `licenseType`. [licensing.ts:export type LicenseTimelineEntry]
+- Type `RecordLabel`: `text`, `tone` (`warning`), `href`. [licensing.ts:export type RecordLabel]
+- Type `LicenseTimelineEntry`: `id`, `labels`, `action`, `actionDate`, `status`, `licenseId`, `licenseType`. [licensing.ts:export type LicenseTimelineEntry]
+- `loadExplanationHrefs()` maps each `public.licensing_authority_explanation` id to `<authority page path>#<explanationAnchor(id)>`, or null when the authority page is not published; loaded once per process. [licensing.ts:export const loadExplanationHrefs]
+- `explanationAnchor(id)` is `explanation-` plus the id with every run of characters other than letters, digits, `_` and `-` replaced by `-`. [licensing.ts:export const explanationAnchor]
+- `resolveLabels(value, explanationHrefs, subject)` turns stored `labels` into `RecordLabel[]`; it throws on a non-array, a label without string `text` or tone `warning`, or an `explanation_id` that is not in `explanationHrefs`. [licensing.ts:export const resolveLabels]
+- `loadAuthorityExplanations(authorityId)` returns the authority's `public.licensing_authority_explanation` rows by `sort_order`, each body rendered from markdown with `createSatteriMarkdownProcessor` from `@astrojs/markdown-satteri`, the renderer Astro installs. [licensing-authority.ts:export const loadAuthorityExplanations]
 - Type `PersonnelLicensing`: `licenses`, `timeline`. [licensing.ts:export type PersonnelLicensing]
 - Type `DisciplineRecord`: `id`, `action`, `effectiveDate`, `expirationDate`, `caseNumber`, `documentUrl`, `allegation`, `violation`, `finding`, `chiefAction`, `sanction`, `authority`, `agencies`. [licensing.ts:export type DisciplineRecord]
 - `loadLicensingForPersonnel(personnelId)` returns the person's licenses and action timeline from one full load of `public.license`, `public.authority_license`, `public.licensing_authority` and `public.location_path`. [licensing.ts:left join public.licensing_authority la]

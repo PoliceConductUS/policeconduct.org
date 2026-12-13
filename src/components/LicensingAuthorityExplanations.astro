@@ -1,0 +1,32 @@
+---
+import type { AuthorityExplanation } from "#src/lib/data/licensing-authority.js";
+
+interface Props {
+  explanations: AuthorityExplanation[];
+}
+
+const { explanations } = Astro.props;
+---
+
+{explanations.map((explanation) => (
+  <section
+    class="civic-section authority-explanation"
+    id={explanation.anchor}
+    aria-labelledby={`${explanation.anchor}-heading`}
+  >
+    <div class="civic-section-head">
+      <h2 id={`${explanation.anchor}-heading`}>{explanation.heading}</h2>
+    </div>
+    <div class="authority-explanation-body" set:html={explanation.bodyHtml} />
+    <h3>Laws</h3>
+    <ul class="authority-explanation-citations">
+      {explanation.citations.map((citation) => (
+        <li>
+          <a href={citation.url} rel="noopener">
+            {citation.citation}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+))}

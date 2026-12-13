@@ -1084,3 +1084,27 @@ a.stat-cell {
 .authored-answer {
   white-space: pre-line;
 }
+
+/* ---- record labels: labels a source set on a record ---- */
+.record-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.record-label {
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  font-size: var(--ipc-type-caption);
+  font-weight: var(--ipc-weight-label);
+  line-height: 1.3;
+  padding: 0.05rem 0.4rem;
+}
+
+.record-label--warning,
+.record-label--warning a {
+  color: var(--ipc-color-deep-red);
+}

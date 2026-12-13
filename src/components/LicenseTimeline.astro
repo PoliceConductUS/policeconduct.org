@@ -1,5 +1,6 @@
 ---
 import { formatShortDate } from "#src/lib/format.js";
+import RecordLabels from "#src/components/RecordLabels.astro";
 import type { LicenseTimelineEntry } from "#src/lib/data/licensing.js";
 
 interface Props {
@@ -31,6 +32,7 @@ const renderEntry = (entry: LicenseTimelineEntry) => ({
               ) : null}
             </div>
             <p class="license-timeline-action">{entry.action}</p>
+            <RecordLabels labels={entry.labels} />
             <p class="license-timeline-meta">
               {entry.licenseType}
               {entry.status ? <span> &middot; {entry.status}</span> : null}
@@ -58,6 +60,7 @@ const renderEntry = (entry: LicenseTimelineEntry) => ({
                       ) : null}
                     </div>
                     <p class="license-timeline-action">{entry.action}</p>
+                    <RecordLabels labels={entry.labels} />
                     <p class="license-timeline-meta">
                       {entry.licenseType}
                       {entry.status ? (
