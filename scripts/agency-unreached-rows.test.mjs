@@ -92,6 +92,7 @@ const assignmentHistory = [
     title: "Officer",
     start_date: "2010-01-01",
     end_date: "2012-01-01",
+    labels: [],
     agency: { id: "a-1", name: "Reached Agency", page_path: "/example/place/reached-agency/" },
   },
   {
@@ -99,6 +100,7 @@ const assignmentHistory = [
     title: "Sergeant",
     start_date: "2014-01-01",
     end_date: null,
+    labels: [],
     agency: { id: "a-2", name: "Unreached Agency", page_path: null },
   },
 ];
