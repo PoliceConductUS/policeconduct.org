@@ -16,7 +16,7 @@ test.afterAll(async () => {
   await client.end();
 });
 
-test("state authority resolves its identity, summaries and direct discipline", async ({
+test("state authority resolves its identity, summaries and orders", async ({
   page,
 }) => {
   const {
@@ -47,38 +47,41 @@ test("state authority resolves its identity, summaries and direct discipline", a
     page.getByRole("heading", { name: "Licenses", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Discipline records", exact: true }),
+    page.getByRole("heading", { name: "Orders", exact: true }),
   ).toBeVisible();
-  const { rows: discipline } = await client.query(
-    `select d.*, person_page.path as person_path from discipline d
-     join personnel p on p.id = d.personnel_id
+  // Orders are the authority's license actions that carry order details.
+  const { rows: orders } = await client.query(
+    `select a.*, person_page.path as person_path from license_action a
+     join license l on l.id = a.license_id
+     join authority_license al on al.id = l.authority_license_id
      left join page_path person_page on person_page.entity_kind = 'Personnel'
-       and person_page.entity_id = d.personnel_id
+       and person_page.entity_id = l.personnel_id
        and person_page.page_type = 'personnel'
        and person_page.status = 'published'
-     where d.licensing_authority_id = $1 order by d.id`,
+     where al.licensing_authority_id = $1
+       and num_nonnulls(a.case_number, a.document_url, a.end_date,
+         a.allegation, a.violation, a.finding, a.chief_action, a.sanction) > 0
+     order by a.id`,
     [authority.id],
   );
-  expect(discipline.length).toBeGreaterThan(0);
-  await expect(page.locator("[data-discipline-id]")).toHaveCount(
-    discipline.length,
-  );
+  expect(orders.length).toBeGreaterThan(0);
+  await expect(page.locator("[data-order-id]")).toHaveCount(orders.length);
   // These server-rendered records are complete once the count matches. Read
-  // them together to avoid two browser round trips per discipline record.
+  // them together to avoid two browser round trips per order.
   const renderedRecords = await page
-    .locator("[data-discipline-id]")
+    .locator("[data-order-id]")
     .evaluateAll((rows) =>
       rows.map((row) => ({
-        id: row.getAttribute("data-discipline-id"),
+        id: row.getAttribute("data-order-id"),
         href: row.querySelector("h3 a")?.getAttribute("href"),
         text: row.textContent ?? "",
       })),
     );
   const recordsById = new Map(renderedRecords.map((row) => [row.id, row]));
-  expect(recordsById.size).toBe(discipline.length);
-  for (const record of discipline) {
+  expect(recordsById.size).toBe(orders.length);
+  for (const record of orders) {
     const row = recordsById.get(record.id);
-    expect(row, `discipline record ${record.id}`).toBeDefined();
+    expect(row, `order ${record.id}`).toBeDefined();
     expect(row!.href ?? null).toBe(record.person_path);
     expect(row!.text.replace(/\s+/g, " ").trim()).toContain(
       record.action.replace(/\s+/g, " ").trim(),
@@ -113,23 +116,27 @@ test("an authority route exists exactly when its page_path row is published", as
   }
 });
 
-test("a person in an authority's discipline list links only when published", async ({
+test("a person in an authority's order list links only when published", async ({
   page,
 }) => {
   const { rows } = await client.query(
-    `select d.id, person_page.path as person_path
-     from discipline d
-     join licensing_authority la on la.id = d.licensing_authority_id
+    `select a.id, person_page.path as person_path
+     from license_action a
+     join license l on l.id = a.license_id
+     join authority_license al on al.id = l.authority_license_id
+     join licensing_authority la on la.id = al.licensing_authority_id
      join page_path authority_page on authority_page.entity_kind = 'LicensingAuthority'
        and authority_page.entity_id = la.id
        and authority_page.page_type = 'licensing_authority'
        and authority_page.status = 'published'
      left join page_path person_page on person_page.entity_kind = 'Personnel'
-       and person_page.entity_id = d.personnel_id
+       and person_page.entity_id = l.personnel_id
        and person_page.page_type = 'personnel'
        and person_page.status = 'published'
      where authority_page.path = '/mn/licensing-authority/'
-     order by d.id`,
+       and num_nonnulls(a.case_number, a.document_url, a.end_date,
+         a.allegation, a.violation, a.finding, a.chief_action, a.sanction) > 0
+     order by a.id`,
   );
   expect(rows.some((row) => row.person_path)).toBe(true);
   expect(rows.some((row) => !row.person_path)).toBe(true);
@@ -139,10 +146,10 @@ test("a person in an authority's discipline list links only when published", asy
   const rendered = new Map(
     (
       await page
-        .locator("[data-discipline-id]")
+        .locator("[data-order-id]")
         .evaluateAll((els) =>
           els.map((el) => [
-            el.getAttribute("data-discipline-id"),
+            el.getAttribute("data-order-id"),
             el.querySelector("h3 a")?.getAttribute("href") ?? null,
           ]),
         )
@@ -215,25 +222,25 @@ test("an authority with no page_path row has no route", async ({ page }) => {
   expect(response?.status()).toBe(404);
 });
 
-test("discipline pages browse ten records locally and search the entire collection", async ({
+test("orders browse ten records locally and search the entire collection", async ({
   page,
 }) => {
   await page.goto("/mn/licensing-authority/", {
     waitUntil: "domcontentloaded",
   });
   const url = page.url();
-  const records = page.locator("[data-discipline-id]");
+  const records = page.locator("[data-order-id]");
   const allIds = await records.evaluateAll((rows) =>
-    rows.map((row) => row.getAttribute("data-discipline-id")),
+    rows.map((row) => row.getAttribute("data-order-id")),
   );
   expect(allIds.length).toBeGreaterThan(10);
   // Exhaustive keyboard pagination scales with the corpus (currently 54 pages).
   // Keep every record assertion and allow traced browser actions per page.
   test.setTimeout(60_000 + Math.ceil(allIds.length / 10) * 3_000);
-  const visible = page.locator("[data-discipline-id]:visible");
+  const visible = page.locator("[data-order-id]:visible");
   await expect(visible).toHaveCount(10);
   const status = page
-    .getByRole("region", { name: "Discipline records", exact: true })
+    .getByRole("region", { name: "Orders", exact: true })
     .getByRole("status");
   await expect(status).toHaveText(`Showing 1–10 of ${allIds.length} records`);
   const previous = page.getByRole("button", { name: "Previous", exact: true });
@@ -243,7 +250,7 @@ test("discipline pages browse ten records locally and search the entire collecti
   while (true) {
     seen.push(
       ...(await visible.evaluateAll((rows) =>
-        rows.map((row) => row.getAttribute("data-discipline-id")),
+        rows.map((row) => row.getAttribute("data-order-id")),
       )),
     );
     if ((await next.getAttribute("aria-disabled")) === "true") break;
@@ -292,11 +299,11 @@ test("discipline pages browse ten records locally and search the entire collecti
     await expect(page.locator(href!)).toBeVisible();
   }
   await expect(
-    nav.getByRole("link", { name: "Discipline records" }),
-  ).toHaveAttribute("href", "#discipline-heading");
+    nav.getByRole("link", { name: "Orders", exact: true }),
+  ).toHaveAttribute("href", "#order-heading");
 });
 
-test("without JavaScript every compact discipline summary remains accessible", async ({
+test("without JavaScript every compact order summary remains accessible", async ({
   browser,
   baseURL,
 }) => {
@@ -309,9 +316,9 @@ test("without JavaScript every compact discipline summary remains accessible", a
     await page.goto("/mn/licensing-authority/", {
       waitUntil: "domcontentloaded",
     });
-    const all = page.locator("[data-discipline-id]");
+    const all = page.locator("[data-order-id]");
     expect(await all.count()).toBeGreaterThan(10);
-    await expect(page.locator("[data-discipline-id]:visible")).toHaveCount(
+    await expect(page.locator("[data-order-id]:visible")).toHaveCount(
       await all.count(),
     );
     await expect(page.getByRole("searchbox")).toHaveCount(0);
@@ -323,28 +330,30 @@ test("without JavaScript every compact discipline summary remains accessible", a
   }
 });
 
-test("discipline allegations are visible with details closed and sources open in a new tab", async ({
+test("order allegations are visible with details closed and sources open in a new tab", async ({
   page,
 }) => {
   const {
     rows: [record],
   } = await client.query(
-    `select d.id, d.case_number, d.allegation from discipline d
-     join licensing_authority la on la.id = d.licensing_authority_id
+    `select a.id, a.case_number, a.allegation from license_action a
+     join license l on l.id = a.license_id
+     join authority_license al on al.id = l.authority_license_id
+     join licensing_authority la on la.id = al.licensing_authority_id
      join location_path lp on lp.location_path_id = la.location_path_id
-     where lp.path = '/mn/' and d.allegation is not null
-       and d.case_number is not null and d.document_url is not null
-     order by d.effective_date desc, d.id limit 1`,
+     where lp.path = '/mn/' and a.allegation is not null
+       and a.case_number is not null and a.document_url is not null
+     order by a.action_date desc nulls last, a.id limit 1`,
   );
   expect(record).toBeTruthy();
   await page.goto("/mn/licensing-authority/");
   await page
     .getByRole("searchbox", { name: "Search by person or case number" })
     .fill(record.case_number);
-  const row = page.locator(`[data-discipline-id="${record.id}"]`);
+  const row = page.locator(`[data-order-id="${record.id}"]`);
   await expect(row.locator("details[open]")).toHaveCount(0);
-  await expect(row.locator(".discipline-allegation dd")).toBeVisible();
-  await expect(row.locator(".discipline-allegation dd")).toHaveText(
+  await expect(row.locator(".order-allegation dd")).toBeVisible();
+  await expect(row.locator(".order-allegation dd")).toHaveText(
     record.allegation,
   );
   const source = row.getByRole("link", { name: "Source document" });

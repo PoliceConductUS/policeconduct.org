@@ -103,11 +103,16 @@ A timeline entry's style MUST follow its stored action-type category, and only t
 - **WHEN** a timeline entry's action type has a category other than `discipline`
 - **THEN** the entry has no emphasis
 
-### Requirement: Discipline section anchor
+### Requirement: License history anchor and order details
 
-Profiles with discipline MUST give the discipline section the fragment ID `discipline`.
+The License history section MUST have the fragment ID `license-history`. Every action a licensing authority took on the person's licenses, from every state, MUST appear in that one timeline; there is no separate discipline section. An action with order details (case number, document, end date, allegation, rule violation, finding, chief's action, penalty) MUST show them in a native `<details>` element labeled "Order details" under the action, each as stored.
 
-#### Scenario: Roster count link target
+#### Scenario: Minnesota order in the timeline
 
-- **WHEN** a person directly owns discipline records
-- **THEN** their profile has an element with ID `discipline` that `/personnel/{stored-slug}/#discipline` reaches
+- **WHEN** a person's license has a license action with a case number and allegation
+- **THEN** the License history shows the action with its labels and an "Order details" disclosure holding the case number and allegation
+
+#### Scenario: Action without order details
+
+- **WHEN** a license action has no order details
+- **THEN** its timeline entry has no "Order details" disclosure

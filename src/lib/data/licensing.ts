@@ -25,9 +25,23 @@ export type RecordLabel = {
   href: string | null;
 };
 
+// The order details a source publishes for a license action (Minnesota POST
+// orders); null on an action without them.
+export type LicenseOrder = {
+  caseNumber: string | null;
+  documentUrl: string | null;
+  endDate: string | null;
+  allegation: string | null;
+  violation: string | null;
+  finding: string | null;
+  chiefAction: string | null;
+  sanction: string | null;
+};
+
 export type LicenseTimelineEntry = {
   id: string;
   labels: RecordLabel[];
+  order: LicenseOrder | null;
   action: string;
   actionDate: string | null;
   status: string | null;
@@ -38,26 +52,6 @@ export type LicenseTimelineEntry = {
 export type PersonnelLicensing = {
   licenses: License[];
   timeline: LicenseTimelineEntry[];
-};
-
-export type DisciplineRecord = {
-  id: string;
-  action: string;
-  effectiveDate: string | null;
-  expirationDate: string | null;
-  caseNumber: string | null;
-  documentUrl: string | null;
-  allegation: string | null;
-  violation: string | null;
-  finding: string | null;
-  chiefAction: string | null;
-  sanction: string | null;
-  authority: {
-    name: string;
-    abbreviation: string | null;
-    href: string;
-  };
-  agencies: { id: string; name: string }[];
 };
 
 const trimOrNull = (value: unknown): string | null => {
@@ -87,6 +81,14 @@ type RawAction = {
   action_date: unknown;
   status: string | null;
   labels: unknown;
+  case_number: string | null;
+  document_url: string | null;
+  end_date: string | null;
+  allegation: string | null;
+  violation: string | null;
+  finding: string | null;
+  chief_action: string | null;
+  sanction: string | null;
 };
 
 // Every personnel page needs licensing, so at build time (153k+ pages) load all
@@ -144,7 +146,9 @@ const loadAllLicensing = () => {
       const actionRows: RawAction[] = (
         await client.query(
           `
-            select id, license_id, action, action_date, status, labels
+            select id, license_id, action, action_date, status, labels,
+              case_number, document_url, end_date::text as end_date,
+              allegation, violation, finding, chief_action, sanction
             from public.license_action
             order by action_date desc nulls last, id
           `,
@@ -239,6 +243,20 @@ export const resolveLabels = (
   );
 };
 
+const licenseOrder = (row: RawAction): LicenseOrder | null => {
+  const order: LicenseOrder = {
+    caseNumber: row.case_number,
+    documentUrl: row.document_url,
+    endDate: row.end_date,
+    allegation: row.allegation,
+    violation: row.violation,
+    finding: row.finding,
+    chiefAction: row.chief_action,
+    sanction: row.sanction,
+  };
+  return Object.values(order).some((value) => value !== null) ? order : null;
+};
+
 const actionSortTime = (value: string | null): number =>
   value ? new Date(value).getTime() || 0 : Number.NEGATIVE_INFINITY;
 
@@ -279,6 +297,7 @@ export const loadLicensingForPersonnel = async (
           explanationHrefs,
           `LicenseAction ${row.id}`,
         ),
+        order: licenseOrder(row),
         action: row.action,
         actionDate: row.action_date ? String(row.action_date) : null,
         status: row.status,
@@ -293,120 +312,4 @@ export const loadLicensingForPersonnel = async (
   );
 
   return { licenses, timeline };
-};
-
-// Only a tiny fraction of personnel have discipline records, so at build time
-// (153k+ personnel pages) load the set of personnel who have any once and skip
-// the per-page query for everyone else. Memoized per process, like other
-// build-time loaders.
-let disciplinedPersonnelPromise: Promise<Set<string>> | null = null;
-
-const loadDisciplinedPersonnelSet = (): Promise<Set<string>> => {
-  if (!disciplinedPersonnelPromise) {
-    disciplinedPersonnelPromise = withDb(async (client) => {
-      const rows = (
-        await client.query(
-          `select distinct personnel_id from public.discipline`,
-        )
-      ).rows;
-      return new Set<string>(rows.map((row) => row.personnel_id));
-    }).catch((error: unknown) => {
-      disciplinedPersonnelPromise = null;
-      throw error;
-    });
-  }
-  return disciplinedPersonnelPromise;
-};
-
-export const loadDisciplineForPersonnel = async (
-  personnelId: string,
-): Promise<DisciplineRecord[]> => {
-  const disciplined = await loadDisciplinedPersonnelSet();
-  if (!disciplined.has(personnelId)) {
-    return [];
-  }
-  return withDb(async (client): Promise<DisciplineRecord[]> => {
-    const rows = (
-      await client.query(
-        `
-          select
-            d.id,
-            d.action,
-            d.effective_date::text as effective_date,
-            d.expiration_date::text as expiration_date,
-            d.case_number,
-            d.document_url,
-            d.allegation,
-            d.violation,
-            d.finding,
-            d.chief_action,
-            d.sanction,
-            la.id as authority_id,
-            la.name as authority_name,
-            la.abbreviation as authority_abbreviation,
-            lp.path as authority_path,
-            lp.level as authority_level,
-            authority_page.path as authority_href,
-            coalesce((
-              select jsonb_agg(distinct jsonb_build_object('id', a.id, 'name', a.name))
-              from public.discipline_agency_personnel dap
-              join public.agency_personnel ap on ap.id = dap.agency_personnel_id
-              join public.agency a on a.id = ap.agency_id
-              where dap.discipline_id = d.id
-            ), '[]'::jsonb) as agencies
-          from public.discipline d
-          left join public.licensing_authority la
-            on la.id = d.licensing_authority_id
-          left join public.location_path lp
-            on lp.location_path_id = la.location_path_id
-          left join public.page_path authority_page
-            on authority_page.entity_kind = 'LicensingAuthority'
-           and authority_page.entity_id = la.id
-           and authority_page.page_type = 'licensing_authority'
-           and authority_page.status = 'published'
-          where d.personnel_id = $1
-          order by d.effective_date desc nulls last, d.id
-        `,
-        [personnelId],
-      )
-    ).rows;
-
-    const agencyCollator = new Intl.Collator("en", { sensitivity: "base" });
-    return rows.map((row) => {
-      if (
-        !row.authority_id ||
-        !row.authority_name ||
-        row.authority_level !== "state" ||
-        !/^\/[^/]+\/$/.test(row.authority_path)
-      ) {
-        throw new Error(
-          `Invalid licensing authority state path for discipline ${row.id}.`,
-        );
-      }
-      const agencies: { id: string; name: string }[] = row.agencies;
-      agencies.sort(
-        (a, b) =>
-          agencyCollator.compare(a.name, b.name) || a.id.localeCompare(b.id),
-      );
-      return {
-        id: row.id,
-        action: row.action,
-        effectiveDate: row.effective_date,
-        expirationDate: row.expiration_date,
-        caseNumber: row.case_number,
-        documentUrl: row.document_url,
-        allegation: row.allegation,
-        violation: row.violation,
-        finding: row.finding,
-        chiefAction: row.chief_action,
-        sanction: row.sanction,
-        authority: {
-          name: row.authority_name,
-          abbreviation: row.authority_abbreviation,
-          href: row.authority_href,
-        },
-        agencies,
-      };
-    });
-  });
 };

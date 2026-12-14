@@ -1,0 +1,104 @@
+---
+import { formatShortDate } from "#src/lib/format.js";
+import type { LicenseOrder } from "#src/lib/data/licensing.js";
+
+interface Props {
+  action: string;
+  order: LicenseOrder;
+}
+
+const { action, order } = Astro.props;
+---
+
+<details class="license-order">
+  <summary>
+    Order details
+    <span class="visually-hidden">
+      {" "}
+      for {action}
+      {order.caseNumber && `, case ${order.caseNumber}`}
+    </span>
+  </summary>
+  <dl class="license-order-details">
+    {order.caseNumber && (
+      <div>
+        <dt>Case number</dt>
+        <dd>{order.caseNumber}</dd>
+      </div>
+    )}
+    {order.endDate && (
+      <div>
+        <dt>End date</dt>
+        <dd>{formatShortDate(order.endDate)}</dd>
+      </div>
+    )}
+    {order.allegation && (
+      <div>
+        <dt>Allegation</dt>
+        <dd>{order.allegation}</dd>
+      </div>
+    )}
+    {order.violation && (
+      <div>
+        <dt>Rule violation</dt>
+        <dd>{order.violation}</dd>
+      </div>
+    )}
+    {order.finding && (
+      <div>
+        <dt>Finding</dt>
+        <dd>{order.finding}</dd>
+      </div>
+    )}
+    {order.chiefAction && (
+      <div>
+        <dt>Chief's action</dt>
+        <dd>{order.chiefAction}</dd>
+      </div>
+    )}
+    {order.sanction && (
+      <div>
+        <dt>Penalty</dt>
+        <dd>{order.sanction}</dd>
+      </div>
+    )}
+  </dl>
+  {order.documentUrl && (
+    <a href={order.documentUrl} target="_blank" rel="noopener">
+      Source document
+    </a>
+  )}
+</details>
+
+<style>
+  .license-order {
+    margin-top: 0.4rem;
+    max-width: 70ch;
+    overflow-wrap: anywhere;
+  }
+  .license-order summary {
+    color: var(--ipc-color-teal-ink);
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 700;
+    width: fit-content;
+  }
+  .license-order-details {
+    margin: 0.6rem 0;
+  }
+  .license-order-details > div + div {
+    margin-top: 0.6rem;
+  }
+  .license-order-details dt {
+    color: var(--ipc-color-ink-soft);
+    font-size: var(--ipc-type-small);
+    font-weight: var(--ipc-weight-label);
+  }
+  .license-order-details dd {
+    margin: 0;
+  }
+  .license-order :focus-visible {
+    outline: 2px solid var(--ipc-color-teal-ink);
+    outline-offset: 3px;
+  }
+</style>

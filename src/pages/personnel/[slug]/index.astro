@@ -22,13 +22,11 @@ import {
 } from "#src/lib/data/personnel.js";
 import PersonnelLicenseCards from "#src/components/PersonnelLicenseCards.astro";
 import LicenseTimeline from "#src/components/LicenseTimeline.astro";
-import PersonnelDiscipline from "#src/components/PersonnelDiscipline.astro";
 import PersonnelDeceasedNotice from "#src/components/PersonnelDeceasedNotice.astro";
 import PersonnelArrestProfiles from "#src/components/PersonnelArrestProfiles.astro";
 import { loadArrestProfilesForPersonnel } from "#src/lib/data/arrest-profiles.js";
 import PersonnelEducation from "#src/components/PersonnelEducation.astro";
 import {
-  loadDisciplineForPersonnel,
   loadExplanationHrefs,
   loadLicensingForPersonnel,
   resolveLabels,
@@ -56,7 +54,6 @@ const data = await loadPersonnelPage(slug);
 const coverageLinks = await loadCoverageLinksForOfficer(data.officer.id);
 const arrestProfiles = await loadArrestProfilesForPersonnel(data.officer.id);
 const licensing = await loadLicensingForPersonnel(data.officer.id);
-const discipline = await loadDisciplineForPersonnel(data.officer.id);
 const education = await loadEducationForPersonnel(data.officer.id);
 const agenciesById = mapBy(data.agencies, "id");
 const history = normalizeAgencyHistory(data.agencyOfficers);
@@ -503,22 +500,12 @@ const structuredData = {
     ) : null}
 
     {licensing.timeline.length ? (
-      <section class="personnel-panel">
+      <section id="license-history" class="personnel-panel">
         <div class="personnel-panel-heading">
           <h2>License history</h2>
           <p>Certification actions across all licenses, most recent first.</p>
         </div>
         <LicenseTimeline entries={licensing.timeline} />
-      </section>
-    ) : null}
-
-    {discipline.length ? (
-      <section id="discipline" class="personnel-panel">
-        <div class="personnel-panel-heading">
-          <h2>Discipline</h2>
-          <p>Disciplinary or administrative certification actions.</p>
-        </div>
-        <PersonnelDiscipline records={discipline} />
       </section>
     ) : null}
 

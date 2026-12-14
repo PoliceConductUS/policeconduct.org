@@ -2,7 +2,7 @@
 
 ## Overview
 
-Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's profile: the headline agency assignment and status, metric cards, arrest records, coverage links, licenses, license history, discipline, education, civil cases and assignment history, plus buttons that carry prefill data to the site's forms. The page has no form of its own, no pagination and no client script of its own. The subdirectories hold the per-person topic pages.
+Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's profile: the headline agency assignment and status, metric cards, arrest records, coverage links, licenses, license history, education, civil cases and assignment history, plus buttons that carry prefill data to the site's forms. The page has no form of its own, no pagination and no client script of its own. The subdirectories hold the per-person topic pages.
 
 ## Interface
 
@@ -22,7 +22,6 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - Coverage links come from `loadCoverageLinksForOfficer` in `src/lib/data/coverage.js`. `[index.astro:const coverageLinks = await loadCoverageLinksForOfficer(data.officer.id);]`
 - Arrest profiles come from `loadArrestProfilesForPersonnel` in `src/lib/data/arrest-profiles.js`. `[index.astro:const arrestProfiles = await loadArrestProfilesForPersonnel(data.officer.id);]`
 - Licensing data comes from `loadLicensingForPersonnel` in `src/lib/data/licensing.js`. `[index.astro:const licensing = await loadLicensingForPersonnel(data.officer.id);]`
-- Discipline records come from `loadDisciplineForPersonnel` in `src/lib/data/licensing.js`. `[index.astro:const discipline = await loadDisciplineForPersonnel(data.officer.id);]`
 - Education records come from `loadEducationForPersonnel` in `src/lib/data/personnel-education.js`. `[index.astro:const education = await loadEducationForPersonnel(data.officer.id);]`
 - Agencies are indexed by id with `mapBy` from `src/lib/data.js`. `[index.astro:const agenciesById = mapBy(data.agencies, "id");]`
 - Assignment history is produced by `normalizeAgencyHistory` from `src/lib/data.js`. `[index.astro:const history = normalizeAgencyHistory(data.agencyOfficers);]`
@@ -89,8 +88,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - Renders `CoverageLinks` (`src/components/CoverageLinks.astro`) with the prop `links`. `[index.astro:<CoverageLinks links={coverageLinks} />]`
 - The "Licenses & certification" section renders only when `licensing.licenses` is not empty; each card has the id `license-{id}` and shows the license type.
 - A license card shows "Status", "First awarded" and "Issued by" only when the matching value is present; "Issued by" links to `license.authority.href` and shows the abbreviation or the name. The `PersonnelLicenseCards` component renders the cards. `[index.astro:<PersonnelLicenseCards licenses={licensing.licenses} />]`
-- The "License history" section renders only when `licensing.timeline` is not empty, using `LicenseTimeline` (`src/components/LicenseTimeline.astro`) with the prop `entries`. `[index.astro:<LicenseTimeline entries={licensing.timeline} />]`
-- The "Discipline" section (id `discipline`) renders only when there are discipline records, using `PersonnelDiscipline` (`src/components/PersonnelDiscipline.astro`) with the prop `records`. `[index.astro:<PersonnelDiscipline records={discipline} />]`
+- The "License history" section (id `license-history`) renders only when `licensing.timeline` is not empty, using `LicenseTimeline` (`src/components/LicenseTimeline.astro`) with the prop `entries`; an entry with order details shows them in an "Order details" block. `[index.astro:<section id="license-history" class="personnel-panel">]` `[index.astro:<LicenseTimeline entries={licensing.timeline} />]`
 - The "Education & training" section renders only when there are education records, using `PersonnelEducation` (`src/components/PersonnelEducation.astro`) with the prop `records`. `[index.astro:<PersonnelEducation records={education} />]`
 - The "Civil Cases" section renders only when there are civil cases; its table shows at most the first four. `[index.astro:{civilCasesWithPaths.slice(0, 4).map((caseItem) => (]`
 - The civil case table columns are case name (a link when the case has a published path, text otherwise), filed date, court and cause number. `[index.astro:caseItem.caseUrl ? (]`
@@ -123,7 +121,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 
 - `getStaticPaths` reads `public.page_path` through `withDb`. `[../../../lib/data/personnel.ts:from public.page_path page]`
 - Each rendered page reads `public.site_personnel_page`, `public.site_assignment`, `public.site_report_personnel`, `public.site_civil_case_scope`, `public.site_topic_page`, `public.page_path`, `public.personnel`, `public.agency_personnel`, `public.agency` and `public.data_annotation` through `withDb`. `[../../../lib/data/personnel.ts:export const loadPersonnelPage]`
-- Each rendered page calls the coverage, arrest profile, licensing, discipline and education loaders and `getPersonnelPhotoById`; any data or file access happens inside them. `[index.astro:const personnelPhoto = await getPersonnelPhotoById(data.officer.id);]`
+- Each rendered page calls the coverage, arrest profile, licensing and education loaders and `getPersonnelPhotoById`; any data or file access happens inside them. `[index.astro:const personnelPhoto = await getPersonnelPhotoById(data.officer.id);]`
 
 ## Verification
 

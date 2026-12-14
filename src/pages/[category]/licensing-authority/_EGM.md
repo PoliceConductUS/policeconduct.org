@@ -20,7 +20,7 @@ Static Astro page for the route `/[category]/licensing-authority/`. It loads the
 ## Invariants
 
 - The authority path is always `/<category>/`, built from the `category` param; no other param is used. `[index.astro:const authority = await loadStateAuthority(]`
-- The description always reads `Licenses, license actions, and discipline records from <authority.name>.` `[index.astro:Licenses, license actions, and discipline records from]`
+- The description always reads `Licenses, license actions, and orders from <authority.name>.` `[index.astro:Licenses, license actions, and orders from]`
 - The page contains no `throw` of its own. `[index.astro:loadStateAuthority(]`
 
 ## Side Effects

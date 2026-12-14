@@ -184,8 +184,7 @@ const loadAgencyRows = async (agencyId: string) =>
             ap.personnel_count,
             ap.current_personnel_count,
             ap.former_personnel_count,
-            ap.unknown_personnel_count,
-            ap.discipline_count
+            ap.unknown_personnel_count
           from public.site_agency_page ap
           left join public.page_path place_page
             on place_page.path = ap.place_path
@@ -245,7 +244,7 @@ const loadAgencyRows = async (agencyId: string) =>
            sa.start_date::text as start_date,
            sa.end_date::text as end_date,
            sa.person_report_count,
-           sa.person_discipline_count,
+           sa.person_adverse_action_count,
            page.path as personnel_path
          from public.site_assignment sa
          left join public.page_path page
@@ -255,15 +254,6 @@ const loadAgencyRows = async (agencyId: string) =>
           and page.status = 'published'
          where sa.agency_id = $1
          order by sa.agency_personnel_id`,
-        [agencyId],
-      )
-    ).rows;
-    const disciplineLinks = (
-      await client.query<{ personnel_id: string; discipline_id: string }>(
-        `select distinct ap.personnel_id, dap.discipline_id
-         from public.discipline_agency_personnel dap
-         join public.agency_personnel ap on ap.id = dap.agency_personnel_id
-         where ap.agency_id = $1`,
         [agencyId],
       )
     ).rows;
@@ -413,7 +403,6 @@ const loadAgencyRows = async (agencyId: string) =>
       topicPages,
       assignments,
       federalAgency,
-      disciplineLinks,
       reports,
       civilCases,
       civilCaseOfficers,
@@ -495,10 +484,6 @@ const buildAgencyDetail = async (agencyId: string) => {
     ]),
   );
 
-  const disciplineLinksByPersonnelId = groupBy(
-    data.disciplineLinks,
-    "personnel_id",
-  );
   const civilCaseOfficersByCase = groupBy(
     data.civilCaseOfficers,
     "civil_case_id",
@@ -562,7 +547,7 @@ const buildAgencyDetail = async (agencyId: string) => {
         start_date: string | null;
         end_date: string | null;
         person_report_count: number;
-        person_discipline_count: number;
+        person_adverse_action_count: number;
         personnel_path: string | null;
       }) => ({
         entry: {
@@ -580,9 +565,7 @@ const buildAgencyDetail = async (agencyId: string) => {
           path: assignment.personnel_path,
         },
         reportCount: assignment.person_report_count,
-        personnelDisciplineCount: assignment.person_discipline_count,
-        disciplineCount:
-          disciplineLinksByPersonnelId[assignment.personnel_id]?.length ?? 0,
+        adverseActionCount: assignment.person_adverse_action_count,
         // Per-personnel rating came from the dropped officers_stats table;
         // no rating aggregate exists in the current schema.
         rating: null as number | null,
@@ -685,7 +668,6 @@ const buildAgencyDetail = async (agencyId: string) => {
       civilCases: civilCases.length,
       staffOtherJobCivilCases: staffOtherJobCivilCases.length,
       reports: reportedReports.length,
-      discipline: data.agency.discipline_count as number,
       personnel: data.agency.personnel_count as number,
       currentPersonnel: data.agency.current_personnel_count as number,
       formerPersonnel: data.agency.former_personnel_count as number,

@@ -46,7 +46,7 @@
 ## 9. Roster client script
 
 - [ ] 9.1 Implement the D4 client behavior in `AgencyPersonnelList.astro`: fetch on first filter use (name or "With discipline actions"), keep after first success, loading state, "Try again", input kept while loading, the `dataVersion` mismatch state, 50 per view with "Previous results"/"Next results", summary wording "Showing {a}–{b} of {N} matching entries ({TOTAL} entries on this roster)", A–Z while filtering, dimmed letters, server pager hidden while filtering, letter-group headings kept. Pass: the harness e2e cases for each behavior pass.
-- [ ] 9.2 Create `src/components/AgencyRosterRow.astro`; render every server row and one hidden `<template>` row from it; fill clones with `textContent` and `href` only; one filter function over row records. Rebuild the summary from DOM nodes (`<strong>` plus text nodes set with `textContent`), replacing the `innerHTML` save and restore. Pass: no `innerHTML` anywhere in the roster script; the existing small-roster assertion in `agency-discipline.spec.ts` still passes.
+- [ ] 9.2 Create `src/components/AgencyRosterRow.astro`; render every server row and one hidden `<template>` row from it; fill clones with `textContent` and `href` only; one filter function over row records. Rebuild the summary from DOM nodes (`<strong>` plus text nodes set with `textContent`), replacing the `innerHTML` save and restore. Pass: no `innerHTML` anywhere in the roster script; the existing small-roster assertion in `agency-roster.spec.ts` still passes.
 - [ ] 9.3 Focus moves to the "Matching personnel" heading (`<h2 tabindex="-1" data-roster-results-heading>`, shared H2 class, rendered only while a filter is active) after Previous, Next or an A–Z jump; one `aria-live="polite"` region only. Pass: e2e keyboard case passes.
 
 ## 10. Roster pages leave the search index
@@ -66,7 +66,7 @@
 ## 13. Tests
 
 - [ ] 13.1 Add `src/lib/data/agency-roster.test.mjs` to the `test:data` script in `package.json`. The test registers the `node:module` `registerHooks` resolver from `scripts/report-detail.test.mjs` (for `#src/*` and `.js`→`.ts`) before importing `agency-roster.ts`. Cases: row order and letter groups, `letterPages`, page counts at 50, 51 and 101 rows, every row on exactly one page, JSON entry shape, each entry's `href` equals its row's `href`. Pass: `npm run test:data` passes.
-- [ ] 13.2 Update `tests/e2e/agency-discipline.spec.ts` and add the design "Testing" e2e cases, split into harness cases (in-test fixtures; `resolvePath` maps `AgencyRosterRow.astro`; `roster.json` served with `page.route` after `page.goto` to a test origin) and dev-server cases (targets chosen by read-only query at test time; no hard-coded row IDs). Each case is written in the task it verifies; this task runs the full set. Pass: `npm run test:e2e` passes with no skipped case.
+- [ ] 13.2 Update `tests/e2e/agency-roster.spec.ts` and add the design "Testing" e2e cases, split into harness cases (in-test fixtures; `resolvePath` maps `AgencyRosterRow.astro`; `roster.json` served with `page.route` after `page.goto` to a test origin) and dev-server cases (targets chosen by read-only query at test time; no hard-coded row IDs). Each case is written in the task it verifies; this task runs the full set. Pass: `npm run test:e2e` passes with no skipped case.
 
 ## 14. After-measurements and validation
 

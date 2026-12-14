@@ -130,7 +130,7 @@ of this directory.
 - `AgencyPersonnelList`: props `employees` (one item per person, each with
   nested `assignments` (`title`, `start_date`, `end_date`), optional `officer`
   (`first_name`, `last_name`, `path`), optional `reportCount`, and required
-  `disciplineCount` and `personnelDisciplineCount`) and `counts` (`personnel`, `currentPersonnel`,
+  `adverseActionCount`) and `counts` (`personnel`, `currentPersonnel`,
   `formerPersonnel`, `uncertainPersonnel`); renders the whole agency roster
   grouped by first letter. `[AgencyPersonnelList.astro:assignments: AssignmentLike[];]`
   `[AgencyPersonnelList.astro:type StaffCounts]`
@@ -139,6 +139,8 @@ of this directory.
   `[ArrestBeatMap.astro:Agency arrests]`
 - `LicenseTimeline`: props `entries: LicenseTimelineEntry[]` and optional
   `initialCount` (default 8). `[LicenseTimeline.astro:initialCount = 8]`
+- `LicenseOrderDetails`: props `action` and `order: LicenseOrder`.
+  `[LicenseOrderDetails.astro:order: LicenseOrder;]`
 - `LicensingAuthorityExplanations`: prop `explanations:
 AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `LicensingAuthorityExplanations` renders one section per explanation with
@@ -150,7 +152,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   linked to `label.href` when it is set.
   `[RecordLabels.astro:record-label--${label.tone}]`
 - `LicensingAuthorityRecords`: props are the fields of `AuthorityRecords`:
-  `licenses`, `actions`, `discipline`.
+  `licenses`, `actions`, `orders`.
   `[LicensingAuthorityRecords.astro:AuthorityRecords]`
 - `PersonnelArrestProfiles`: prop `profiles: ArrestProfileRecord[]`; named
   slot `introduction`; renders one table per present entry of `dimensions`.
@@ -170,8 +172,6 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `PersonnelDeceasedNotice`: props `message` (the stored `deceased_message`,
   or `null`) and optional `source`; it renders the message only when present
   and never generates one. `[PersonnelDeceasedNotice.astro:message: string | null]`
-- `PersonnelDiscipline`: prop `records: DisciplineRecord[]`.
-  `[PersonnelDiscipline.astro:DisciplineRecord]`
 - `PersonnelLicenseCards`: prop `licenses: License[]`; renders one card per
   license with the id `license-{id}`. "Issued by" links to
   `license.authority.href` when it is set and is plain text otherwise.
@@ -388,20 +388,24 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `LicenseTimeline` shows the first `initialCount` entries and puts the rest in
   a `<details>`; an entry with no `actionDate` shows no date. Every entry is
   styled the same; the site does not classify actions. Each entry shows its
-  stored labels with `RecordLabels` under the action.
+  stored labels with `RecordLabels` under the action. An entry whose `order`
+  is set also renders `LicenseOrderDetails`.
   `[LicenseTimeline.astro:Show all {entries.length} license events]`
+  `[LicenseTimeline.astro:{entry.order ? (]`
   `[LicenseTimeline.astro:formatShortDate(entry.actionDate) : null]`
 - `LicensingAuthorityRecords` renders a section nav plus up to three sections:
   a licenses table (type, status, count), a license actions table (action,
-  count, latest date) and discipline record cards whose person's name links
-  to `record.personnelPath` and is plain text when it is `null`.
-  `[LicensingAuthorityRecords.astro:record.personnelPath]`
-- `PersonnelDiscipline` renders one card per record with the authority
-  (a link when `record.authority.href` is set, text otherwise), effective
-  date, case number, linked agency names as text, allegation, and a details
-  block (end date, rule violation, finding, chief's action, penalty, source
-  document). `[PersonnelDiscipline.astro:data-personnel-discipline-id]`
-  `[PersonnelDiscipline.astro:record.authority.href ? (]`
+  count, latest date) and an "Orders" section of order cards (action,
+  license, date, case number, allegation, and an "Order details" block) whose
+  person's name links to `record.personnelPath` and is plain text when it is
+  `null`. `[LicensingAuthorityRecords.astro:record.personnelPath]`
+  `[LicensingAuthorityRecords.astro:<h2 id="order-heading">Orders</h2>]`
+- `LicenseOrderDetails` renders an "Order details" `<details>` block with the
+  order's case number, end date, allegation, rule violation, finding, chief's
+  action and penalty, each only when present, and a "Source document" link
+  when `order.documentUrl` is set.
+  `[LicenseOrderDetails.astro:Order details]`
+  `[LicenseOrderDetails.astro:{order.documentUrl && (]`
 - `PersonnelEducation` renders one card per record (name, completion date,
   credits, sponsor, instructor) under controls that start `hidden`.
   `[PersonnelEducation.astro:data-education-controls hidden]`
@@ -471,12 +475,9 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[AgencyPersonnelList.astro:const tenure =]`
   `[AgencyPersonnelList.astro:counts.uncertainPersonnel ?]`
   `[AgencyPersonnelList.astro:civicIndexCollator.compare(a.sortKey, b.sortKey)]`
-- `AgencyPersonnelList` always renders the "With discipline actions" checkbox;
-  it filters on `personnelDisciplineCount`, while the per-row discipline link
-  uses `disciplineCount`, appears only for linked rows, and sits on the last
-  meta line. A row links to `officer.path`.
-  `[AgencyPersonnelList.astro:data-discipline-count={row.personnelDisciplineCount}]`
-  `[AgencyPersonnelList.astro:index === row.metaLines.length - 1 &&]`
+- `AgencyPersonnelList` always renders the "With adverse actions" checkbox;
+  it filters on `adverseActionCount`. A row links to `officer.path`.
+  `[AgencyPersonnelList.astro:data-adverse-action-count={row.adverseActionCount}]`
   `[AgencyPersonnelList.astro:href: employee.officer?.path || null,]`
 - `AgencyPersonnelList` shows the search and jump tools only when the
   roster has 15 or more rows. `[AgencyPersonnelList.astro:showTools = total >= 15]`
@@ -551,10 +552,10 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   attribute and repositions labels on `zoomend moveend resize`; it adds no tile
   layer. `[ArrestBeatMap.astro:arrangeLabels]`
 - `AgencyPersonnelList` filters roster items in the browser by name and
-  discipline checkbox, and rewrites the summary text.
+  adverse action checkbox, and rewrites the summary text.
   `[AgencyPersonnelList.astro:data-roster-input]`
-- `LicensingAuthorityRecords` filters and pages discipline records in the
-  browser, 10 per page. `[LicensingAuthorityRecords.astro:data-discipline-browser]`
+- `LicensingAuthorityRecords` filters and pages orders in the
+  browser, 10 per page. `[LicensingAuthorityRecords.astro:data-order-browser]`
 - `PersonnelEducation` filters and pages education records in the browser, 10
   per page. `[PersonnelEducation.astro:data-education-browser]`
 - `CivicAgencyHierarchyPage` hides hierarchy items that do not match the

@@ -1,6 +1,7 @@
 ---
 import { formatShortDate } from "#src/lib/format.js";
 import RecordLabels from "#src/components/RecordLabels.astro";
+import LicenseOrderDetails from "#src/components/LicenseOrderDetails.astro";
 import type { LicenseTimelineEntry } from "#src/lib/data/licensing.js";
 
 interface Props {
@@ -37,6 +38,9 @@ const renderEntry = (entry: LicenseTimelineEntry) => ({
               {entry.licenseType}
               {entry.status ? <span> &middot; {entry.status}</span> : null}
             </p>
+            {entry.order ? (
+              <LicenseOrderDetails action={entry.action} order={entry.order} />
+            ) : null}
           </div>
         </li>
       );
@@ -67,6 +71,12 @@ const renderEntry = (entry: LicenseTimelineEntry) => ({
                         <span> &middot; {entry.status}</span>
                       ) : null}
                     </p>
+                    {entry.order ? (
+                      <LicenseOrderDetails
+                        action={entry.action}
+                        order={entry.order}
+                      />
+                    ) : null}
                   </div>
                 </li>
               );

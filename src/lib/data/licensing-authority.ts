@@ -16,13 +16,15 @@ export type StateAuthority = {
 export type AuthorityRecords = {
   licenses: { licenseType: string; status: string | null; count: number }[];
   actions: { action: string; count: number; latestDate: string | null }[];
-  discipline: {
+  // License actions with order details, newest first.
+  orders: {
     id: string;
     personnelName: string;
     personnelPath: string | null;
+    licenseType: string;
     action: string;
-    effectiveDate: string | null;
-    expirationDate: string | null;
+    actionDate: string | null;
+    endDate: string | null;
     caseNumber: string | null;
     documentUrl: string | null;
     allegation: string | null;
@@ -145,23 +147,29 @@ export const loadAuthorityRecords = async (
         count: row.count,
         latestDate: row.latestDate,
       }));
-    const discipline = (
-      await client.query<AuthorityRecords["discipline"][number]>(
+    const orders = (
+      await client.query<AuthorityRecords["orders"][number]>(
         `
-    select d.id, concat_ws(' ', p.first_name, p.middle_name, p.last_name, p.suffix) as "personnelName",
-      person_page.path as "personnelPath", d.action, d.effective_date::text as "effectiveDate",
-      d.expiration_date::text as "expirationDate", d.case_number as "caseNumber",
-      d.document_url as "documentUrl", d.allegation, d.violation, d.finding,
-      d.chief_action as "chiefAction", d.sanction
-    from public.discipline d
-    join public.personnel p on p.id = d.personnel_id
+    select la.id, concat_ws(' ', p.first_name, p.middle_name, p.last_name, p.suffix) as "personnelName",
+      person_page.path as "personnelPath", al.name as "licenseType", la.action,
+      la.action_date::text as "actionDate", la.end_date::text as "endDate",
+      la.case_number as "caseNumber", la.document_url as "documentUrl",
+      la.allegation, la.violation, la.finding,
+      la.chief_action as "chiefAction", la.sanction
+    from public.license_action la
+    join public.license l on l.id = la.license_id
+    join public.authority_license al on al.id = l.authority_license_id
+    join public.personnel p on p.id = l.personnel_id
     left join public.page_path person_page
       on person_page.entity_kind = 'Personnel'
-     and person_page.entity_id = d.personnel_id
+     and person_page.entity_id = l.personnel_id
      and person_page.page_type = 'personnel'
      and person_page.status = 'published'
-    where d.licensing_authority_id = $1
-    order by d.effective_date desc nulls last, d.id`,
+    where al.licensing_authority_id = $1
+      and num_nonnulls(la.case_number, la.document_url, la.end_date,
+        la.allegation, la.violation, la.finding, la.chief_action,
+        la.sanction) > 0
+    order by la.action_date desc nulls last, la.id`,
         [authorityId],
       )
     ).rows;
@@ -172,7 +180,7 @@ export const loadAuthorityRecords = async (
         collator.compare(a.status ?? "", b.status ?? ""),
     );
     actions.sort((a, b) => collator.compare(a.action, b.action));
-    return { licenses, actions, discipline };
+    return { licenses, actions, orders };
   });
 
 export type AuthorityExplanation = {

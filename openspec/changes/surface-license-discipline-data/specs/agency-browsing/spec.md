@@ -2,16 +2,16 @@
 
 ### Requirement: Personnel can be filtered by discipline
 
-Agency personnel rosters SHALL offer a checkbox labeled "With discipline actions". Which rows it retains, and the roster counts and agency total, follow `roster-discipline-filter`. It SHALL combine with the name filter, update the result summary and empty state, and work on small rosters.
+Agency personnel rosters SHALL offer a checkbox labeled "With adverse actions". Which rows it retains follows `roster-discipline-filter`. It SHALL combine with the name filter, update the result summary and empty state, and work on small rosters.
 
 #### Scenario: Filters combine
 
-- **WHEN** discipline-only and a name search are selected
+- **WHEN** adverse-actions-only and a name search are selected
 - **THEN** only rows matching both remain visible
 
 #### Scenario: Checkbox is cleared
 
-- **WHEN** the visitor clears the discipline checkbox
+- **WHEN** the visitor clears the adverse actions checkbox
 - **THEN** rows matching the remaining filters become visible again
 
 ## ADDED Requirements

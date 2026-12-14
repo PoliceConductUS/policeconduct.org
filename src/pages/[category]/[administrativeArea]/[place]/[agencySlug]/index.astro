@@ -467,19 +467,6 @@ const structuredData = {
     />
   </StatStrip>
 
-  {counts.discipline > 0 && (
-    <p class="civic-limit-note">
-      {data.topicPaths.personnel ? (
-        <a href={data.topicPaths.personnel}>
-          {`${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`}
-        </a>
-      ) : (
-        `${formatCount(counts.discipline)} discipline record${counts.discipline === 1 ? "" : "s"}`
-      )}
-      {" linked to this agency’s personnel."}
-    </p>
-  )}
-
   {arrestProfiles.map(
     (profile) =>
       profile.beatMap && (

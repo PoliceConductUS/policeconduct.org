@@ -111,7 +111,7 @@ local database had 0 `discipline_agency_personnel` rows
     `src/components/AgencyPersonnelList.astro`,
     `src/pages/personnel/[slug]/index.astro`,
     `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/index.astro`,
-    `DESIGN.md`, `tests/e2e/agency-discipline.spec.ts`,
+    `DESIGN.md`, `tests/e2e/agency-roster.spec.ts`,
     `tests/e2e/personnel-post-data.spec.ts`, `src/lib/data/EGM.md`,
     `src/components/EGM.md`, `src/pages/personnel/[slug]/_EGM.md`,
     `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/_EGM.md`.
@@ -122,7 +122,7 @@ local database had 0 `discipline_agency_personnel` rows
   `site_personnel_count` and `site_agency_count`), `src/lib/data/licensing.ts`,
   `src/lib/data/agency-detail.ts`, `src/components/LicenseTimeline.astro`,
   `src/pages/personnel/[slug]/index.astro`,
-  `tests/e2e/personnel-licensing.spec.ts`, `tests/e2e/agency-discipline.spec.ts`,
+  `tests/e2e/personnel-licensing.spec.ts`, `tests/e2e/agency-roster.spec.ts`,
   `src/lib/data/EGM.md`, `src/components/EGM.md`.
 - No new routes or URL changes. Build memory: see `design.md` Risks.
 - Intake dependencies (Phase 2), all in the intake change

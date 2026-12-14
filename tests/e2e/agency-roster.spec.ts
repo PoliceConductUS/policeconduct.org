@@ -80,8 +80,7 @@ test("roster summary shows the staff counts it is given", async ({ page }) => {
             last_name: "Doe",
             path: "/personnel/jane-doe/",
           },
-          disciplineCount: 0,
-          personnelDisciplineCount: 0,
+          adverseActionCount: 0,
         },
       ],
     }),
@@ -105,7 +104,7 @@ test("roster summary shows the staff counts it is given", async ({ page }) => {
   );
 });
 
-test("roster links agency-specific discipline counts and omits zero counts", async ({
+test("adverse-action filter shows only personnel with adverse actions and restores all personnel", async ({
   page,
 }) => {
   await page.setContent(
@@ -119,62 +118,7 @@ test("roster links agency-specific discipline counts and omits zero counts", asy
             last_name: "Doe",
             path: "/personnel/jane-doe/",
           },
-          disciplineCount: 2,
-          personnelDisciplineCount: 3,
-        },
-        {
-          assignments: [{}],
-          officer: {
-            first_name: "John",
-            last_name: "Doe",
-            path: "/personnel/john-doe/",
-          },
-          disciplineCount: 1,
-          personnelDisciplineCount: 2,
-        },
-        {
-          assignments: [{}],
-          officer: {
-            first_name: "Sam",
-            last_name: "Doe",
-            path: "/personnel/sam-doe/",
-          },
-          disciplineCount: 0,
-          personnelDisciplineCount: 1,
-        },
-      ],
-    }),
-  );
-  await expect(
-    page.getByRole("link", { name: "2 discipline records", exact: true }),
-  ).toHaveAttribute("href", "/personnel/jane-doe/#discipline");
-  await expect(
-    page.getByRole("link", { name: "1 discipline record", exact: true }),
-  ).toHaveAttribute("href", "/personnel/john-doe/#discipline");
-  await expect(
-    page
-      .locator("[data-roster-item]")
-      .filter({ hasText: "Doe, Sam" })
-      .locator('a[href$="#discipline"]'),
-  ).toHaveCount(0);
-});
-
-test("discipline filter includes personnel without agency-linked records and restores all personnel", async ({
-  page,
-}) => {
-  await page.setContent(
-    await renderComponent("AgencyPersonnelList", {
-      counts,
-      employees: [
-        {
-          assignments: [{}],
-          officer: {
-            first_name: "Jane",
-            last_name: "Doe",
-            path: "/personnel/jane-doe/",
-          },
-          disciplineCount: 2,
-          personnelDisciplineCount: 3,
+          adverseActionCount: 3,
         },
         {
           assignments: [{}],
@@ -183,8 +127,7 @@ test("discipline filter includes personnel without agency-linked records and res
             last_name: "Roe",
             path: "/personnel/alex-roe/",
           },
-          disciplineCount: 0,
-          personnelDisciplineCount: 1,
+          adverseActionCount: 1,
         },
         {
           assignments: [{}],
@@ -193,20 +136,22 @@ test("discipline filter includes personnel without agency-linked records and res
             last_name: "Smith",
             path: "/personnel/sam-smith/",
           },
-          disciplineCount: 0,
-          personnelDisciplineCount: 0,
+          adverseActionCount: 0,
         },
       ],
     }),
   );
   const filter = page.getByRole("checkbox", {
-    name: "With discipline actions",
+    name: "With adverse actions",
   });
   await filter.check();
   await expect(page.locator("[data-roster-item]:visible")).toHaveCount(2);
   await expect(
     page.getByRole("link", { name: "Roe, Alex", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Smith, Sam", exact: true }),
+  ).toBeHidden();
   await expect(page.locator("[data-roster-summary]")).toHaveText(
     "Showing 2 of 3",
   );
@@ -214,7 +159,9 @@ test("discipline filter includes personnel without agency-linked records and res
   await expect(page.locator("[data-roster-item]:visible")).toHaveCount(3);
 });
 
-test("discipline filter combines with the name filter", async ({ page }) => {
+test("adverse-action filter combines with the name filter", async ({
+  page,
+}) => {
   await page.setContent(
     await renderComponent("AgencyPersonnelList", {
       counts,
@@ -225,13 +172,12 @@ test("discipline filter combines with the name filter", async ({ page }) => {
           last_name: "Officer",
           path: `/personnel/person-${index}/`,
         },
-        disciplineCount: index === 0 ? 1 : 0,
-        personnelDisciplineCount: index < 2 ? 1 : 0,
+        adverseActionCount: index < 2 ? 1 : 0,
       })),
     }),
   );
   await expect(page.locator("[data-facet]")).toHaveCount(0);
-  await page.getByRole("checkbox", { name: "With discipline actions" }).check();
+  await page.getByRole("checkbox", { name: "With adverse actions" }).check();
   await expect(page.locator("[data-roster-item]:visible")).toHaveCount(2);
   await page.getByRole("searchbox").fill("Person 1");
   await expect(page.locator("[data-roster-item]:visible")).toHaveCount(1);

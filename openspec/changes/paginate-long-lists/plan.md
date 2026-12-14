@@ -230,7 +230,7 @@ node.querySelector("[data-roster-context]")!.textContent = entry.context;
 
 ## Task 9: Roster client script (tasks.md 9)
 
-Each step starts with its harness e2e case in `tests/e2e/agency-discipline.spec.ts`
+Each step starts with its harness e2e case in `tests/e2e/agency-roster.spec.ts`
 (fixture `roster.json` served with `page.route`), sees it fail, then implements
 the behavior.
 

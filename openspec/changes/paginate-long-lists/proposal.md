@@ -84,7 +84,7 @@ with a pager.
     `src/pages/[category]/[administrativeArea]/[place]/civil-cases/`),
     `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/personnel/index.astro`,
     `src/pages/federal/[slug]/personnel/index.astro`,
-    `route-absences.json`, `tests/e2e/agency-discipline.spec.ts`, `package.json`
+    `route-absences.json`, `tests/e2e/agency-roster.spec.ts`, `package.json`
     (`test:data` script), `DESIGN.md`, `AGENTS.md`, and the `EGM.md` files
     listed in design D8.
   - Create: `src/lib/data/agency-roster.ts`,

@@ -20,7 +20,7 @@ These steps come from the owner decisions of 2026-11-18/19. Each matches a task 
 - [x] Task 4.3a: the site regexes and the "Adverse action" flag are deleted (site-decisions code change).
 - [ ] Task 4.3b Superseded by intake `source-set-labels` (owner, 2026-12-13): each source sets labels on its own license actions and assignments, and there are no license action type tables. Original text: (Phase 2, blocked on intake `supply-site-display-data` tasks 3.1-3.3): read the action type through `license_action.license_action_type_id`; show its name and category under "License Action"; emphasize the `discipline` category.
 - [ ] Task 4.5 / 6.1: load each roster row's license from its own `agency_personnel.license_id`; show none when it is null; fail on a dangling link.
-- [ ] Task 4.6: render the roster label from the any-source count the filter reads; drop the link-based roster count; fail on a roster row with no `personnel` row; update `tests/e2e/agency-discipline.spec.ts` and `tests/e2e/personnel-post-data.spec.ts`.
+- [ ] Task 4.6: render the roster label from the any-source count the filter reads; drop the link-based roster count; fail on a roster row with no `personnel` row; update `tests/e2e/agency-roster.spec.ts` and `tests/e2e/personnel-post-data.spec.ts`.
 - [ ] Task 4.7 (Phase 2, blocked on intake `supply-site-display-data` task 6.3a): read both discipline counts from `site_personnel_count` and `site_agency_count`; delete the loader count queries.
 - [ ] Task 4.8: agency total label reads "tied to jobs at this agency".
 - [ ] Task 5.5a: neutral license status pill; green moves to the unused `.personnel-status-pill--active` modifier; add the rule to `DESIGN.md`.

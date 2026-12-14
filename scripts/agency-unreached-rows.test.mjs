@@ -69,16 +69,14 @@ const employees = [
     ],
     officer: { first_name: "Sam", last_name: "Rivers", path: "/personnel/sam-rivers/" },
     reportCount: 0,
-    disciplineCount: 0,
-    personnelDisciplineCount: 0,
+    adverseActionCount: 0,
   },
   {
     entry: { title: "Clerk", start_date: "2015-01-01", end_date: null },
     assignments: [{ title: "Clerk", start_date: "2015-01-01", end_date: null }],
     officer: { first_name: "Pat", last_name: "Lee", path: null },
     reportCount: 0,
-    disciplineCount: 0,
-    personnelDisciplineCount: 0,
+    adverseActionCount: 0,
   },
 ];
 ---
@@ -136,25 +134,25 @@ const relatedCases = [
 ---
 <ReportPeople officers={officers} relatedCases={relatedCases} />
 `,
-  "authority-discipline": `---
+  "authority-orders": `---
 import LicensingAuthorityRecords from "#src/components/LicensingAuthorityRecords.astro";
-const base = { expirationDate: null, caseNumber: null, documentUrl: null, allegation: null, violation: null, finding: null, chiefAction: null, sanction: null, effectiveDate: null, action: "Revoked" };
-const discipline = [
-  { ...base, id: "d1", personnelName: "Sam Rivers", personnelPath: "/personnel/reached-person/" },
-  { ...base, id: "d2", personnelName: "Pat Lee", personnelPath: null },
+const base = { licenseType: "Peace Officer", actionDate: null, endDate: null, caseNumber: "PB 00-000", documentUrl: null, allegation: null, violation: null, finding: null, chiefAction: null, sanction: null, action: "Revoked" };
+const orders = [
+  { ...base, id: "o1", personnelName: "Sam Rivers", personnelPath: "/personnel/reached-person/" },
+  { ...base, id: "o2", personnelName: "Pat Lee", personnelPath: null },
 ];
 ---
-<LicensingAuthorityRecords licenses={[]} actions={[]} discipline={discipline} />
+<LicensingAuthorityRecords licenses={[]} actions={[]} orders={orders} />
 `,
-  "personnel-discipline": `---
-import PersonnelDiscipline from "#src/components/PersonnelDiscipline.astro";
-const base = { expirationDate: null, caseNumber: null, documentUrl: null, allegation: null, violation: null, finding: null, chiefAction: null, sanction: null, effectiveDate: null, agencies: [] };
-const records = [
-  { ...base, id: "r1", action: "Revoked", authority: { name: "Reached Board", abbreviation: null, href: "/example/licensing-authority/" } },
-  { ...base, id: "r2", action: "Revoked", authority: { name: "Unreached Board", abbreviation: null, href: null } },
+  "personnel-license-cards": `---
+import PersonnelLicenseCards from "#src/components/PersonnelLicenseCards.astro";
+const base = { licenseType: "Peace Officer", status: null, firstAwarded: null };
+const licenses = [
+  { ...base, id: "l1", authority: { id: "a1", name: "Reached Board", abbreviation: null, website: null, href: "/example/licensing-authority/" } },
+  { ...base, id: "l2", authority: { id: "a2", name: "Unreached Board", abbreviation: null, website: null, href: null } },
 ];
 ---
-<PersonnelDiscipline records={records} />
+<PersonnelLicenseCards licenses={licenses} />
 `,
   "arrest-profiles": `---
 import PersonnelArrestProfiles from "#src/components/PersonnelArrestProfiles.astro";
@@ -275,7 +273,7 @@ test("unreached related rows render as text and rosters list one entry per perso
     assert.match(coverage, /<span [^>]*>\s*Pat Lee\s*<\/span>/);
     assert.doesNotMatch(coverage, /<a [^>]*>\s*Pat Lee\s*<\/a>/);
 
-    const authority = await html("authority-discipline");
+    const authority = await html("authority-orders");
     assert.match(
       authority,
       /<a [^>]*href="\/personnel\/reached-person\/"[^>]*>\s*Sam Rivers\s*<\/a>/,
@@ -283,13 +281,13 @@ test("unreached related rows render as text and rosters list one entry per perso
     assert.match(authority, /<h3[^>]*>\s*Pat Lee\s*<\/h3>/);
     assert.doesNotMatch(authority, /<a [^>]*>\s*Pat Lee\s*<\/a>/);
 
-    const discipline = await html("personnel-discipline");
+    const licenseCards = await html("personnel-license-cards");
     assert.match(
-      discipline,
+      licenseCards,
       /<a [^>]*href="\/example\/licensing-authority\/"[^>]*>\s*Reached Board\s*<\/a>/,
     );
-    assert.match(discipline, /<span[^>]*>\s*Unreached Board\s*<\/span>/);
-    assert.doesNotMatch(discipline, /<a [^>]*>\s*Unreached Board\s*<\/a>/);
+    assert.match(licenseCards, /<dd[^>]*>\s*Unreached Board\s*<\/dd>/);
+    assert.doesNotMatch(licenseCards, /<a [^>]*>\s*Unreached Board\s*<\/a>/);
 
     const reportPeople = await html("report-people");
     assert.match(

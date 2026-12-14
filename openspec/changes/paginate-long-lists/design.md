@@ -373,7 +373,7 @@ list on 2026-11-18; the spec applies it to every list.
   `letterPages` page and anchor; page counts at 50, 51 and 101 rows; every row
   appears on exactly one page; JSON entry shape; each JSON entry's `href` equals
   its row's `href`.
-- E2E harness cases (in-test fixtures, `tests/e2e/agency-discipline.spec.ts`):
+- E2E harness cases (in-test fixtures, `tests/e2e/agency-roster.spec.ts`):
   the harness's `resolvePath` maps `AgencyRosterRow.astro` so the child partial
   compiles. The test serves the fixture `roster.json` with `page.route` on the
   roster's `dataPath` after `page.goto` to a test origin, not `setContent` on
