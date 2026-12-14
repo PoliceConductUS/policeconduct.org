@@ -61,7 +61,7 @@ licenses, license history and discipline on their personnel page.
   `personnel-post-records` requires. Agencies are listed only when explicitly
   linked through `discipline_agency_personnel`. Show an agency-level count of
   discipline records tied to jobs at this agency (explicit links) on the agency
-  page.
+  page. Superseded by intake `source-set-labels` (owner, 2026-12-13 and 2026-12-14): Minnesota POST disciplinary actions are license actions shown in the License history, each with a "Details" block; the licensing authority page lists each license action with details once, under "License action details".
 
 **Agency roster**
 

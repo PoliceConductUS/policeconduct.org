@@ -392,6 +392,27 @@ const requiredTables = {
       "headline_basis",
     ],
   },
+  // Intake view (20261214000000_license_action_details.sql) that lists each
+  // license action with a case number, document or decision detail once, with
+  // every license of the person it is on.
+  site_licensing_authority_license_action: {
+    columns: [
+      "licensing_authority_id",
+      "personnel_id",
+      "id",
+      "license_types",
+      "action",
+      "action_date",
+      "end_date",
+      "case_number",
+      "document_url",
+      "allegation",
+      "violation",
+      "finding",
+      "chief_action",
+      "sanction",
+    ],
+  },
   review_links: {
     columns: ["id", "review_id", "title", "url", "civil_case_id"],
     notNull: ["id", "review_id"],

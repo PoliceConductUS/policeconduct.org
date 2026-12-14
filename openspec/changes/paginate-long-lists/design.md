@@ -6,23 +6,23 @@ staff counts read from intake views (`179d0cd`, `5bf8979`). "Max rows" figures
 come from read-only queries against the local database; each is dated. Task 2.2
 measures them again before code changes and records the result in `verify.md`.
 
-| List                                                         | Route                                                    | Max rows                                                                                                    | Behavior today                                                         |
-| ------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Counties in a state                                          | `/{state}/counties/`                                     | 254 (Texas, 2026-11-18)                                                                                     | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
-| Places in a county                                           | `/{state}/{county}/places/`                              | 171 (2026-11-18)                                                                                            | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
-| Agencies in a place                                          | `/{state}/{county}/{place}/agencies/`                    | 40 (2026-11-18)                                                                                             | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
-| Agency civil cases (agency-linked scope)                     | `<agency>/civil-cases/`                                  | 58 (Houston Police Department, 2026-11-22)                                                                  | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
-| Agency personnel roster                                      | `<agency>/personnel/`                                    | 8,146 rows (Harris County Sheriff's Office, 2026-11-22); Texas DPS 6,194 rows (2.1 MB HTML on 2026-11-18)   | every row on page 1, filtered in the browser                           |
-| Area civil cases (agency-linked scope)                       | `/{state}/civil-cases/`, county, place                   | state 485 (`/tx/`), county 122 (`/tx/harris-county/`), place 100 (`/tx/harris-county/houston/`), 2026-11-22 | the 50 most recent from a 200-row query, no pager                      |
-| Global civil cases                                           | `/civil-cases/`                                          | 551 (2026-11-22)                                                                                            | 25 per page (`CIVIL_CASES_PAGE_SIZE`), Astro `paginate()`              |
-| News                                                         | `/news/`                                                 | —                                                                                                           | 50 per page (`PAGE_SIZE`), Astro `paginate()`                          |
-| Agency reports, data annotations                             | various                                                  | —                                                                                                           | 50 per page (`PAGE_SIZE`), params-only routes                          |
-| Area report archives (state, county, place)                  | `/{state}/reports/`, county, place (`ReportArchivePage`) | 2 (`/mn/`, 2026-11-22)                                                                                      | every report on one page, no pager; complies                           |
-| Federal agency, branch, civil-case and personnel lists       | `/federal/…` (`CivicAgencyHierarchyPage`)                | 11 federal agencies; 0 branches and 0 civil cases per federal agency (2026-11-22)                           | every row on one page; complies                                        |
-| Personnel topic pages                                        | `/personnel/{slug}/{topic}/`                             | civil cases 8, reports 1 (2026-11-22)                                                                       | every row on one page; complies                                        |
-| Fatal-force incident lists (state, county, place)            | `/{state}/fatal-force-incidents/`, county, place         | —                                                                                                           | no rows rendered (not projected for this scope yet); not in scope      |
-| Previews on other pages                                      | personnel profile, agency overview (`index.astro`)       | —                                                                                                           | a few recent rows; excluded (D2), must link to the full list           |
-| Licensing, discipline, education browsers on personnel pages | in-page                                                  | —                                                                                                           | 10 per view, local controls, no URLs (`authority-discipline-browsing`) |
+| List                                                                                                             | Route                                                    | Max rows                                                                                                    | Behavior today                                                         |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Counties in a state                                                                                              | `/{state}/counties/`                                     | 254 (Texas, 2026-11-18)                                                                                     | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
+| Places in a county                                                                                               | `/{state}/{county}/places/`                              | 171 (2026-11-18)                                                                                            | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
+| Agencies in a place                                                                                              | `/{state}/{county}/{place}/agencies/`                    | 40 (2026-11-18)                                                                                             | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
+| Agency civil cases (agency-linked scope)                                                                         | `<agency>/civil-cases/`                                  | 58 (Houston Police Department, 2026-11-22)                                                                  | paged at 50 (`PAGE_SIZE`) by params-only routes                        |
+| Agency personnel roster                                                                                          | `<agency>/personnel/`                                    | 8,146 rows (Harris County Sheriff's Office, 2026-11-22); Texas DPS 6,194 rows (2.1 MB HTML on 2026-11-18)   | every row on page 1, filtered in the browser                           |
+| Area civil cases (agency-linked scope)                                                                           | `/{state}/civil-cases/`, county, place                   | state 485 (`/tx/`), county 122 (`/tx/harris-county/`), place 100 (`/tx/harris-county/houston/`), 2026-11-22 | the 50 most recent from a 200-row query, no pager                      |
+| Global civil cases                                                                                               | `/civil-cases/`                                          | 551 (2026-11-22)                                                                                            | 25 per page (`CIVIL_CASES_PAGE_SIZE`), Astro `paginate()`              |
+| News                                                                                                             | `/news/`                                                 | —                                                                                                           | 50 per page (`PAGE_SIZE`), Astro `paginate()`                          |
+| Agency reports, data annotations                                                                                 | various                                                  | —                                                                                                           | 50 per page (`PAGE_SIZE`), params-only routes                          |
+| Area report archives (state, county, place)                                                                      | `/{state}/reports/`, county, place (`ReportArchivePage`) | 2 (`/mn/`, 2026-11-22)                                                                                      | every report on one page, no pager; complies                           |
+| Federal agency, branch, civil-case and personnel lists                                                           | `/federal/…` (`CivicAgencyHierarchyPage`)                | 11 federal agencies; 0 branches and 0 civil cases per federal agency (2026-11-22)                           | every row on one page; complies                                        |
+| Personnel topic pages                                                                                            | `/personnel/{slug}/{topic}/`                             | civil cases 8, reports 1 (2026-11-22)                                                                       | every row on one page; complies                                        |
+| Fatal-force incident lists (state, county, place)                                                                | `/{state}/fatal-force-incidents/`, county, place         | —                                                                                                           | no rows rendered (not projected for this scope yet); not in scope      |
+| Previews on other pages                                                                                          | personnel profile, agency overview (`index.astro`)       | —                                                                                                           | a few recent rows; excluded (D2), must link to the full list           |
+| Licensing and education browsers on personnel pages; license action details browser on licensing authority pages | in-page                                                  | —                                                                                                           | 10 per view, local controls, no URLs (`authority-discipline-browsing`) |
 
 Lists with at most 50 rows comply. On 2026-11-22 the lists above 50 rows are the
 agency rosters, the area civil-case lists and the global civil-case list; D2
@@ -49,13 +49,13 @@ global list. `/find-records/data.json` is an existing static JSON endpoint that
 the browser loads on first use.
 
 The roster component `AgencyPersonnelList.astro` filters rows already in the
-DOM: name (substring of `last, first` as stored) and "With discipline actions"
-(per `roster-discipline-filter`). It updates the summary and an empty state, and
+DOM: name (substring of `last, first` as stored) and "With adverse actions"
+(per `roster-discipline-filter`, relabeled by `surface-license-discipline-data` task 8.1). It updates the summary and an empty state, and
 it dims A–Z letters with no visible rows. The summary shows the staff counts
 (personnel, current, former, uncertain) that `loadAgencyDetail` reads from the
 intake view `site_agency_count`; while a filter is active it reads "Showing X of
 Y". The name search and A–Z jump appear only for rosters of 15 or more rows; the
-"With discipline actions" checkbox always appears. The site-decisions removal
+"With adverse actions" checkbox always appears. The site-decisions removal
 (2026-11-22) took out the status facet, the "Unnamed record" label and the
 per-person license rule, because the site derived them
 (`.egm-reviews/site-decisions-inventory.md` §2 item 1). The status facet returns
@@ -177,16 +177,16 @@ Of The Database"). The summary's staff counts stay the `counts` that
 totals. `src/lib/alpha-navigation.ts` is not restored.
 
 In both `kind`s, `rows` is `AgencyRosterRow[]` (the module's exported row type:
-`label`, `href`, `context`, `disciplineCount`, `letter`, `search`) in display
+`label`, `href`, `context`, `adverseActionCount`, `letter`, `search`) in display
 order. `context` holds the stored rank, dates, report count and, when
 `agency_personnel.license_id` is set, that license's type and status (Q28).
-`disciplineCount` is the person's discipline count from any source (Q29), the
-same value the "With discipline actions" filter uses. This change lands after
-`surface-license-discipline-data` tasks 4.5 and 4.6, which supply these fields in
+`adverseActionCount` is the person's `site_assignment.person_adverse_action_count` (Q29, replaced by intake `source-set-labels`), the
+same value the "With adverse actions" filter uses. This change lands after
+`surface-license-discipline-data` tasks 4.5 and 8.1 (8.1 replaced 4.6), which supply these fields in
 `agency-detail.ts`; task 1.1 checks that.
 
 The data file is `{ dataVersion: string; entries: Entry[] }`, where `Entry` is
-`{ label: string; href: string | null; context: string; disciplineCount: number; letter: string }`.
+`{ label: string; href: string | null; context: string; adverseActionCount: number; letter: string }`.
 `AgencyPersonnelList` takes
 `roster: { kind: 'single'; rows; counts } | { kind: 'paged'; rows; counts; currentPage; letterPages; dataPath }`.
 For `kind: 'paged'`, the route passes the whole roster, and
@@ -215,12 +215,12 @@ is not in the sitemap.
   (digits, accented initials, `#`) keep their headings and have no bar link, as
   today.
 - Each data file entry holds the label, profile URL (or none), context line,
-  discipline count and letter group (type above). The client derives the search
+  adverse action count and letter group (type above). The client derives the search
   key from the label. Each field is a value the roster HTML already renders or
-  carries in a `data-` attribute; `disciplineCount` is carried as
-  `data-discipline-count` on every server row, including rows with no profile
+  carries in a `data-` attribute; `adverseActionCount` is carried as
+  `data-adverse-action-count` on every server row, including rows with no profile
   link.
-- The first time a visitor types a name or checks "With discipline actions", the
+- The first time a visitor types a name or checks "With adverse actions", the
   script fetches `roster.json` and keeps it after the first successful load.
   While any filter is active, the list area shows the matching rows from the
   whole roster in display order, 50 per view, with Previous/Next buttons. The

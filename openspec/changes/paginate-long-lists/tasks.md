@@ -1,6 +1,6 @@
 ## 1. Prerequisites
 
-- [ ] 1.1 In a task branch created as a child of the current stack leaf (on 2026-11-22 the leaf is `ddl-openspec`, the PR #58 branch), confirm: `src/lib/alpha-navigation.ts` is absent; `AgencyCivilCasesPage.astro` pages at `PAGE_SIZE`; `src/pages/[category]/counties/page/[...page].astro` has no `paginate(`; the site-decisions removal is committed (`AgencyPersonnelList.astro` does not import `getAssignmentStatus`, and `agency-detail.ts` has no primary-license query); and `surface-license-discipline-data` tasks 4.5 and 4.6 are merged into the stack. Pass: all five hold.
+- [ ] 1.1 In a task branch created as a child of the current stack leaf (on 2026-11-22 the leaf is `ddl-openspec`, the PR #58 branch), confirm: `src/lib/alpha-navigation.ts` is absent; `AgencyCivilCasesPage.astro` pages at `PAGE_SIZE`; `src/pages/[category]/counties/page/[...page].astro` has no `paginate(`; the site-decisions removal is committed (`AgencyPersonnelList.astro` does not import `getAssignmentStatus`, and `agency-detail.ts` has no primary-license query); and `surface-license-discipline-data` tasks 4.5 and 8.1 (8.1 replaced 4.6) are merged into the stack. Pass: all five hold.
 - [ ] 1.2 Confirm the owner's dated approval of this change is recorded in `design.md` Open Questions. Pass: approval line present; otherwise stop.
 
 ## 2. Before-measurements
@@ -45,7 +45,7 @@
 
 ## 9. Roster client script
 
-- [ ] 9.1 Implement the D4 client behavior in `AgencyPersonnelList.astro`: fetch on first filter use (name or "With discipline actions"), keep after first success, loading state, "Try again", input kept while loading, the `dataVersion` mismatch state, 50 per view with "Previous results"/"Next results", summary wording "Showing {a}–{b} of {N} matching entries ({TOTAL} entries on this roster)", A–Z while filtering, dimmed letters, server pager hidden while filtering, letter-group headings kept. Pass: the harness e2e cases for each behavior pass.
+- [ ] 9.1 Implement the D4 client behavior in `AgencyPersonnelList.astro`: fetch on first filter use (name or "With adverse actions"), keep after first success, loading state, "Try again", input kept while loading, the `dataVersion` mismatch state, 50 per view with "Previous results"/"Next results", summary wording "Showing {a}–{b} of {N} matching entries ({TOTAL} entries on this roster)", A–Z while filtering, dimmed letters, server pager hidden while filtering, letter-group headings kept. Pass: the harness e2e cases for each behavior pass.
 - [ ] 9.2 Create `src/components/AgencyRosterRow.astro`; render every server row and one hidden `<template>` row from it; fill clones with `textContent` and `href` only; one filter function over row records. Rebuild the summary from DOM nodes (`<strong>` plus text nodes set with `textContent`), replacing the `innerHTML` save and restore. Pass: no `innerHTML` anywhere in the roster script; the existing small-roster assertion in `agency-roster.spec.ts` still passes.
 - [ ] 9.3 Focus moves to the "Matching personnel" heading (`<h2 tabindex="-1" data-roster-results-heading>`, shared H2 class, rendered only while a filter is active) after Previous, Next or an A–Z jump; one `aria-live="polite"` region only. Pass: e2e keyboard case passes.
 

@@ -25,9 +25,10 @@ export type RecordLabel = {
   href: string | null;
 };
 
-// The order details a source publishes for a license action (Minnesota POST
-// orders); null on an action without them.
-export type LicenseOrder = {
+// The case number, document and decision details a source publishes for a
+// license action (Minnesota POST disciplinary actions); null on an action
+// without them.
+export type LicenseActionDetails = {
   caseNumber: string | null;
   documentUrl: string | null;
   endDate: string | null;
@@ -41,7 +42,7 @@ export type LicenseOrder = {
 export type LicenseTimelineEntry = {
   id: string;
   labels: RecordLabel[];
-  order: LicenseOrder | null;
+  details: LicenseActionDetails | null;
   action: string;
   actionDate: string | null;
   status: string | null;
@@ -243,8 +244,8 @@ export const resolveLabels = (
   );
 };
 
-const licenseOrder = (row: RawAction): LicenseOrder | null => {
-  const order: LicenseOrder = {
+const licenseActionDetails = (row: RawAction): LicenseActionDetails | null => {
+  const details: LicenseActionDetails = {
     caseNumber: row.case_number,
     documentUrl: row.document_url,
     endDate: row.end_date,
@@ -254,7 +255,9 @@ const licenseOrder = (row: RawAction): LicenseOrder | null => {
     chiefAction: row.chief_action,
     sanction: row.sanction,
   };
-  return Object.values(order).some((value) => value !== null) ? order : null;
+  return Object.values(details).some((value) => value !== null)
+    ? details
+    : null;
 };
 
 const actionSortTime = (value: string | null): number =>
@@ -297,7 +300,7 @@ export const loadLicensingForPersonnel = async (
           explanationHrefs,
           `LicenseAction ${row.id}`,
         ),
-        order: licenseOrder(row),
+        details: licenseActionDetails(row),
         action: row.action,
         actionDate: row.action_date ? String(row.action_date) : null,
         status: row.status,

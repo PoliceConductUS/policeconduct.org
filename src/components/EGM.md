@@ -139,8 +139,8 @@ of this directory.
   `[ArrestBeatMap.astro:Agency arrests]`
 - `LicenseTimeline`: props `entries: LicenseTimelineEntry[]` and optional
   `initialCount` (default 8). `[LicenseTimeline.astro:initialCount = 8]`
-- `LicenseOrderDetails`: props `action` and `order: LicenseOrder`.
-  `[LicenseOrderDetails.astro:order: LicenseOrder;]`
+- `LicenseActionDetails`: props `action` and `details: LicenseActionDetails`.
+  `[LicenseActionDetails.astro:details: LicenseActionDetails;]`
 - `LicensingAuthorityExplanations`: prop `explanations:
 AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `LicensingAuthorityExplanations` renders one section per explanation with
@@ -152,7 +152,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   linked to `label.href` when it is set.
   `[RecordLabels.astro:record-label--${label.tone}]`
 - `LicensingAuthorityRecords`: props are the fields of `AuthorityRecords`:
-  `licenses`, `actions`, `orders`.
+  `licenses`, `actions`, `actionDetails`.
   `[LicensingAuthorityRecords.astro:AuthorityRecords]`
 - `PersonnelArrestProfiles`: prop `profiles: ArrestProfileRecord[]`; named
   slot `introduction`; renders one table per present entry of `dimensions`.
@@ -388,24 +388,24 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `LicenseTimeline` shows the first `initialCount` entries and puts the rest in
   a `<details>`; an entry with no `actionDate` shows no date. Every entry is
   styled the same; the site does not classify actions. Each entry shows its
-  stored labels with `RecordLabels` under the action. An entry whose `order`
-  is set also renders `LicenseOrderDetails`.
+  stored labels with `RecordLabels` under the action. An entry whose `details`
+  is set also renders `LicenseActionDetails`.
   `[LicenseTimeline.astro:Show all {entries.length} license events]`
-  `[LicenseTimeline.astro:{entry.order ? (]`
+  `[LicenseTimeline.astro:{entry.details ? (]`
   `[LicenseTimeline.astro:formatShortDate(entry.actionDate) : null]`
 - `LicensingAuthorityRecords` renders a section nav plus up to three sections:
   a licenses table (type, status, count), a license actions table (action,
-  count, latest date) and an "Orders" section of order cards (action,
-  license, date, case number, allegation, and an "Order details" block) whose
+  count, latest date) and a "License action details" section of cards (action,
+  license types, date, case number, allegation, and a "Details" block) whose
   person's name links to `record.personnelPath` and is plain text when it is
   `null`. `[LicensingAuthorityRecords.astro:record.personnelPath]`
-  `[LicensingAuthorityRecords.astro:<h2 id="order-heading">Orders</h2>]`
-- `LicenseOrderDetails` renders an "Order details" `<details>` block with the
-  order's case number, end date, allegation, rule violation, finding, chief's
+  `[LicensingAuthorityRecords.astro:<h2 id="action-detail-heading">License action details</h2>]`
+- `LicenseActionDetails` renders a "Details" `<details>` block with the
+  license action's case number, end date, allegation, rule violation, finding, chief's
   action and penalty, each only when present, and a "Source document" link
-  when `order.documentUrl` is set.
-  `[LicenseOrderDetails.astro:Order details]`
-  `[LicenseOrderDetails.astro:{order.documentUrl && (]`
+  when `details.documentUrl` is set.
+  `[LicenseActionDetails.astro:Details]`
+  `[LicenseActionDetails.astro:{details.documentUrl && (]`
 - `PersonnelEducation` renders one card per record (name, completion date,
   credits, sponsor, instructor) under controls that start `hidden`.
   `[PersonnelEducation.astro:data-education-controls hidden]`
@@ -554,8 +554,8 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `AgencyPersonnelList` filters roster items in the browser by name and
   adverse action checkbox, and rewrites the summary text.
   `[AgencyPersonnelList.astro:data-roster-input]`
-- `LicensingAuthorityRecords` filters and pages orders in the
-  browser, 10 per page. `[LicensingAuthorityRecords.astro:data-order-browser]`
+- `LicensingAuthorityRecords` filters and pages license action details in the
+  browser, 10 per page. `[LicensingAuthorityRecords.astro:data-action-detail-browser]`
 - `PersonnelEducation` filters and pages education records in the browser, 10
   per page. `[PersonnelEducation.astro:data-education-browser]`
 - `CivicAgencyHierarchyPage` hides hierarchy items that do not match the

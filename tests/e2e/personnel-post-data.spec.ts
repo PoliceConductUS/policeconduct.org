@@ -40,7 +40,7 @@ const refreshAdverseActionProjections = () =>
       await connection.query(`refresh materialized view public.${view}`);
   });
 
-test("a license action carries its order details to the license history and adverse actions count on every roster row", async () => {
+test("a license action carries its details to the license history and adverse actions count on every roster row", async () => {
   await withDb((connection) => connection.query("begin"));
   try {
     // A person who holds a license and is on the roster of more than one
@@ -55,7 +55,13 @@ test("a license action carries its order details to the license history and adve
         baseline: number;
       }>(`
         select l.personnel_id, l.id as license_id, al.name as license_type,
-          (select count(*)::int from public.license_action a
+          -- A license action with a case number counts once, however many
+          -- of the person's licenses carry a copy of it.
+          (select count(distinct case when a.case_number is null then a.id
+              else row(a.action, a.action_date, a.end_date, a.case_number,
+                a.document_url, a.allegation, a.violation, a.finding,
+                a.chief_action, a.sanction)::text end)::int
+           from public.license_action a
            join public.license own on own.id = a.license_id
            where own.personnel_id = l.personnel_id
              and a.labels @> '[{"text": "Adverse Action"}]') as baseline
@@ -77,9 +83,9 @@ test("a license action carries its order details to the license history and adve
           document_url, end_date, allegation, violation, finding,
           chief_action, sanction
         ) values (
-          'test-license-action-order', $1, 'Test suspension', '2025-01-02',
+          'test-license-action-details', $1, 'Test suspension', '2025-01-02',
           '[{"text": "Adverse Action", "tone": "warning"}]', 'TEST-001',
-          'https://example.invalid/test-order.pdf', '2026-02-03',
+          'https://example.invalid/test-license-action.pdf', '2026-02-03',
           'Test allegation', 'Test violation', 'Test finding',
           'Test chief action', 'Test sanction'
         ), (
@@ -95,21 +101,21 @@ test("a license action carries its order details to the license history and adve
     } = await withDb((connection) =>
       connection.query<{ action_date: unknown }>(
         `select action_date from public.license_action
-         where id = 'test-license-action-order'`,
+         where id = 'test-license-action-details'`,
       ),
     );
 
     const { timeline } = await loadLicensingForPersonnel(person.personnel_id);
-    const order = timeline.filter(
-      (entry) => entry.id === "test-license-action-order",
+    const detailed = timeline.filter(
+      (entry) => entry.id === "test-license-action-details",
     );
-    expect(order).toHaveLength(1);
-    expect(order[0]).toEqual({
-      id: "test-license-action-order",
+    expect(detailed).toHaveLength(1);
+    expect(detailed[0]).toEqual({
+      id: "test-license-action-details",
       labels: [{ text: "Adverse Action", tone: "warning", href: null }],
-      order: {
+      details: {
         caseNumber: "TEST-001",
-        documentUrl: "https://example.invalid/test-order.pdf",
+        documentUrl: "https://example.invalid/test-license-action.pdf",
         endDate: "2026-02-03",
         allegation: "Test allegation",
         violation: "Test violation",
@@ -129,7 +135,7 @@ test("a license action carries its order details to the license history and adve
     expect(plain).toHaveLength(1);
     expect(plain[0]).toMatchObject({
       labels: [],
-      order: null,
+      details: null,
       action: "Test renewal",
       actionDate: null,
     });

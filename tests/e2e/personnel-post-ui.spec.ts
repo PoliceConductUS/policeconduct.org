@@ -97,12 +97,12 @@ const renderComponent = async (
   }
 };
 
-const detailedOrder = {
+const detailedAction = {
   id: "detailed",
   labels: [{ text: "Adverse Action", tone: "warning", href: null }],
-  order: {
+  details: {
     caseNumber: "PB 25-004",
-    documentUrl: "https://example.org/order.pdf",
+    documentUrl: "https://example.org/license-action.pdf",
     endDate: "2026-02-03",
     allegation: "Recorded allegation",
     violation: "Recorded rule",
@@ -117,18 +117,18 @@ const detailedOrder = {
   licenseType: "Peace Officer",
 };
 
-test("license history opens order details on demand and separates findings from allegations", async ({
+test("license history opens license action details on demand and separates findings from allegations", async ({
   page,
 }) => {
   await page.setContent(
     await renderComponent("LicenseTimeline", {
       entries: [
-        detailedOrder,
+        detailedAction,
         {
-          ...detailedOrder,
+          ...detailedAction,
           id: "plain",
           labels: [],
-          order: null,
+          details: null,
           action: "Reprimand",
           actionDate: null,
         },
@@ -147,12 +147,12 @@ test("license history opens order details on demand and separates findings from 
       name: "Source document",
       includeHidden: true,
     }),
-  ).toHaveAttribute("href", "https://example.org/order.pdf");
+  ).toHaveAttribute("href", "https://example.org/license-action.pdf");
   await expect(detailed.getByText("Recorded finding")).not.toBeVisible();
   await expect(detailed.getByText("Recorded allegation")).not.toBeVisible();
   await expect(detailed.locator("details a")).not.toBeVisible();
   const summary = detailed.locator("summary");
-  await expect(summary).toContainText("Order details");
+  await expect(summary).toContainText("Details");
   await summary.focus();
   await page.keyboard.press("Enter");
   await expect(
@@ -171,7 +171,7 @@ test("license history opens order details on demand and separates findings from 
     ["Penalty", "Recorded penalty"],
   ]) {
     const fact = detailed
-      .locator(".license-order-details > div")
+      .locator(".license-action-detail-list > div")
       .filter({ has: page.getByText(term, { exact: true }) });
     await expect(fact.locator("dd")).toHaveText(value);
     await expect(fact.locator("dd")).toBeVisible();
@@ -248,7 +248,7 @@ test("education remains fully readable without JavaScript", async ({
   }
 });
 
-test("live profile shows license order details and every education record", async ({
+test("live profile shows license action details and every education record", async ({
   page,
 }) => {
   const {
@@ -272,15 +272,15 @@ test("live profile shows license order details and every education record", asyn
   await page.goto(`/personnel/${person.slug}/`, {
     waitUntil: "domcontentloaded",
   });
-  const order = page
-    .locator("#license-history .license-order")
+  const details = page
+    .locator("#license-history .license-action-details")
     .filter({
       has: page.locator(`a[href=${JSON.stringify(person.document_url)}]`),
     })
     .first();
-  await expect(order).toContainText(person.action);
+  await expect(details).toContainText(person.action);
   await expect(
-    order.getByRole("link", {
+    details.getByRole("link", {
       name: "Source document",
       includeHidden: true,
     }),

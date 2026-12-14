@@ -1,103 +1,103 @@
 ---
 import { formatShortDate } from "#src/lib/format.js";
-import type { LicenseOrder } from "#src/lib/data/licensing.js";
+import type { LicenseActionDetails } from "#src/lib/data/licensing.js";
 
 interface Props {
   action: string;
-  order: LicenseOrder;
+  details: LicenseActionDetails;
 }
 
-const { action, order } = Astro.props;
+const { action, details } = Astro.props;
 ---
 
-<details class="license-order">
+<details class="license-action-details">
   <summary>
-    Order details
+    Details
     <span class="visually-hidden">
       {" "}
       for {action}
-      {order.caseNumber && `, case ${order.caseNumber}`}
+      {details.caseNumber && `, case ${details.caseNumber}`}
     </span>
   </summary>
-  <dl class="license-order-details">
-    {order.caseNumber && (
+  <dl class="license-action-detail-list">
+    {details.caseNumber && (
       <div>
         <dt>Case number</dt>
-        <dd>{order.caseNumber}</dd>
+        <dd>{details.caseNumber}</dd>
       </div>
     )}
-    {order.endDate && (
+    {details.endDate && (
       <div>
         <dt>End date</dt>
-        <dd>{formatShortDate(order.endDate)}</dd>
+        <dd>{formatShortDate(details.endDate)}</dd>
       </div>
     )}
-    {order.allegation && (
+    {details.allegation && (
       <div>
         <dt>Allegation</dt>
-        <dd>{order.allegation}</dd>
+        <dd>{details.allegation}</dd>
       </div>
     )}
-    {order.violation && (
+    {details.violation && (
       <div>
         <dt>Rule violation</dt>
-        <dd>{order.violation}</dd>
+        <dd>{details.violation}</dd>
       </div>
     )}
-    {order.finding && (
+    {details.finding && (
       <div>
         <dt>Finding</dt>
-        <dd>{order.finding}</dd>
+        <dd>{details.finding}</dd>
       </div>
     )}
-    {order.chiefAction && (
+    {details.chiefAction && (
       <div>
         <dt>Chief's action</dt>
-        <dd>{order.chiefAction}</dd>
+        <dd>{details.chiefAction}</dd>
       </div>
     )}
-    {order.sanction && (
+    {details.sanction && (
       <div>
         <dt>Penalty</dt>
-        <dd>{order.sanction}</dd>
+        <dd>{details.sanction}</dd>
       </div>
     )}
   </dl>
-  {order.documentUrl && (
-    <a href={order.documentUrl} target="_blank" rel="noopener">
+  {details.documentUrl && (
+    <a href={details.documentUrl} target="_blank" rel="noopener">
       Source document
     </a>
   )}
 </details>
 
 <style>
-  .license-order {
+  .license-action-details {
     margin-top: 0.4rem;
     max-width: 70ch;
     overflow-wrap: anywhere;
   }
-  .license-order summary {
+  .license-action-details summary {
     color: var(--ipc-color-teal-ink);
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 700;
     width: fit-content;
   }
-  .license-order-details {
+  .license-action-detail-list {
     margin: 0.6rem 0;
   }
-  .license-order-details > div + div {
+  .license-action-detail-list > div + div {
     margin-top: 0.6rem;
   }
-  .license-order-details dt {
+  .license-action-detail-list dt {
     color: var(--ipc-color-ink-soft);
     font-size: var(--ipc-type-small);
     font-weight: var(--ipc-weight-label);
   }
-  .license-order-details dd {
+  .license-action-detail-list dd {
     margin: 0;
   }
-  .license-order :focus-visible {
+  .license-action-details :focus-visible {
     outline: 2px solid var(--ipc-color-teal-ink);
     outline-offset: 3px;
   }

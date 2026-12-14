@@ -55,7 +55,7 @@ type AgencyRosterRow = {
   label: string;
   href: string | null;
   context: string;
-  disciplineCount: number;
+  adverseActionCount: number;
   letter: string;
   search: string;
 };
@@ -80,7 +80,7 @@ type RosterFile = {
     label: string;
     href: string | null;
     context: string;
-    disciplineCount: number;
+    adverseActionCount: number;
     letter: string;
   }[];
 };
@@ -127,7 +127,7 @@ node.querySelector("[data-roster-context]")!.textContent = entry.context;
       `src/pages/[category]/counties/page/[...page].astro` has no `paginate(`,
       `AgencyPersonnelList.astro` does not import `getAssignmentStatus`,
       `agency-detail.ts` has no primary-license query, and
-      `surface-license-discipline-data` tasks 4.5 and 4.6 are merged.
+      `surface-license-discipline-data` tasks 4.5 and 8.1 (8.1 replaced 4.6) are merged.
 - [ ] **Step 2:** Confirm `design.md` Open Questions records the owner's dated
       approval. Stop if any check fails.
 

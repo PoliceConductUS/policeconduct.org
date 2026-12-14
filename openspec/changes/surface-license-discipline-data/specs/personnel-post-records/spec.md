@@ -103,16 +103,25 @@ A timeline entry's style MUST follow its stored action-type category, and only t
 - **WHEN** a timeline entry's action type has a category other than `discipline`
 - **THEN** the entry has no emphasis
 
-### Requirement: License history anchor and order details
+### Requirement: License history anchor and license action details
 
-The License history section MUST have the fragment ID `license-history`. Every action a licensing authority took on the person's licenses, from every state, MUST appear in that one timeline; there is no separate discipline section. An action with order details (case number, document, end date, allegation, rule violation, finding, chief's action, penalty) MUST show them in a native `<details>` element labeled "Order details" under the action, each as stored.
+The License history section MUST have the fragment ID `license-history`. Every action a licensing authority took on the person's licenses, from every state, MUST appear in that one timeline; there is no separate discipline section. An action with license action details (case number, document, end date, allegation, rule violation, finding, chief's action, penalty) MUST show them in a native `<details>` element labeled "Details" under the action, each as stored.
 
-#### Scenario: Minnesota order in the timeline
+#### Scenario: Minnesota POST disciplinary action in the timeline
 
 - **WHEN** a person's license has a license action with a case number and allegation
-- **THEN** the License history shows the action with its labels and an "Order details" disclosure holding the case number and allegation
+- **THEN** the License history shows the action with its labels and a "Details" disclosure holding the case number and allegation
 
-#### Scenario: Action without order details
+#### Scenario: Action without license action details
 
-- **WHEN** a license action has no order details
-- **THEN** its timeline entry has no "Order details" disclosure
+- **WHEN** a license action has no license action details
+- **THEN** its timeline entry has no "Details" disclosure
+
+### Requirement: A license action on several licenses shows under each
+
+A license action that intake writes on several of the person's licenses MUST appear in the License history once for each license.
+
+#### Scenario: License action on two licenses
+
+- **WHEN** intake writes one Minnesota POST disciplinary action as a license action on each of a person's two Minnesota licenses
+- **THEN** the License history shows the action once for each license, each entry naming its license

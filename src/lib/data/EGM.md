@@ -239,30 +239,30 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### licensing-authority.ts
 
 - Type `StateAuthority`: `id`, `name`, `abbreviation`, `website`, `statePath`, `statePagePath`, `stateName`, `path`. `statePagePath` is the state's published `location` page path, or `null`. [licensing-authority.ts:export type StateAuthority] [licensing-authority.ts:state_page.path as "statePagePath"]
-- Type `AuthorityRecords`: `licenses` (`licenseType`, `status`, `count`), `actions` (`action`, `count`, `latestDate`), `orders` (`id`, `personnelName`, `personnelPath`, which is `null` unless the person's `page_path` row is published, `licenseType`, `action`, `actionDate`, `endDate`, `caseNumber`, `documentUrl`, `allegation`, `violation`, `finding`, `chiefAction`, `sanction`). [licensing-authority.ts:export type AuthorityRecords]
+- Type `AuthorityRecords`: `licenses` (`licenseType`, `status`, `count`), `actions` (`action`, `count`, `latestDate`), `actionDetails` (`id`, `personnelName`, `personnelPath`, which is `null` unless the person's `page_path` row is published, `licenseTypes`, `action`, `actionDate`, `endDate`, `caseNumber`, `documentUrl`, `allegation`, `violation`, `finding`, `chiefAction`, `sanction`). [licensing-authority.ts:export type AuthorityRecords]
 - `requireStateAuthority(rows, statePath)` returns `rows[0]` or throws unless its `path` is the state path followed by `licensing-authority/`. [licensing-authority.ts:export const requireStateAuthority]
 - `loadStateAuthority(statePath)` reads `public.site_licensing_authority_page` joined to the authority's `public.page_path` row (`entity_kind` `LicensingAuthority`, `entity_id`, `page_type` `licensing_authority`, `status` `published`, same `path`) by exact `state_path` and returns the one authority. [licensing-authority.ts:from public.site_licensing_authority_page authority]
 - `loadStateAuthorityLink(statePath)` returns `null` when the state has no published authority page, otherwise that page's `path`. [licensing-authority.ts:export const loadStateAuthorityLink]
 - `loadStateAuthorityPaths()` returns `{ params: { category } }` for every authority whose `page_path` row is published. [licensing-authority.ts:export const loadStateAuthorityPaths]
 - `loadAuthorityRecords(authorityId)` returns license counts by type and status from the `license` rows of `public.site_licensing_authority_count`. [licensing-authority.ts:from public.site_licensing_authority_count c]
 - `loadAuthorityRecords` returns action counts and latest dates from the `license_action` rows of the same view. [licensing-authority.ts:row.rowKind === "license_action"]
-- `loadAuthorityRecords` returns orders: the authority's `public.license_action` rows with at least one non-null order column (`case_number`, `document_url`, `end_date`, `allegation`, `violation`, `finding`, `chief_action`, `sanction`), joined through `public.license` and `public.authority_license` to `public.personnel`, with `personnelPath` from the person's published `page_path` row (`page_type` `personnel`) or `null`. [licensing-authority.ts:and num_nonnulls(la.case_number, la.document_url, la.end_date,] [licensing-authority.ts:left join public.page_path person_page]
+- `loadAuthorityRecords` returns `actionDetails`: the authority's rows of `public.site_licensing_authority_license_action`, one per license action with a case number, document or decision detail, with `licenseTypes` from the view's `license_types`, joined to `public.personnel`, with `personnelPath` from the person's published `page_path` row (`page_type` `personnel`) or `null`, newest first. [licensing-authority.ts:from public.site_licensing_authority_license_action action] [licensing-authority.ts:left join public.page_path person_page]
 
 ### licensing.ts
 
 - Type `LicensingAuthority`: `id`, `name`, `abbreviation`, `website`, `href`. [licensing.ts:export type LicensingAuthority]
 - Type `License`: `id`, `licenseType`, `status`, `firstAwarded`, `authority`. [licensing.ts:export type License]
 - Type `RecordLabel`: `text`, `tone` (`warning`), `href`. [licensing.ts:export type RecordLabel]
-- Type `LicenseOrder`: `caseNumber`, `documentUrl`, `endDate`, `allegation`, `violation`, `finding`, `chiefAction`, `sanction`. [licensing.ts:export type LicenseOrder]
-- Type `LicenseTimelineEntry`: `id`, `labels`, `order` (`LicenseOrder` or `null`), `action`, `actionDate`, `status`, `licenseId`, `licenseType`. [licensing.ts:export type LicenseTimelineEntry]
+- Type `LicenseActionDetails`: `caseNumber`, `documentUrl`, `endDate`, `allegation`, `violation`, `finding`, `chiefAction`, `sanction`. [licensing.ts:export type LicenseActionDetails]
+- Type `LicenseTimelineEntry`: `id`, `labels`, `details` (`LicenseActionDetails` or `null`), `action`, `actionDate`, `status`, `licenseId`, `licenseType`. [licensing.ts:export type LicenseTimelineEntry]
 - `loadExplanationHrefs()` maps each `public.licensing_authority_explanation` id to `<authority page path>#<explanationAnchor(id)>`, or null when the authority page is not published; loaded once per process. [licensing.ts:export const loadExplanationHrefs]
 - `explanationAnchor(id)` is `explanation-` plus the id with every run of characters other than letters, digits, `_` and `-` replaced by `-`. [licensing.ts:export const explanationAnchor]
 - `resolveLabels(value, explanationHrefs, subject)` turns stored `labels` into `RecordLabel[]`; it throws on a non-array, a label without string `text` or tone `warning`, or an `explanation_id` that is not in `explanationHrefs`. [licensing.ts:export const resolveLabels]
 - `loadAuthorityExplanations(authorityId)` returns the authority's `public.licensing_authority_explanation` rows by `sort_order`, each body rendered from markdown with `createSatteriMarkdownProcessor` from `@astrojs/markdown-satteri`, the renderer Astro installs. [licensing-authority.ts:export const loadAuthorityExplanations]
 - Type `PersonnelLicensing`: `licenses`, `timeline`. [licensing.ts:export type PersonnelLicensing]
 - `loadLicensingForPersonnel(personnelId)` returns the person's licenses and action timeline from one full load of `public.license`, `public.authority_license`, `public.licensing_authority` and `public.location_path`. [licensing.ts:left join public.licensing_authority la]
-- `loadLicensingForPersonnel` reads every row of `public.license_action`, including its order columns. [licensing.ts:from public.license_action] [licensing.ts:case_number, document_url, end_date::text as end_date,]
-- An entry's `order` holds the action's order columns, and is `null` when all of them are null. [licensing.ts:const licenseOrder]
+- `loadLicensingForPersonnel` reads every row of `public.license_action`, including its license action detail columns. [licensing.ts:from public.license_action] [licensing.ts:case_number, document_url, end_date::text as end_date,]
+- An entry's `details` holds the action's license action detail columns, and is `null` when all of them are null. [licensing.ts:const licenseActionDetails]
 
 ### personnel-education.ts
 
@@ -508,7 +508,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `requireStateAuthority` throws `Expected exactly one state licensing authority at {statePath}.` unless there is exactly one row, at that state path (one segment), with the matching `licensing-authority/` page path. [licensing-authority.ts:Expected exactly one state licensing authority at]
 - `loadStateAuthorityLink` returns `null` only for zero published authority pages in the state. [licensing-authority.ts:if (!rows.length) return null;]
 - `loadStateAuthorityPaths` checks every authority and throws when two share a state path. [licensing-authority.ts:rows.filter((row) => row.statePath === authority.statePath)]
-- `loadAuthorityRecords` sorts licenses and actions with `Intl.Collator("en", { sensitivity: "base" })`; orders are ordered by action date descending (missing dates last), then id. An unknown id returns three empty lists. [licensing-authority.ts:new Intl.Collator("en", { sensitivity: "base" })]
+- `loadAuthorityRecords` sorts licenses and actions with `Intl.Collator("en", { sensitivity: "base" })`; `actionDetails` are ordered by action date descending (missing dates last), then id. An unknown id returns three empty lists. [licensing-authority.ts:new Intl.Collator("en", { sensitivity: "base" })]
 
 ### licensing.ts
 

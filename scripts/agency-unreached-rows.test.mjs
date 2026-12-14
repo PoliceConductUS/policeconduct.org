@@ -134,15 +134,15 @@ const relatedCases = [
 ---
 <ReportPeople officers={officers} relatedCases={relatedCases} />
 `,
-  "authority-orders": `---
+  "authority-action-details": `---
 import LicensingAuthorityRecords from "#src/components/LicensingAuthorityRecords.astro";
-const base = { licenseType: "Peace Officer", actionDate: null, endDate: null, caseNumber: "PB 00-000", documentUrl: null, allegation: null, violation: null, finding: null, chiefAction: null, sanction: null, action: "Revoked" };
-const orders = [
+const base = { licenseTypes: ["Peace Officer"], actionDate: null, endDate: null, caseNumber: "PB 00-000", documentUrl: null, allegation: null, violation: null, finding: null, chiefAction: null, sanction: null, action: "Revoked" };
+const actionDetails = [
   { ...base, id: "o1", personnelName: "Sam Rivers", personnelPath: "/personnel/reached-person/" },
   { ...base, id: "o2", personnelName: "Pat Lee", personnelPath: null },
 ];
 ---
-<LicensingAuthorityRecords licenses={[]} actions={[]} orders={orders} />
+<LicensingAuthorityRecords licenses={[]} actions={[]} actionDetails={actionDetails} />
 `,
   "personnel-license-cards": `---
 import PersonnelLicenseCards from "#src/components/PersonnelLicenseCards.astro";
@@ -273,7 +273,7 @@ test("unreached related rows render as text and rosters list one entry per perso
     assert.match(coverage, /<span [^>]*>\s*Pat Lee\s*<\/span>/);
     assert.doesNotMatch(coverage, /<a [^>]*>\s*Pat Lee\s*<\/a>/);
 
-    const authority = await html("authority-orders");
+    const authority = await html("authority-action-details");
     assert.match(
       authority,
       /<a [^>]*href="\/personnel\/reached-person\/"[^>]*>\s*Sam Rivers\s*<\/a>/,
