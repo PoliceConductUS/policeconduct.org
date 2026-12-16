@@ -170,14 +170,18 @@ test("active native annotations render in the public index and CSV", async ({
   expect(csv.ok()).toBe(true);
   const exported = await csv.text();
   expect(exported).toContain(entries[0].message.replaceAll('"', '""'));
-  const locations = entries.filter(
-    (entry) => entry.field === "location_path_id",
-  );
-  expect(locations.length).toBeGreaterThan(0);
-  expect(exported).toContain("location_path_id");
-  for (const entry of locations) {
-    expect(exported).not.toContain(String(entry.replacement_value));
-  }
+  expect(
+    entries.filter(
+      (entry) =>
+        entry.type === "correction" &&
+        [
+          "latitude",
+          "longitude",
+          "parent_federal_agency_id",
+          "location_path_id",
+        ].includes(entry.field),
+    ),
+  ).toHaveLength(0);
 });
 
 const renderAnnotationFixture = async (

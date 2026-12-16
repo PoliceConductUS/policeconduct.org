@@ -241,14 +241,15 @@ test("exclusions display their original subject and the note label for their typ
 });
 
 test("public notes show the stored field and message without internal identifier values", () => {
-  const view = annotationDisplay({
+  const entry = {
     ...annotation,
     field: "location_path_id",
     type: "correction",
     value: null,
     replacement_value: "canonical-location",
     message: "Retained Saltillo to match the source mailing locality.",
-  });
+  };
+  const view = annotationDisplay(entry);
   assert.equal(view.field, "location_path_id");
   assert.equal(view.showValues, false);
   assert.equal(
@@ -256,6 +257,10 @@ test("public notes show the stored field and message without internal identifier
     "Retained Saltillo to match the source mailing locality.",
   );
   assert.ok(!JSON.stringify(view).includes("canonical-location"));
+  const csv = annotationsCsv([entry]);
+  assert.ok(csv.includes('"location_path_id"'));
+  assert.ok(csv.includes(entry.message));
+  assert.ok(!csv.includes("canonical-location"));
 });
 test("stored annotation messages are shown verbatim", () => {
   const entry = {
