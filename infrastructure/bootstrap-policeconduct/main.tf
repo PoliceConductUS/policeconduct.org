@@ -2384,6 +2384,12 @@ resource "aws_cloudfront_response_headers_policy" "site_security_headers" {
 
   custom_headers_config {
     items {
+      header   = "Document-Policy"
+      override = true
+      value    = "js-profiling"
+    }
+
+    items {
       header   = "Cross-Origin-Opener-Policy"
       override = true
       value    = "same-origin"
@@ -2435,6 +2441,12 @@ resource "aws_cloudfront_response_headers_policy" "preview_security_headers" {
   comment = "Security headers for preview hosts, which must not be indexed."
 
   custom_headers_config {
+    items {
+      header   = "Document-Policy"
+      override = true
+      value    = "js-profiling"
+    }
+
     items {
       header   = "X-Robots-Tag"
       override = true
