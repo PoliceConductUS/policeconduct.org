@@ -1,4 +1,3 @@
-import { currentAssignmentSql } from "./annotation-access.js";
 import {
   buildPendingTopics,
   civicIndexCollator,
@@ -14,9 +13,17 @@ import {
 
 const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
 
+// A civil case linked to several agencies counts once in any total.
+const distinctCivilCaseIds = (items: { civilCaseIds: string[] }[]) => [
+  ...new Set(items.flatMap((item) => item.civilCaseIds)),
+];
+
 export type FederalAgencySummary = {
   branchCount: number;
+  /** Unlinked subcount: people with a Current assignment. */
+  currentPersonnelCount: number;
   civilCaseCount: number;
+  civilCaseIds: string[];
   id: string;
   name: string;
   path: string;
@@ -32,14 +39,21 @@ export type FederalAgencyBranch = {
   civilCaseCount: number;
   id: string;
   name: string;
-  path: string;
+  /** The office's agency page path, or null when that page is not published. */
+  path: string | null;
   personnelCount: number;
   reportCount: number;
   state?: string | null;
 };
 
+// The topics whose route /federal/{slug}/{topic}/ has a page_path topic row.
+export type FederalAgencyListTopicKind =
+  "personnel" | "reports" | "civil-cases";
+
 export type FederalAgencyDetail = FederalAgencySummary & {
   branches: FederalAgencyBranch[];
+  /** Each topic's published page_path path; absent when not published. */
+  topicPaths: Partial<Record<FederalAgencyListTopicKind, string>>;
 };
 
 export type FederalAgencyIndexColumn = {
@@ -61,7 +75,7 @@ export type FederalAgencyIndexMetric = {
 };
 
 export type FederalAgencyIndexRow = {
-  href: string;
+  href: string | null;
   label: string;
   searchText: string;
   values: Record<string, number | string | null>;
@@ -91,7 +105,6 @@ export type FederalAgencyIndexModel = {
   title: string;
 };
 
-const federalAgencyPath = (slug: string) => `/federal/${slug}/`;
 export type FederalAgencyTopicKind =
   | "personnel"
   | "reports"
@@ -113,20 +126,17 @@ const isFederalFinancialTopic = (kind: FederalAgencyTopicKind) =>
 const federalTopicConfig = {
   personnel: {
     label: metricLabels.personnel,
-    description:
-      "Personnel records connected through federal child agencies currently available.",
+    describe: (scope) => `Personnel at ${scope}.`,
     charts: ["Personnel Over Time", "Personnel by Child Agency", "Record Mix"],
   },
   reports: {
     label: metricLabels.reports,
-    description:
-      "Published public reports connected through federal child agencies currently available.",
+    describe: (scope) => `Public reports that name personnel of ${scope}.`,
     charts: ["Reports Over Time", "Reports by Child Agency", "Record Mix"],
   },
   budget: {
     label: metricLabels.budget,
-    description:
-      "Direct federal-agency budget records. Location-derived financial rollups are not projected.",
+    describe: (scope) => `Budget records for ${scope}.`,
     charts: [
       "Budget Over Time",
       "Revenue Sources Over Time",
@@ -135,14 +145,12 @@ const federalTopicConfig = {
   },
   "civil-cases": {
     label: metricLabels.civilCases,
-    description:
-      "Civil cases connected through federal child agencies and personnel.",
+    describe: (scope) => `Civil cases that name personnel of ${scope}.`,
     charts: ["Civil Cases Over Time", "Case Types", "Cases by Child Agency"],
   },
   "liability-costs": {
     label: metricLabels.liabilityCosts,
-    description:
-      "Direct federal-agency liability cost records. Location-derived financial rollups are not projected.",
+    describe: (scope) => `Liability cost records for ${scope}.`,
     charts: [
       "Liability Costs Over Time",
       "Cost Components Over Time",
@@ -151,12 +159,12 @@ const federalTopicConfig = {
   },
   "outcomes-by-income": {
     label: metricLabels.outcomesByIncome,
-    description: "Case outcomes by income band.",
+    describe: (scope) => `Case outcomes by income band for ${scope}.`,
     charts: [],
   },
 } satisfies Record<
   FederalAgencyTopicKind,
-  { charts: string[]; description: string; label: string }
+  { charts: string[]; describe: (scope: string) => string; label: string }
 >;
 
 const generalFederalCharts = [
@@ -178,34 +186,34 @@ const topicMetricsFor = (
     return [
       {
         ...metricVisuals.personnel,
-        detail: "Active linked personnel",
+        detail: "People linked to these agencies",
         key: "personnel",
         actionKind: "button",
         value: formatCount(totals.personnel),
       },
       {
         ...metricVisuals.personnelRecords,
-        detail: "Current personnel records in scope",
+        detail: "Personnel records at these agencies",
         key: "personnelRecords",
         value: formatCount(totals.personnel),
       },
       {
         ...metricVisuals.agencies,
-        detail: "Assignment history coverage is not projected yet",
+        detail: "Where personnel have worked",
         key: "assignments",
-        value: "$--",
+        value: "--",
       },
       {
         ...metricVisuals.reports,
-        detail: "Public reports connected through linked agencies",
+        detail: "Reports that name these agencies' personnel",
         key: "reports",
         value: formatCount(totals.reports),
       },
       {
         ...metricVisuals.latestPersonnelUpdate,
-        detail: "Personnel update recency is not projected yet",
+        detail: "Most recent change to a personnel record",
         key: "latestPersonnelUpdate",
-        value: "$--",
+        value: "--",
       },
     ];
   }
@@ -214,7 +222,7 @@ const topicMetricsFor = (
     return [
       {
         ...metricVisuals.reports,
-        detail: "Public reports connected through linked agencies",
+        detail: "Reports that name these agencies' personnel",
         key: "reports",
         actionKind: "button",
         value: formatCount(totals.reports),
@@ -227,15 +235,15 @@ const topicMetricsFor = (
       },
       {
         ...metricVisuals.personnel,
-        detail: "Active linked personnel",
+        detail: "People linked to these agencies",
         key: "personnel",
         value: formatCount(totals.personnel),
       },
       {
         ...metricVisuals.latestRecordedYear,
-        detail: "Report recency is not projected yet",
+        detail: "Year of the most recent report",
         key: "latestRecordedYear",
-        value: "$--",
+        value: "--",
       },
     ];
   }
@@ -244,34 +252,34 @@ const topicMetricsFor = (
     return [
       {
         ...metricVisuals.civilCases,
-        detail: "Civil cases connected through linked agencies",
+        detail: "Cases that name these agencies' personnel",
         key: "civilCases",
         actionKind: "button",
         value: formatCount(totals.civilCases),
       },
       {
         ...metricVisuals.caseTypes,
-        detail: "Case type coverage is not projected yet",
+        detail: "Kinds of claims in these cases",
         key: "caseTypes",
-        value: "$--",
+        value: "--",
       },
       {
         ...metricVisuals.caseOutcomes,
-        detail: "Outcome coverage is not projected yet",
+        detail: "How these cases ended",
         key: "caseOutcomes",
-        value: "$--",
+        value: "--",
       },
       {
         ...metricVisuals.reports,
-        detail: "Public reports connected through linked agencies",
+        detail: "Reports that name these agencies' personnel",
         key: "reports",
         value: formatCount(totals.reports),
       },
       {
         ...metricVisuals.latestCaseActivity,
-        detail: "Case activity recency is not projected yet",
+        detail: "Most recent filing or ruling",
         key: "latestCaseActivity",
-        value: "$--",
+        value: "--",
       },
     ];
   }
@@ -280,36 +288,34 @@ const topicMetricsFor = (
     return [
       {
         ...metricVisuals.budget,
-        detail:
-          "Direct federal-agency budget totals are not projected yet; child-location totals are excluded",
+        detail: "Total budget",
         key: "budget",
         actionKind: "button",
         value: "$--",
       },
       {
         ...metricVisuals.operatingSpend,
-        detail: "Direct federal-agency operating spend is not projected yet",
+        detail: "Day-to-day spending",
         key: "operatingSpend",
         value: "$--",
       },
       {
         ...metricVisuals.overtime,
-        detail: "Direct federal-agency overtime spending is not projected yet",
+        detail: "Overtime pay",
         key: "overtime",
         value: "$--",
       },
       {
         ...metricVisuals.reports,
-        detail: "Public reports connected through linked agencies",
+        detail: "Reports that name these agencies' personnel",
         key: "reports",
         value: formatCount(totals.reports),
       },
       {
         ...metricVisuals.latestFiscalYear,
-        detail:
-          "Direct federal-agency fiscal-year coverage is not projected yet",
+        detail: "Most recent budget year",
         key: "latestFiscalYear",
-        value: "$--",
+        value: "--",
       },
     ];
   }
@@ -321,87 +327,75 @@ const topicMetricsFor = (
   return [
     {
       ...metricVisuals.liabilityCosts,
-      detail:
-        "Direct federal-agency liability cost totals are not projected yet; child-location totals are excluded",
+      detail: "Claims, settlements and judgments paid",
       key: "liabilityCosts",
       actionKind: "button",
       value: "$--",
     },
     {
       ...metricVisuals.settlements,
-      detail: "Direct federal-agency settlement totals are not projected yet",
+      detail: "Paid to settle claims",
       key: "settlements",
       value: "$--",
     },
     {
       ...metricVisuals.judgments,
-      detail: "Direct federal-agency judgment totals are not projected yet",
+      detail: "Paid after court judgments",
       key: "judgments",
       value: "$--",
     },
     {
       ...metricVisuals.reports,
-      detail: "Public reports connected through linked agencies",
+      detail: "Reports that name these agencies' personnel",
       key: "reports",
       value: formatCount(totals.reports),
     },
     {
       ...metricVisuals.latestRecordedYear,
-      detail:
-        "Direct federal-agency liability-cost recency is not projected yet",
+      detail: "Year of the most recent payment",
       key: "latestRecordedYear",
-      value: "$--",
+      value: "--",
     },
   ];
 };
 
-export const loadFederalAgencySummaries = async () => {
+// personnel_count is intake's distinct personnel with an agency_personnel row at
+// any of the agency's offices. current_personnel_count is an unlinked
+// subcount, shown beside the total and never linked.
+const loadFederalAgencySummaryRows = async (slug: string | null) => {
   const rows = await withDb(async (client) => {
     return (
       await client.query(
         `
           select
-            fa.id,
-            fa.name,
-            fa.slug,
-            count(distinct a.id) as branch_count,
-            count(distinct active_assignment.personnel_id) as personnel_count,
-            count(distinct report_officer.review_id) as report_count,
-            count(distinct civil_case_link.civil_case_id) as civil_case_count
-          from public.federal_agency fa
-          left join public.agency a
-            on a.parent_federal_agency_id = fa.id
-           and exists (
-             select 1 from public.agency_personnel assignment
-             where assignment.agency_id = a.id
-               and ${currentAssignmentSql("assignment")}
-           )
-           and a.parent_federal_agency_id is not null
-          left join public.agency_personnel active_assignment
-            on active_assignment.agency_id = a.id
-           and ${currentAssignmentSql("active_assignment")}
-          left join public.agency_personnel report_assignment
-            on report_assignment.agency_id = a.id
-          left join public.review_personnel report_officer
-            on report_officer.agency_personnel_id = report_assignment.id
-          left join lateral (
-            select cco.civil_case_id
-            from public.agency_personnel direct_assignment
-            join public.civil_case_personnel cco
-              on cco.agency_personnel_id = direct_assignment.id
-            where direct_assignment.agency_id = a.id
-            union
-            select cco.civil_case_id
-            from public.agency_personnel target_assignment
-            join public.agency_personnel case_assignment
-              on case_assignment.personnel_id = target_assignment.personnel_id
-            join public.civil_case_personnel cco
-              on cco.agency_personnel_id = case_assignment.id
-            where target_assignment.agency_id = a.id
-          ) civil_case_link on true
-          group by fa.id, fa.name, fa.slug
-          order by fa.name
+            fp.federal_agency_id as id,
+            fp.name,
+            fp.slug,
+            page.path,
+            fp.branch_count,
+            fp.report_count,
+            fp.civil_case_count,
+            fp.current_personnel_count,
+            fp.personnel_count,
+            coalesce(
+              (
+                select array_agg(distinct scope.civil_case_id)
+                from public.site_civil_case_scope scope
+                where scope.scope_path = page.path
+                  and scope.scope_level = 'federal_agency'
+              ),
+              '{}'
+            ) as civil_case_ids
+          from public.site_federal_agency_page fp
+          join public.page_path page
+            on page.page_type = 'federal_agency'
+           and page.entity_kind = 'FederalAgency'
+           and page.entity_id = fp.federal_agency_id
+           and page.status = 'published'
+          where $1::text is null or fp.slug = $1
+          order by fp.name
         `,
+        [slug],
       )
     ).rows;
   });
@@ -412,150 +406,161 @@ export const loadFederalAgencySummaries = async () => {
         id: string;
         name: string;
         slug: string;
-        branch_count: string | number;
-        civil_case_count: string | number;
-        personnel_count: string | number;
-        report_count: string | number;
+        path: string;
+        branch_count: number;
+        civil_case_count: number;
+        civil_case_ids: string[];
+        current_personnel_count: number;
+        personnel_count: number;
+        report_count: number;
       }): FederalAgencySummary => ({
-        branchCount: Number(row.branch_count || 0),
-        civilCaseCount: Number(row.civil_case_count || 0),
+        branchCount: row.branch_count,
+        civilCaseCount: row.civil_case_count,
+        currentPersonnelCount: row.current_personnel_count,
+        civilCaseIds: row.civil_case_ids,
         id: String(row.id),
         name: String(row.name),
-        path: federalAgencyPath(String(row.slug)),
-        personnelCount: Number(row.personnel_count || 0),
-        reportCount: Number(row.report_count || 0),
+        path: String(row.path),
+        personnelCount: row.personnel_count,
+        reportCount: row.report_count,
         slug: String(row.slug),
       }),
     )
     .sort((left, right) => nameCollator.compare(left.name, right.name));
 };
 
+export const loadFederalAgencySummaries = () =>
+  loadFederalAgencySummaryRows(null);
+
 export const loadFederalAgencyDetailBySlug = async (slug: string) => {
-  const row = await withDb(async (client) => {
-    return (
+  const [totals] = await loadFederalAgencySummaryRows(slug);
+  if (!totals) return null;
+
+  const { rows, topicPages } = await withDb(async (client) => ({
+    rows: (
       await client.query(
         `
           select
-            fa.id,
-            fa.name,
-            fa.slug,
-            coalesce(
-              jsonb_agg(
-                jsonb_build_object(
-                  'id', a.id,
-                  'name', a.name,
-                  'path', bpp.path,
-                  'address', a.address,
-                  'city', lp.display_name,
-                  'state', split_part(lp.path, '/', 2),
-                  'administrativeArea', area_lp.display_name,
-                  'personnelCount', coalesce(branch_counts.personnel_count, 0),
-                  'reportCount', coalesce(branch_counts.report_count, 0),
-                  'civilCaseCount', coalesce(branch_counts.civil_case_count, 0)
-                )
-                order by split_part(lp.path, '/', 2), lp.display_name, a.name
-              ) filter (where a.id is not null),
-              '[]'::jsonb
-            ) as branches
-          from public.federal_agency fa
-          left join public.agency a
-            on a.parent_federal_agency_id = fa.id
-           and exists (
-             select 1 from public.agency_personnel assignment
-             where assignment.agency_id = a.id
-               and ${currentAssignmentSql("assignment")}
-           )
-          left join public.location_path lp
-            on lp.location_path_id = a.location_path_id
-          left join public.location_path area_lp
-            on area_lp.location_path_id = lp.parent_location_path_id
-           and area_lp.level = 'administrative_area'
-          left join public.build_page_payload bpp
-            on bpp.page_type = 'agency'
-           and bpp.entity_id = a.id
-          left join lateral (
-            select
-              count(distinct active_assignment.personnel_id) as personnel_count,
-              count(distinct report_officer.review_id) as report_count,
-              count(distinct civil_case_link.civil_case_id) as civil_case_count
-            from public.agency child_agency
-            left join public.agency_personnel active_assignment
-              on active_assignment.agency_id = child_agency.id
-             and ${currentAssignmentSql("active_assignment")}
-            left join public.agency_personnel report_assignment
-              on report_assignment.agency_id = child_agency.id
-            left join public.review_personnel report_officer
-              on report_officer.agency_personnel_id = report_assignment.id
-            left join lateral (
-              select cco.civil_case_id
-              from public.agency_personnel direct_assignment
-              join public.civil_case_personnel cco
-                on cco.agency_personnel_id = direct_assignment.id
-              where direct_assignment.agency_id = child_agency.id
-              union
-              select cco.civil_case_id
-              from public.agency_personnel target_assignment
-              join public.agency_personnel case_assignment
-                on case_assignment.personnel_id = target_assignment.personnel_id
-              join public.civil_case_personnel cco
-                on cco.agency_personnel_id = case_assignment.id
-              where target_assignment.agency_id = child_agency.id
-            ) civil_case_link on true
-            where child_agency.id = a.id
-          ) branch_counts on true
-          where fa.slug = $1
-          group by fa.id, fa.name, fa.slug
+            branch.agency_id as id,
+            branch.name,
+            branch.agency_path as path,
+            branch.address,
+            branch.place_name as city,
+            branch.state,
+            branch.area_name as administrative_area,
+            counts.personnel_count,
+            branch.report_count,
+            branch.civil_case_count
+          from public.site_federal_branch branch
+          join public.site_agency_count counts
+            on counts.agency_id = branch.agency_id
+          where branch.federal_agency_id = $1
+          order by branch.state, branch.place_name, branch.name
         `,
-        [slug],
+        [totals.id],
       )
-    ).rows[0];
-  });
+    ).rows,
+    // The agency's published topic pages (personnel/, reports/, civil-cases/).
+    topicPages: (
+      await client.query<{ path: string }>(
+        `select topic.path
+         from public.page_path topic
+         where topic.page_type = 'topic'
+           and topic.entity_kind = 'FederalAgency'
+           and topic.entity_id = $1
+           and topic.status = 'published'`,
+        [totals.id],
+      )
+    ).rows,
+  }));
 
-  if (!row) return null;
+  const branches: FederalAgencyBranch[] = rows.map(
+    (branch: {
+      id: string;
+      name: string;
+      path: string | null;
+      address: string | null;
+      city: string | null;
+      state: string | null;
+      administrative_area: string | null;
+      personnel_count: number;
+      report_count: number;
+      civil_case_count: number;
+    }): FederalAgencyBranch => ({
+      address: branch.address || null,
+      administrativeArea: branch.administrative_area || null,
+      city: branch.city || null,
+      civilCaseCount: branch.civil_case_count,
+      id: String(branch.id),
+      name: String(branch.name),
+      path: branch.path,
+      personnelCount: branch.personnel_count,
+      reportCount: branch.report_count,
+      state: branch.state || null,
+    }),
+  );
 
-  const branches: FederalAgencyBranch[] = (row.branches || []).map(
-    (branch: FederalAgencyBranch): FederalAgencyBranch => {
-      if (!branch.path) {
-        throw new Error(
-          `Federal agency ${row.slug} has linked agency ${branch.id || "unknown"} without a required canonical path.`,
-        );
-      }
-
-      return {
-        address: branch.address || null,
-        administrativeArea: branch.administrativeArea || null,
-        city: branch.city || null,
-        civilCaseCount: Number(branch.civilCaseCount || 0),
-        id: String(branch.id),
-        name: String(branch.name),
-        path: String(branch.path),
-        personnelCount: Number(branch.personnelCount || 0),
-        reportCount: Number(branch.reportCount || 0),
-        state: branch.state || null,
-      };
-    },
+  // Each topic link is the topic's published page_path path, keyed by the
+  // segment after the agency path.
+  const topicPaths: FederalAgencyDetail["topicPaths"] = Object.fromEntries(
+    topicPages.map(({ path }) => [path.slice(totals.path.length, -1), path]),
   );
 
   return {
+    ...totals,
     branchCount: branches.length,
     branches,
-    civilCaseCount: branches.reduce(
-      (total, branch) => total + branch.civilCaseCount,
-      0,
-    ),
-    id: String(row.id),
-    name: String(row.name),
-    path: federalAgencyPath(String(row.slug)),
-    personnelCount: branches.reduce(
-      (total, branch) => total + branch.personnelCount,
-      0,
-    ),
-    reportCount: branches.reduce(
-      (total, branch) => total + branch.reportCount,
-      0,
-    ),
-    slug: String(row.slug),
+    topicPaths,
   } satisfies FederalAgencyDetail;
+};
+
+// A federal agency topic route is built exactly when its own page_path row
+// (page_type 'topic') is published.
+export const loadFederalAgencyStaticPathsForTopic = async (
+  kind: FederalAgencyListTopicKind,
+) => {
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{ path: string }>(
+          `select agency.path
+           from public.page_path agency
+           join public.page_path topic
+             on topic.page_type = 'topic'
+            and topic.entity_kind = 'FederalAgency'
+            and topic.entity_id = agency.entity_id
+            and topic.status = 'published'
+            and topic.path = agency.path || $1 || '/'
+           where agency.page_type = 'federal_agency'
+             and agency.entity_kind = 'FederalAgency'
+             and agency.status = 'published'
+           order by agency.path`,
+          [kind],
+        )
+      ).rows,
+  );
+  return rows.map(({ path }) => {
+    const parts = path.split("/").filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== "federal") {
+      throw new Error(`Federal agency page path ${path} is malformed.`);
+    }
+    return { params: { slug: parts[1] } };
+  });
+};
+
+// Reloads a federal agency topic page by its exact stored page_path path.
+export const loadFederalAgencyTopicPage = async (
+  slug: string,
+  kind: FederalAgencyListTopicKind,
+) => {
+  const path = `/federal/${slug}/${kind}/`;
+  const federalAgency = await loadFederalAgencyDetailBySlug(slug);
+  if (!federalAgency || federalAgency.topicPaths[kind] !== path) {
+    throw new Error(
+      `Federal agency topic route ${path} has no published page_path row.`,
+    );
+  }
+  return federalAgency;
 };
 
 export const buildFederalCivicIndex = (
@@ -564,11 +569,15 @@ export const buildFederalCivicIndex = (
   const pagePath = "/federal/";
   const totals = federalAgencies.reduce(
     (accumulator, agency) => ({
-      civilCases: accumulator.civilCases + agency.civilCaseCount,
+      ...accumulator,
       personnel: accumulator.personnel + agency.personnelCount,
       reports: accumulator.reports + agency.reportCount,
     }),
-    { civilCases: 0, personnel: 0, reports: 0 },
+    {
+      civilCases: distinctCivilCaseIds(federalAgencies).length,
+      personnel: 0,
+      reports: 0,
+    },
   );
   const count = (value: number) => value.toLocaleString("en-US");
   const rows = federalAgencies
@@ -609,10 +618,9 @@ export const buildFederalCivicIndex = (
     drilldownLabel: "Federal records",
     indexLabel: "Federal agencies",
     jumpCell: {
-      browse: {
-        href: `${pagePath}agencies/`,
-        label: `Browse all ${rows.length} agencies →`,
-      },
+      // No /federal/agencies/ route is built; the agencies are listed on
+      // this page.
+      browse: null,
       count: count(rows.length),
       label: metricLabels.agencies,
       options: rows.map((row) => ({ href: row.href, label: row.label })),
@@ -636,7 +644,7 @@ export const buildFederalCivicIndex = (
         key: "personnel",
         label: metricLabels.personnelRecords,
         value: count(totals.personnel),
-        meta: "Currently serving",
+        meta: "All personnel on record",
       },
       {
         key: "reports",
@@ -677,12 +685,17 @@ export const buildFederalAgencyIndexModel = (
   }));
   const totals = federalAgencies.reduce(
     (accumulator, agency) => ({
-      civilCases: accumulator.civilCases + agency.civilCaseCount,
+      ...accumulator,
       leafAgencies: accumulator.leafAgencies + agency.branchCount,
       personnel: accumulator.personnel + agency.personnelCount,
       reports: accumulator.reports + agency.reportCount,
     }),
-    { civilCases: 0, leafAgencies: 0, personnel: 0, reports: 0 },
+    {
+      civilCases: distinctCivilCaseIds(federalAgencies).length,
+      leafAgencies: 0,
+      personnel: 0,
+      reports: 0,
+    },
   );
 
   return {
@@ -717,13 +730,13 @@ export const buildFederalAgencyIndexModel = (
       },
       {
         ...metricVisuals.personnel,
-        detail: "Active linked personnel",
+        detail: "People linked to these agencies",
         key: "personnel",
         value: formatCount(totals.personnel),
       },
       {
         ...metricVisuals.civilCases,
-        detail: "Civil cases connected through linked agencies",
+        detail: "Cases that name these agencies' personnel",
         href: `${pagePath}civil-cases/`,
         actionLabel: "View details",
         key: "civilCases",
@@ -731,7 +744,7 @@ export const buildFederalAgencyIndexModel = (
       },
       {
         ...metricVisuals.reports,
-        detail: "Public reports connected through linked agencies",
+        detail: "Reports that name these agencies' personnel",
         href: `${pagePath}reports/`,
         actionLabel: "View details",
         key: "reports",
@@ -746,6 +759,11 @@ export const buildFederalAgencyIndexModel = (
     title: "Federal Police Records | PoliceConduct.org",
   };
 };
+
+// A topic card links only to a published topic page; otherwise its count is
+// text.
+const topicLink = (path: string | undefined) =>
+  path ? { href: path, actionLabel: "View details" } : {};
 
 export const buildFederalAgencyDetailIndexModel = (
   federalAgency: FederalAgencyDetail,
@@ -775,25 +793,22 @@ export const buildFederalAgencyDetailIndexModel = (
     },
     {
       ...metricVisuals.personnel,
-      detail: "Active linked personnel",
-      href: `${federalAgency.path}personnel/`,
-      actionLabel: "View details",
+      detail: `People linked to these agencies; ${formatCount(federalAgency.currentPersonnelCount)} current`,
+      ...topicLink(federalAgency.topicPaths.personnel),
       key: "personnel",
       value: formatCount(federalAgency.personnelCount),
     },
     {
       ...metricVisuals.civilCases,
-      detail: "Civil cases connected through linked agencies",
-      href: `${federalAgency.path}civil-cases/`,
-      actionLabel: "View details",
+      detail: "Cases that name these agencies' personnel",
+      ...topicLink(federalAgency.topicPaths["civil-cases"]),
       key: "civilCases",
       value: formatCount(federalAgency.civilCaseCount),
     },
     {
       ...metricVisuals.reports,
-      detail: "Public reports connected through linked agencies",
-      href: `${federalAgency.path}reports/`,
-      actionLabel: "View details",
+      detail: "Reports that name these agencies' personnel",
+      ...topicLink(federalAgency.topicPaths.reports),
       key: "reports",
       value: formatCount(federalAgency.reportCount),
     },
@@ -858,12 +873,17 @@ export const buildFederalAgencyTopicIndexModel = (
   }));
   const totals = federalAgencies.reduce(
     (accumulator, agency) => ({
-      civilCases: accumulator.civilCases + agency.civilCaseCount,
+      ...accumulator,
       leafAgencies: accumulator.leafAgencies + agency.branchCount,
       personnel: accumulator.personnel + agency.personnelCount,
       reports: accumulator.reports + agency.reportCount,
     }),
-    { civilCases: 0, leafAgencies: 0, personnel: 0, reports: 0 },
+    {
+      civilCases: distinctCivilCaseIds(federalAgencies).length,
+      leafAgencies: 0,
+      personnel: 0,
+      reports: 0,
+    },
   );
 
   return {
@@ -890,7 +910,7 @@ export const buildFederalAgencyTopicIndexModel = (
           { key: "reports", label: metricLabels.reports, numeric: true },
           { key: "civilCases", label: metricLabels.civilCases, numeric: true },
         ],
-    description: `Federal ${topic.description.toLowerCase()}`,
+    description: topic.describe("federal agencies"),
     heading: `Federal ${topic.label}`,
     metrics: topicMetricsFor(kind, totals),
     pagePath: `/federal/${kind}/`,
@@ -940,7 +960,7 @@ export const buildFederalAgencyDetailTopicIndexModel = (
           { key: "reports", label: metricLabels.reports, numeric: true },
           { key: "civilCases", label: metricLabels.civilCases, numeric: true },
         ],
-    description: `${federalAgency.name} ${topic.description.toLowerCase()}`,
+    description: topic.describe(`the ${federalAgency.name}`),
     heading: `${federalAgency.name} ${topic.label}`,
     metrics: topicMetricsFor(kind, totals),
     pagePath: `${federalAgency.path}${kind}/`,

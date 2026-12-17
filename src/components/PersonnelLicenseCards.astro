@@ -1,0 +1,44 @@
+---
+import type { License } from "#src/lib/data/licensing.js";
+import { formatShortDate } from "#src/lib/format.js";
+
+const { licenses } = Astro.props as { licenses: License[] };
+---
+
+<div class="personnel-license-cards">
+  {licenses.map((license) => (
+    <article class="personnel-license-card" id={`license-${license.id}`}>
+      <h3>{license.licenseType}</h3>
+      <dl>
+        {license.status ? (
+          <div>
+            <dt>Status</dt>
+            <dd>
+              <span class="personnel-status-pill">{license.status}</span>
+            </dd>
+          </div>
+        ) : null}
+        {license.firstAwarded ? (
+          <div>
+            <dt>First awarded</dt>
+            <dd>{formatShortDate(license.firstAwarded)}</dd>
+          </div>
+        ) : null}
+        {license.authority ? (
+          <div>
+            <dt>Issued by</dt>
+            <dd>
+              {license.authority.href ? (
+                <a href={license.authority.href}>
+                  {license.authority.abbreviation || license.authority.name}
+                </a>
+              ) : (
+                license.authority.abbreviation || license.authority.name
+              )}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </article>
+  ))}
+</div>

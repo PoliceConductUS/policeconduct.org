@@ -1,6 +1,6 @@
 ---
 import type { AuthorityRecords } from "#src/lib/data/licensing-authority.js";
-const { licenses, actions, discipline } = Astro.props as AuthorityRecords;
+const { licenses, actions, actionDetails } = Astro.props as AuthorityRecords;
 const formatRecordedDate = (value: string) =>
   new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -10,12 +10,12 @@ const formatRecordedDate = (value: string) =>
   }).format(new Date(value));
 ---
 
-{(licenses.length > 0 || actions.length > 0 || discipline.length > 0) && (
+{(licenses.length > 0 || actions.length > 0 || actionDetails.length > 0) && (
   <nav class="authority-sections" aria-label="Authority records">
     {licenses.length > 0 && <a href="#licenses-heading">Licenses</a>}
     {actions.length > 0 && <a href="#actions-heading">License actions</a>}
-    {discipline.length > 0 && (
-      <a href="#discipline-heading">Discipline records</a>
+    {actionDetails.length > 0 && (
+      <a href="#action-detail-heading">License action details</a>
     )}
   </nav>
 )}
@@ -85,78 +85,86 @@ const formatRecordedDate = (value: string) =>
     </div>
   </section>
 )}
-{discipline.length > 0 && (
+{actionDetails.length > 0 && (
   <section
     class="civic-section"
-    aria-labelledby="discipline-heading"
-    data-discipline-browser
+    aria-labelledby="action-detail-heading"
+    data-action-detail-browser
   >
     <div class="civic-section-head">
       <div>
-        <h2 id="discipline-heading">Discipline records</h2>
-        <p>Newest effective dates first.</p>
+        <h2 id="action-detail-heading">License action details</h2>
+        <p>Newest first.</p>
       </div>
     </div>
-    <div class="discipline-controls" data-discipline-controls hidden>
-      <label for="discipline-search">Search by person or case number</label>
-      <div class="discipline-search-row">
+    <div class="action-detail-controls" data-action-detail-controls hidden>
+      <label for="action-detail-search">Search by person or case number</label>
+      <div class="action-detail-search-row">
         <input
-          id="discipline-search"
+          id="action-detail-search"
           type="search"
-          aria-controls="discipline-records"
+          aria-controls="action-detail-records"
         />
-        <button type="button" data-discipline-clear>
+        <button type="button" data-action-detail-clear>
           Clear search
         </button>
       </div>
-      <div class="discipline-paging">
+      <div class="action-detail-paging">
         <p
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          data-discipline-status
+          data-action-detail-status
         />
-        <div class="discipline-page-buttons">
+        <div class="action-detail-page-buttons">
           <button
             type="button"
-            data-discipline-previous
-            aria-controls="discipline-records"
+            data-action-detail-previous
+            aria-controls="action-detail-records"
           >
             Previous
           </button>
           <button
             type="button"
-            data-discipline-next
-            aria-controls="discipline-records"
+            data-action-detail-next
+            aria-controls="action-detail-records"
           >
             Next
           </button>
         </div>
       </div>
     </div>
-    <div id="discipline-records">
-      {discipline.map((record) => (
+    <div id="action-detail-records">
+      {actionDetails.map((record) => (
         <article
-          class="discipline-record"
-          data-discipline-id={record.id}
+          class="action-detail-record"
+          data-action-detail-id={record.id}
           data-person={record.personnelName}
           data-case={record.caseNumber}
         >
-          <div class="discipline-summary">
+          <div class="action-detail-summary">
             <h3>
-              <a href={`/personnel/${record.personnelSlug}/`}>
-                {record.personnelName}
-              </a>
+              {record.personnelPath ? (
+                <a href={record.personnelPath}>{record.personnelName}</a>
+              ) : (
+                record.personnelName
+              )}
             </h3>
-            <dl class="discipline-facts">
+            <dl class="action-detail-facts">
               <div>
                 <dt>Action</dt>
                 <dd>{record.action}</dd>
               </div>
-              {record.effectiveDate && (
+              <div>
+                <dt>
+                  {record.licenseTypes.length > 1 ? "Licenses" : "License"}
+                </dt>
+                <dd>{record.licenseTypes.join(", ")}</dd>
+              </div>
+              {record.actionDate && (
                 <div>
-                  <dt>Effective date</dt>
-                  <dd>{formatRecordedDate(record.effectiveDate)}</dd>
+                  <dt>Date</dt>
+                  <dd>{formatRecordedDate(record.actionDate)}</dd>
                 </div>
               )}
               {record.caseNumber && (
@@ -168,14 +176,14 @@ const formatRecordedDate = (value: string) =>
             </dl>
           </div>
           {record.allegation && (
-            <dl class="discipline-allegation">
+            <dl class="action-detail-allegation">
               <div>
                 <dt>Allegation</dt>
                 <dd>{record.allegation}</dd>
               </div>
             </dl>
           )}
-          {(record.expirationDate ||
+          {(record.endDate ||
             record.documentUrl ||
             record.violation ||
             record.finding ||
@@ -183,18 +191,18 @@ const formatRecordedDate = (value: string) =>
             record.sanction) && (
             <details>
               <summary>
-                Record details
+                Details
                 <span class="visually-hidden">
                   {" "}
                   for {record.personnelName}
                   {record.caseNumber && `, case ${record.caseNumber}`}
                 </span>
               </summary>
-              <dl class="discipline-details">
-                {record.expirationDate && (
+              <dl class="action-detail-details">
+                {record.endDate && (
                   <div>
                     <dt>End date</dt>
-                    <dd>{formatRecordedDate(record.expirationDate)}</dd>
+                    <dd>{formatRecordedDate(record.endDate)}</dd>
                   </div>
                 )}
                 {record.violation && (
@@ -224,7 +232,7 @@ const formatRecordedDate = (value: string) =>
               </dl>
               {record.documentUrl && (
                 <a
-                  class="discipline-source"
+                  class="action-detail-source"
                   href={record.documentUrl}
                   target="_blank"
                   rel="noopener"
@@ -242,27 +250,27 @@ const formatRecordedDate = (value: string) =>
 
 <script>
   for (const section of document.querySelectorAll<HTMLElement>(
-    "[data-discipline-browser]",
+    "[data-action-detail-browser]",
   )) {
     const controls = section.querySelector<HTMLElement>(
-      "[data-discipline-controls]",
+      "[data-action-detail-controls]",
     )!;
     const search =
       section.querySelector<HTMLInputElement>("input[type=search]")!;
     const clear = section.querySelector<HTMLButtonElement>(
-      "[data-discipline-clear]",
+      "[data-action-detail-clear]",
     )!;
     const previous = section.querySelector<HTMLButtonElement>(
-      "[data-discipline-previous]",
+      "[data-action-detail-previous]",
     )!;
     const next = section.querySelector<HTMLButtonElement>(
-      "[data-discipline-next]",
+      "[data-action-detail-next]",
     )!;
     const status = section.querySelector<HTMLElement>(
-      "[data-discipline-status]",
+      "[data-action-detail-status]",
     )!;
     const records = Array.from(
-      section.querySelectorAll<HTMLElement>("[data-discipline-id]"),
+      section.querySelectorAll<HTMLElement>("[data-action-detail-id]"),
     );
     let matches = records;
     let page = 0;
@@ -321,25 +329,25 @@ const formatRecordedDate = (value: string) =>
     padding: 1rem 0;
     border-bottom: 1px solid var(--ipc-color-rule);
   }
-  .discipline-controls {
+  .action-detail-controls {
     margin-bottom: 1rem;
   }
-  .discipline-controls label {
+  .action-detail-controls label {
     display: block;
     margin-bottom: 0.5rem;
     font-weight: var(--ipc-weight-label);
   }
-  .discipline-search-row,
-  .discipline-paging,
-  .discipline-page-buttons {
+  .action-detail-search-row,
+  .action-detail-paging,
+  .action-detail-page-buttons {
     display: flex;
     align-items: center;
     gap: 0.75rem;
   }
-  .discipline-search-row {
+  .action-detail-search-row {
     max-width: 42rem;
   }
-  .discipline-search-row input {
+  .action-detail-search-row input {
     flex: 1;
     min-width: 0;
     width: 100%;
@@ -351,7 +359,7 @@ const formatRecordedDate = (value: string) =>
     font: inherit;
     caret-color: var(--ipc-color-teal-ink);
   }
-  .discipline-controls button {
+  .action-detail-controls button {
     flex-shrink: 0;
     padding: 0.6rem 0.85rem;
     border: 1px solid var(--ipc-color-ink-soft);
@@ -361,95 +369,95 @@ const formatRecordedDate = (value: string) =>
     cursor: pointer;
   }
   @media (hover: hover) {
-    .discipline-controls button:hover:not([aria-disabled="true"]) {
+    .action-detail-controls button:hover:not([aria-disabled="true"]) {
       background: var(--ipc-color-teal-wash);
     }
   }
-  .discipline-controls button[aria-disabled="true"] {
+  .action-detail-controls button[aria-disabled="true"] {
     color: var(--ipc-color-ink-soft);
     background: var(--ipc-color-paper);
     cursor: default;
   }
-  .discipline-controls :focus-visible,
-  .discipline-record :focus-visible,
+  .action-detail-controls :focus-visible,
+  .action-detail-record :focus-visible,
   .authority-sections :focus-visible {
     outline: 2px solid var(--ipc-color-teal-ink);
     outline-offset: 3px;
   }
-  .discipline-paging {
+  .action-detail-paging {
     justify-content: space-between;
     flex-wrap: wrap;
     margin-top: 1rem;
   }
-  .discipline-paging p {
+  .action-detail-paging p {
     margin: 0;
     font-variant-numeric: tabular-nums;
   }
-  .discipline-record {
+  .action-detail-record {
     border-top: 1px solid var(--ipc-color-rule);
     padding: 0.625rem 0;
     overflow-wrap: anywhere;
   }
-  .discipline-summary {
+  .action-detail-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     align-items: start;
     gap: 0.25rem 1rem;
   }
-  .discipline-summary h3 {
+  .action-detail-summary h3 {
     margin: 0;
   }
-  .discipline-facts {
+  .action-detail-facts {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1rem;
     margin: 0;
   }
-  .discipline-facts > div {
+  .action-detail-facts > div {
     display: flex;
     align-items: baseline;
     gap: 0.375rem;
   }
-  .discipline-record dt {
+  .action-detail-record dt {
     color: var(--ipc-color-ink-soft);
     font-size: var(--ipc-type-small);
     font-weight: var(--ipc-weight-label);
   }
-  .discipline-record dd {
+  .action-detail-record dd {
     margin: 0;
   }
-  .discipline-allegation {
+  .action-detail-allegation {
     margin: 0.375rem 0 0;
   }
-  .discipline-allegation > div {
+  .action-detail-allegation > div {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
   }
-  .discipline-allegation dt {
+  .action-detail-allegation dt {
     flex-shrink: 0;
   }
-  .discipline-source {
+  .action-detail-source {
     display: inline-block;
     margin-top: 0.5rem;
   }
-  .discipline-record details {
+  .action-detail-record details {
     margin-top: 0.375rem;
   }
-  .discipline-record summary {
+  .action-detail-record summary {
     cursor: pointer;
     color: var(--ipc-color-teal-ink);
     width: fit-content;
   }
-  .discipline-details {
+  .action-detail-details {
     max-width: 70ch;
     margin: 1rem 0 0;
   }
-  .discipline-details > div + div {
+  .action-detail-details > div + div {
     margin-top: 0.75rem;
   }
   @media (max-width: 40rem) {
-    .discipline-summary {
+    .action-detail-summary {
       grid-template-columns: minmax(0, 1fr);
       gap: 0.375rem;
     }

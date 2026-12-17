@@ -1,0 +1,119 @@
+# CloudFront Functions (`functions/`)
+
+## Overview
+
+Source for the two CloudFront Functions (runtime `cloudfront-js-2.0`) that the
+bootstrap Terraform root attaches to the site and preview distributions.
+
+- `router.js` is the shared viewer-request router. Terraform renders it with
+  `templatefile` (`shared_router_code` in `../main.tf`) and deploys the result as
+  both `aws_cloudfront_function.index_rewrite` and
+  `aws_cloudfront_function.preview_router`. Only `index_rewrite` has a CloudFront
+  KeyValueStore.
+- `viewer-response.js` is a viewer-response function deployed as
+  `aws_cloudfront_function.viewer_response` (loaded with `file(...)` in
+  `../main.tf`) on both distributions. It answers a redirect file with a 301.
+
+Neither file is an ES module consumed by Node code in production. Callers:
+`../main.tf` (deployment) and the repo root tests `scripts/cloudfront-router.test.mjs`
+and `scripts/cloudfront-response.test.mjs` (run by `npm run test:redirects`), which
+load the files as text.
+
+## Interface
+
+### `router.js` (viewer-request)
+
+- Template placeholders that Terraform must supply before the code is valid:
+  `${domain_name}` (assigned to `apexHost`) and `${canonical_host}` (assigned to
+  `canonicalHost`). `[router.js:const apexHost = "${domain_name}"]`
+- Entry point: `async function handler(event)`, registered on the runtime global
+  rather than exported. Input is a CloudFront viewer-request event; it returns
+  either the (mutated) `event.request` or a response object. `[router.js:globalThis.handler = handler]`
+- KeyValueStore handle: `cf.kvs()` from the `cloudfront` runtime module, i.e. the
+  store associated with the function in Terraform. It is opened only for the apex
+  and canonical hosts, because the preview function has no store. `[router.js:cf.kvs().get("current")]`
+- The one key the router reads is `current`: the release id served on the apex and
+  canonical hosts. `[router.js:cf.kvs().get("current")]`
+- Host matching uses the `Host` header lower-cased; a request without a `Host`
+  header is treated as an empty host. `[router.js:request.headers.host.value.toLowerCase()]`
+- Host routing:
+  - Apex host that differs from the canonical host: 301 to
+    `https://<canonical host><uri>` with the query string preserved. `[router.js:apexHost !== canonicalHost]`
+  - `/robots.txt` on any host other than the apex and canonical hosts: a
+    generated `200 OK` response with `content-type: text/plain; charset=utf-8`,
+    `cache-control: no-store` and the deny-all body
+    `User-agent: *` / `Disallow: /`. The build's own `robots.txt` is not
+    served on those hosts. `[router.js:uri === "/robots.txt"]`
+  - Apex or canonical host: release id from `current`. `[router.js:host === apexHost || host === canonicalHost]`
+  - Bare `preview.<apex>` and `release.<apex>` return 404 before any other
+    check, `/robots.txt` included. Terraform publishes no DNS record or alias
+    for either name. `[router.js:host === "preview." + apexHost || host === "release." + apexHost]`
+  - `<label>.preview.<apex>` and `<label>.release.<apex>` use the label as the
+    folder name when it is a DNS label of 1 to 63 lowercase letters, digits and
+    inner hyphens; any other label gets 404. Neither reads `current`. `[router.js:labels[1] === "preview" || labels[1] === "release"]` `[router.js:/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(labels[0])]` `[router.js:releaseId = labels[0]]`
+  - Any other host, including `<label>.builds.<apex>`: 404. `[router.js:labels.slice(2).join(".") !== apexHost]`
+- `redirect(to, querystring)`: builds a `301 Moved Permanently` response with a
+  `location` header. `[router.js:statusDescription: "Moved Permanently"]`
+- `querySuffix(querystring)`: serialises the CloudFront query-string object
+  (including `multiValue` entries) back to `?k=v&...`, or an empty string. `[router.js:function querySuffix]`
+- Origin path rewrite: a URI ending in `/` gets
+  `index.html` appended; a URI whose last segment has no `.` gets `/index.html`
+  appended; then `request.uri` becomes
+  `/<encodeURIComponent(releaseId)><path>`. `[router.js:encodeURIComponent(releaseId) + path]`
+
+### `viewer-response.js` (viewer-response)
+
+- Entry point: `function handler(event)`, registered on the runtime global. When
+  the response has the header `x-amz-meta-redirect-location`, it becomes a
+  `301 Moved Permanently` to that path with the request's query string. The
+  header, `etag` and `last-modified` are removed. Any other response is returned
+  unchanged. `[viewer-response.js:x-amz-meta-redirect-location]` `[viewer-response.js:delete response.headers.etag;]`
+
+## Invariants
+
+- The handler must stay a global, not a module export: CloudFront invokes it
+  outside the module. `[router.js:globalThis.handler = handler]` `[viewer-response.js:globalThis.handler = handler]`
+- `router.js` is a Terraform template. Any literal `${...}` sequence in the file
+  is interpolated by `templatefile`, so only `${domain_name}` and
+  `${canonical_host}` may appear. `[router.js:const canonicalHost = "${canonical_host}"]`
+- Requests are answered `404 Not Found` (never forwarded to the origin) when the
+  decoded URI:
+  - cannot be decoded with `decodeURIComponent`; `[router.js:pathForValidation = decodeURIComponent(uri)]`
+  - starts with a reserved top-level prefix `builds`, `data`, `evidence`,
+    `news-discovery` or `com/serpapi/landing-page-search`; `[router.js:builds|data|evidence|news-discovery|com\/serpapi\/landing-page-search]`
+  - contains a `.` or `..` path segment, a backslash, or a `%` after decoding. `[router.js:[\\%]]`
+- The apex-to-canonical redirect runs before path validation and before any
+  KeyValueStore read. `[router.js:apexHost !== canonicalHost]`
+- Only the production hosts (apex and canonical) may be crawled. The
+  `/robots.txt` deny-all answer is decided after the apex redirect and before
+  path validation, host matching and any KeyValueStore read, so it also applies
+  to hosts the router would otherwise answer with 404. Bare `preview.<apex>` and
+  `release.<apex>` are the exception: they get 404 before the `/robots.txt`
+  check. `[router.js:only the production hosts may be crawled]` `[router.js:host === "preview." + apexHost || host === "release." + apexHost]`
+- A release id is rejected with 404 unless it is a non-empty string, is not `.`
+  or `..`, contains no `/` or `\`, and contains no control characters (code
+  below 32, or 127). `[router.js:character.charCodeAt(0) === 127]`
+- Only the production hostname looks up a folder in the KeyValueStore, using
+  `current`. `[router.js:cf.kvs().get("current")]`
+- The router knows nothing about redirects to moved pages or about pages the daily
+  job replaced. Both are files in the folder, so they belong to exactly one release.
+- Every redirect file is empty, so all have the same ETag. `viewer-response.js`
+  must remove it, or a browser that revalidates keeps an old target. `[viewer-response.js:Every redirect file is empty, so all share one ETag.]`
+
+## Side Effects
+
+- `router.js` reads the associated CloudFront KeyValueStore once for each
+  request to the apex or canonical host that is not answered earlier by the apex
+  redirect or path validation; it never writes to it. `[router.js:cf.kvs().get("current")]` `[router.js:return missing;]`
+- `router.js` mutates `request.uri` in place before returning the request to
+  CloudFront, which changes the S3 origin key that is fetched. `[router.js:request.uri =]`
+- `router.js` short-circuits with generated 200 (`/robots.txt` on
+  non-production hosts), 301 and 404 responses that never reach the origin. `[router.js:const missing = { statusCode: 404, statusDescription: "Not Found" }]`
+- `viewer-response.js` mutates `event.response`. `[viewer-response.js:response.statusCode = 301;]`
+- Neither function makes network calls, writes logs, or touches disk. `[router.js:import cf from "cloudfront"]`
+
+## Verification
+
+- Run: `npm run test:redirects` (includes `scripts/cloudfront-router.test.mjs`
+  and `scripts/cloudfront-response.test.mjs`).
+- Run: `npm test` for the full chain.

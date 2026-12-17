@@ -1,0 +1,6 @@
+## Implementation plan
+
+1. Inspect `src/lib/client/forms.ts`, `src/pages/report/new/index.astro`, and `src/pages/verify/index.astro`. Use one helper under `src/lib/client/` for JSON forms POSTs. Test that one serialization supplies both the UTF-8 digest and the request body, including Unicode.
+2. Use the preview distribution domain in `scripts/terraform-outputs.mjs` and adjust development startup messaging in `scripts/dev.mjs`. Verify the `astro.config.mjs` proxy passes the digest and Origin headers and continues using the explicit override when provided.
+3. In the PoliceConduct Terraform stack, attach Lambda-origin signing and distinct distribution-scoped invocation statements. Ship browser support before requiring signed origin requests. Verify staging and activation order against the preview distribution and review auth and policy actions before production. Keep both origin and client rollback together when an older browser build is needed.
+4. Run focused client, forms, deployment and Terraform checks, followed by the repository's required validation for the merge. Check real preview draft, submit, status, verification, and resend paths using approved test data. Compare read-only unsigned Lambda URL responses with the corresponding CloudFront responses.

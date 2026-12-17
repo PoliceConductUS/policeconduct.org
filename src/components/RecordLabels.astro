@@ -1,0 +1,19 @@
+---
+import type { RecordLabel } from "#src/lib/data/licensing.js";
+
+interface Props {
+  labels: RecordLabel[];
+}
+
+const { labels } = Astro.props;
+---
+
+{labels.length ? (
+  <ul class="record-labels">
+    {labels.map((label) => (
+      <li class:list={["record-label", `record-label--${label.tone}`]}>
+        {label.href ? <a href={label.href}>{label.text}</a> : label.text}
+      </li>
+    ))}
+  </ul>
+) : null}

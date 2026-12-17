@@ -22,7 +22,8 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` reads the preview forms API URL and the reCAPTCHA site key from
+`npm run dev` sends form requests to the preview CloudFront host, which signs them
+for the forms API. It reads that URL and the reCAPTCHA site key from
 Terraform outputs, which needs AWS credentials. Set `FORMS_API_PROXY_TARGET` and
 `RECAPTCHA_SITE_KEY` in the environment to skip that lookup.
 
@@ -208,10 +209,11 @@ the final PR head, including documentation-only PRs.
 - [ ] Update the PR description and completion report to the final scope, SHA,
       commands, exit codes, stage outcomes, counts, diagnostic dispositions,
       exceptions, and remaining blockers. Partial success is not full validation.
-- [ ] Retain human review/merge, production release, and personnel publication
-      gates. Merge readiness is not merge permission; merge is not deployment;
-      deployment is not evidence of an authorized public release. Claim deployed
-      only with deployed evidence. Use feature branches and PRs only.
+- [ ] Retain human review and merge. Merge readiness is not merge permission,
+      and merge is not deployment. Production release and personnel publication
+      have no approval gate; apply production changes from `main` after merge.
+      Claim deployed only with deployed evidence. Use feature branches and PRs
+      only.
 
 ## Agent Workflow
 
@@ -336,41 +338,55 @@ independent from external services.
 
 ### Preview Deploy
 
-Set `PR_NUMBER`, `S3_BUCKET_PREVIEW`, `RELEASE_DATA_BUCKET_PREVIEW`, and
-`KVS_ARN_PREVIEW`, then run `npm run deploy:preview`. The build uses the
-PR's preview URL and generates a unique release ID. To retry an upload,
-use `npm run deploy:preview:sync` with the same completed build.
+One command deploys to any environment: `npm run deploy -- <environment>`.
+The environment is `prod`, `preview`, or any other environment that has
+Terraform outputs. Add `--skip-build` to upload the completed build already on
+disk, and `--dry-run` to see the upload destinations without publishing.
+
+Set `PR_NUMBER` or `PREVIEW_NAME`, then run `npm run deploy -- preview`. The
+build uses that preview URL and the current commit as its release ID. To retry
+an upload with the same completed build, run
+`npm run deploy -- preview --skip-build`. Bucket and redirect store names come
+from Terraform outputs.
+
+Every host except the production hosts answers `/robots.txt` with a deny-all
+file from the CloudFront router, so the same build can be served on a preview
+host and in production.
 
 ### Production Deploy
 
 Before production release, require an error-free full final build and sitemap
 verification for the release artifact. Record these separately from PR merge
-evidence. Set `S3_BUCKET`, `RELEASE_DATA_BUCKET`, and `KVS_ARN` in the
-deployment environment. The bootstrap environment sync supplies these values.
+evidence. Bucket and redirect store names come from Terraform outputs. Run it
+from `main`:
 
 ```bash
-npm run deploy:prod
+npm run deploy -- prod
 ```
 
-A release keeps all public originals under `builds/<release-id>/static/`.
-The separate private bucket holds the roster and page records under
-`builds/<release-id>/data/`. Uploads can resume. Promotion checks for the
-completed release, loads its redirects, then selects it in CloudFront.
+A release is one folder, `<release-id>/`, in the production site bucket.
+The separate private bucket holds two folders for it. `builds/<release-id>/build/`
+belongs to the deploy: every upload replaces it, and its `release.json` (commit,
+branch, pull request and data version) is written last to mark the release
+complete. `builds/<release-id>/data/` belongs to the daily news job, and a deploy
+never touches it. Promotion checks for `release.json`, the pages and the
+redirects, then selects the release in CloudFront.
 To promote a completed local build without rebuilding, run
-`npm run deploy:prod -- --skip-build`. To see the upload destinations before
+`npm run deploy -- prod --skip-build`. To see the upload destinations before
 publishing, add `--dry-run`. To switch back to a previously uploaded release,
-run `bash scripts/promote.sh <production-release-id>` with the same environment.
+run `npm run deploy:promote -- <release-id>`.
 
 ### Landing page search
 
 Use the bootstrap output `intake_news_configuration` to configure the Intake
 workflow. The IAM role trusts the Intake repository's main branch using GitHub
 OIDC. Invoke `NEWS_RELEASE_FUNCTION` with `{"operation":"release-snapshot"}`
-and read the returned roster bucket and key for that release ID.
+and read the returned `releaseId` and `artifacts`, the bucket and prefix of that
+release's build files.
 
-For an updated canonical path, Intake saves the full HTML under
-`builds/<release-id>/override/` in the site bucket. It invokes the same
-function with `operation` set to `publish-page`, the pinned `releaseId`,
+For an updated canonical path, Intake saves the full HTML over the built page,
+`<release-id><path>index.html` in the site bucket. S3 keeps the built page as an
+earlier version of the file. Intake then invokes the same function with `operation` set to `publish-page`, the pinned `releaseId`,
 and the canonical `path`. It waits for the returned `invalidationId` on
 `NEWS_DISTRIBUTION_ID` before recording visibility.
 
@@ -399,7 +415,7 @@ See `infrastructure/README.md` and `infrastructure/bootstrap-policeconduct/READM
 ## Environment Variables
 
 - **Inputs** for each stack are tracked in its `*.auto.tfvars` file.
-- **Secrets** live only in AWS Systems Manager Parameter Store, as SecureString parameters named `/policeconduct/secrets/<NAME>`.
+- **Secrets** live only in AWS Systems Manager Parameter Store, as SecureString parameters. A secret every environment shares is named `/policeconduct.org/default/secrets/<NAME>`. A secret that differs by environment is named `/policeconduct.org/<environment>/secrets/<NAME>`, where the environment is `production` or `preview`.
 - **Deployed resource names** (buckets, CloudFront IDs, redirect stores, the preview forms API URL, the reCAPTCHA site key) are Terraform outputs. Scripts read them at run time through `scripts/terraform-outputs.mjs`; nothing copies them into a file. A value already set in the environment is kept, which is how CI passes them in.
 - **Machine settings** go in the git-ignored `.env` at the repo root: `AWS_PROFILE`, `DATABASE_URL`, `INTAKE_WORKSPACE`, and the public `PUBLIC_GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN` and `PUBLIC_SENTRY_ENVIRONMENT`.
 
@@ -454,11 +470,14 @@ Use `npm run analytics:pull`, `npm run analytics:compare`, and `npm run analytic
 
 ## Deployment folders
 
-Run `npm run deploy:preview` with `PR_NUMBER` or `PREVIEW_NAME` to build and upload to the preview bucket. Run `npm run deploy:prod` from main to upload to the site bucket and mirror the completed main build to bare preview. Both require a clean repository (no staged, unstaged or untracked changes) and use the full current Git commit as the folder. Uploading an existing build also requires its recorded commit and folder to match the current commit.
+Run `npm run deploy -- preview` with `PR_NUMBER` or `PREVIEW_NAME` to publish under the preview hostname's folder. For example, `PREVIEW_NAME=gfn` uploads to `gfn/`. Run `npm run deploy -- prod` from main to upload to the full commit folder in the production site bucket. Both require a clean repository. Uploading an existing build also requires its recorded commit to match the current commit.
 
-Hosting stores originals at `<folder>/build/` and published replacements at `<folder>/override/`. Uploading a build leaves its overrides intact. Private records remain in the private release-data bucket.
+One folder holds everything a host serves, at the paths people request: `pr-58/about/index.html`. A redirect is an empty file at its old path that holds the new one, and `_redirect-map.json` lists them all. The daily news job replaces pages in place. Deleting the folder removes the whole preview or release. Uploading a build again makes the folder equal to that build and its redirects, so pages the daily job replaced return to the built page until its next run. Private records remain in the private release-data bucket.
 
+Every deploy also builds the redirects: it compares the sitemap of `www` with the new build, stops before the upload if a URL is unaccounted for ([Accounting for missing URLs](docs/route-coverage.md)), and writes the redirects after the pages.
+
+- `npm run redirects:build:preview -- <label>` writes the redirects of a deployed preview, such as `pr-58`, again.
+- `npm run redirects:build -- <commit>` builds the redirects of a production build that is still in `dist/`.
 - `npm run deploy:promote -- <folder>` selects a completed site-bucket folder and invalidates CloudFront.
-- `npm run deploy:delete -- <folder>` removes a retired site-bucket folder and its private records/markers. It refuses the live production folder and stops if the production pointer cannot be read.
 
-The commands load the existing local deployment environment. A branch build cannot become a production upload by changing its folder name: the completed build inventory includes its source branch. Main uploads also select `current:main` in the preview store; PR/branch hosts keep their own selections.
+The completed build inventory includes its source branch, so renaming a folder cannot make a branch build eligible for production. The apex and `www` use the production `current` key. Each `<folder>.release.policeconduct.org` host serves its named site-bucket folder, and each `<folder>.preview.policeconduct.org` host serves its named preview-bucket folder. Static previews use a named hostname. The bare `preview.policeconduct.org` and `release.policeconduct.org` names have no DNS records. A production deploy writes only production resources; it no longer copies the release to the preview buckets. The production forms API accepts the apex, `www` and release hosts; the preview forms API accepts preview hosts. Release hosts start neither Google Analytics nor Sentry.

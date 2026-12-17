@@ -6,20 +6,17 @@ Build projections prepare display data for static pages so the website can reuse
 
 Intake owns schema, migrations, and data loading. See [Local Database](../README.md#local-database).
 
-The website refreshes derived data with `scripts/refresh-build-projections.mjs`. `npm run build` runs schema validation and projection refresh before Astro generates pages. `npm run refresh:build-projections` runs the refresh separately against the configured database.
+The website asks intake to refresh derived data with `scripts/refresh-build-projections.mjs`, which calls intake's `refresh_site_projections(as_of)` (`as_of` is `SITE_AS_OF`, or today). `npm run build` runs schema validation and this refresh before Astro generates pages. `npm run refresh:build-projections` runs the refresh separately against the configured database.
 
-Agency location relationships and their referenced `location_path` rows must already exist. Refresh fails when required location data is missing; it does not create agency location identity from parallel address fields.
+Agency location relationships and their referenced `location_path` rows must already exist. Intake's refresh does not create agency location identity from parallel address fields.
 
 ## Stored projections
 
 - `public.location_path` holds exact geographic paths, display names, levels, and parent relationships.
-- `public.location_path_closure` records ancestor/descendant relationships and depth for geographic rollups.
-- `public.build_page_payload` stores location, agency, and report-summary display payloads, keyed by path. Rows include entity identity, a content hash, and update metadata.
-- Refresh also rebuilds `public.agency_zip_index` from official-address ZIP values.
+- `public.page_path` lists every page the site builds, keyed by path, with its page type, record kind and id, state, last-modified date, and status (`published` or `aged_out`).
+- The `public.site_*` views hold the display data and counts each page reads. Intake's `refresh_site_projections(as_of)` rebuilds `public.page_path` and the views.
 
-The refresh runs in a transaction. It rebuilds the derived rows and commits them together, or rolls back on failure.
-
-Location payloads contain child locations or agencies, record counts, and available map coordinates and bounds. Agency payloads contain agency identity, address, and location display fields. Report-summary payloads contain the report's stored slug, incident date, location, and related personnel.
+The website writes none of these rows. Location views hold child locations or agencies, record counts, and map coordinates and bounds. Agency views hold agency identity, address, and location display fields. Report views hold the report's stored slug, incident date, location, and related personnel.
 
 ## Routes and loaders
 

@@ -2,9 +2,7 @@ import { randomUUID } from "node:crypto";
 import "@aws-sdk/signature-v4a";
 import {
   CloudFrontKeyValueStoreClient,
-  DescribeKeyValueStoreCommand,
   GetKeyCommand,
-  UpdateKeysCommand,
 } from "@aws-sdk/client-cloudfront-keyvaluestore";
 import { S3Client, HeadObjectCommand } from "@aws-sdk/client-s3";
 import {
@@ -26,20 +24,8 @@ export const handler = createHandler({
     );
     return result.Value;
   },
-  verifyOverride: (Key) =>
+  verifyPage: (Key) =>
     s3.send(new HeadObjectCommand({ Bucket: process.env.S3_BUCKET, Key })),
-  releasePage: async (Key) => {
-    const { ETag } = await store.send(
-      new DescribeKeyValueStoreCommand({ KvsARN }),
-    );
-    await store.send(
-      new UpdateKeysCommand({
-        KvsARN,
-        IfMatch: ETag,
-        Puts: [{ Key, Value: "1" }],
-      }),
-    );
-  },
   invalidate: async (Items) => {
     const result = await cloudFront.send(
       new CreateInvalidationCommand({

@@ -80,11 +80,12 @@ test("arrest profile loader retains exact assignment, source and all breakdowns"
   const {
     rows: [row],
   } =
-    await client.query(`select ap.*, personnel.id as personnel_id, a.name, lp.path || a.slug || '/' as href
+    await client.query(`select ap.*, personnel.id as personnel_id, a.name, page.path as href
     from public.arrest_profile ap join public.agency_personnel assignment on assignment.id = ap.agency_personnel_id
     join public.personnel personnel on personnel.id = assignment.personnel_id
     join public.agency a on a.id = assignment.agency_id
-    join public.location_path lp on lp.location_path_id = a.location_path_id
+    left join public.page_path page on page.page_type = 'agency' and page.entity_kind = 'Agency'
+      and page.entity_id = a.id and page.status = 'published'
     where personnel.slug = 'nicholas-carter-41fa56'`);
   const profiles = await loadArrestProfilesForPersonnel(row.personnel_id);
   expect(profiles).toHaveLength(1);
@@ -115,7 +116,13 @@ test("personnel page displays every recorded arrest row and share", async ({
   await expect(section).toContainText(row.coverage.firstMonth);
   await expect(section).toContainText(row.coverage.lastMonth);
   for (const [key, buckets] of Object.entries(row.breakdowns).filter(
-    ([key]) => key !== "cells" && key !== "residential_income_by_tract",
+    ([key]) =>
+      key !== "cells" &&
+      key !== "residential_income_by_tract" &&
+      key !== "by_arrest_beat" &&
+      key !== "by_income_status" &&
+      key !== "by_beat_status" &&
+      key !== "by_residential_tract",
   )) {
     const table = section.locator(`table[data-breakdown="${key}"]`);
     expect(await table.locator("tbody tr").count()).toBe(
@@ -158,6 +165,7 @@ test("personnel page displays every recorded arrest row and share", async ({
     rows: [absent],
   } =
     await client.query(`select p.slug from public.personnel p join public.agency_personnel assignment on assignment.personnel_id=p.id
+    join public.page_path page on page.page_type = 'personnel' and page.entity_kind = 'Personnel' and page.entity_id = p.id and page.status = 'published'
     where not exists (select 1 from public.arrest_profile ap join public.agency_personnel a on a.id=ap.agency_personnel_id where a.personnel_id=p.id) limit 1`);
   await page.goto(`/personnel/${absent.slug}/`);
   await expect(page.locator("#arrest-records")).toHaveCount(0);
@@ -183,6 +191,13 @@ test("death notice links the optional source and omits an absent source", async 
   );
   await expect(page.getByRole("link")).toHaveCount(0);
   await expect(page.locator("body")).toContainText("Recorded death notice");
+  await page.setContent(
+    await renderComponent("PersonnelDeceasedNotice", {
+      message: null,
+      source: null,
+    }),
+  );
+  await expect(page.locator("body")).toHaveText("Status: Deceased.");
 });
 
 test("recorded name and former agency label retain exact license relationship", async ({
@@ -190,13 +205,14 @@ test("recorded name and former agency label retain exact license relationship", 
 }) => {
   const {
     rows: [person],
-  } =
-    await client.query(`select p.* from public.personnel p where p.middle_name is not null and p.last_name is not null
+  } = await client.query(`select p.* from public.personnel p
+ join public.page_path page on page.page_type = 'personnel' and page.entity_kind = 'Personnel' and page.entity_id = p.id and page.status = 'published'
+ where p.middle_name is not null and p.last_name is not null
  and exists(select 1 from public.agency_personnel a
    join public.license l on l.id=a.license_id
    join public.authority_license al on al.id=l.authority_license_id
    where a.personnel_id=p.id)
- and not exists(select 1 from public.agency_personnel a where a.personnel_id=p.id and a.end_date is null)
+ and not exists(select 1 from public.site_agency_personnel_employment e where e.personnel_id=p.id and e.employment_status in ('Current', 'Unknown'))
  order by p.id limit 1`);
   await page.goto(`/personnel/${person.slug}/`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -246,7 +262,7 @@ test("Arrests metric links available assignment records and omits action for abs
   const {
     rows: [absent],
   } = await client.query(
-    `select p.slug from public.personnel p where exists(select 1 from public.agency_personnel a where a.personnel_id=p.id) and not exists(select 1 from public.arrest_profile profile join public.agency_personnel a on a.id=profile.agency_personnel_id where a.personnel_id=p.id) limit 1`,
+    `select p.slug from public.personnel p join public.page_path page on page.page_type = 'personnel' and page.entity_kind = 'Personnel' and page.entity_id = p.id and page.status = 'published' where exists(select 1 from public.agency_personnel a where a.personnel_id=p.id) and not exists(select 1 from public.arrest_profile profile join public.agency_personnel a on a.id=profile.agency_personnel_id where a.personnel_id=p.id) limit 1`,
   );
   await page.goto(`/personnel/${absent.slug}/`);
   await expect(metric.locator(".ledger-value")).toHaveText("--");
@@ -267,7 +283,7 @@ test("mobile arrest tables show every column without horizontal scrolling", asyn
       details.forEach((detail) => detail.setAttribute("open", "")),
     );
   const tables = section.locator("table");
-  expect(await tables.count()).toBe(16);
+  expect(await tables.count()).toBe(12);
   for (const table of await tables.all()) {
     const size = await table.evaluate((element) => {
       const container = element.parentElement!;
@@ -334,12 +350,24 @@ test("every live arrest profile renders exactly its stored breakdowns and bucket
       expect(actual.tables.map((table) => table.key).sort()).toEqual(
         Object.keys(row.breakdowns)
           .filter(
-            (key) => key !== "cells" && key !== "residential_income_by_tract",
+            (key) =>
+              key !== "cells" &&
+              key !== "residential_income_by_tract" &&
+              key !== "by_arrest_beat" &&
+              key !== "by_income_status" &&
+              key !== "by_beat_status" &&
+              key !== "by_residential_tract",
           )
           .sort(),
       );
       for (const [key, buckets] of Object.entries(row.breakdowns).filter(
-        ([key]) => key !== "cells" && key !== "residential_income_by_tract",
+        ([key]) =>
+          key !== "cells" &&
+          key !== "residential_income_by_tract" &&
+          key !== "by_arrest_beat" &&
+          key !== "by_income_status" &&
+          key !== "by_beat_status" &&
+          key !== "by_residential_tract",
       )) {
         const actualRows = actual.tables.find(
           (table) => table.key === key,

@@ -14,6 +14,8 @@ Adding `loading="lazy"` to offscreen `<video>` and `<audio>` elements instructs 
    - Pair `loading="lazy"` with `preload="none"` when the user must explicitly press play after scrolling to the media, or `preload="metadata"` when duration and initial frame data should populate automatically once the player enters the viewport.
 5. **Handle lazy `autoplay` safely**: When `loading="lazy"` is combined with `autoplay` on a muted `<video>` (or an opt-in `<audio controls>`), playback and downloading wait until the element approaches the viewport. Always respect `@media (prefers-reduced-motion: reduce)` before autoplaying motion media.
 
+If the media is intended to autoplay, with audio playing for longer than 3 seconds then there must be a way to either pause, stop, or independently alter the volume of the audio, in order to adhere to WCAG 1.4.2 Audio Control.
+
 ## Example code
 
 ```html
@@ -26,14 +28,9 @@ Adding `loading="lazy"` to offscreen `<video>` and `<audio>` elements instructs 
   poster="/images/hero-poster.jpg"
   preload="metadata"
 >
-  <source src="/media/keynote.webm" type="video/webm" />
-  <source src="/media/keynote.mp4" type="video/mp4" />
-  <track
-    src="/media/keynote-en.vtt"
-    kind="captions"
-    srclang="en"
-    label="English"
-  />
+  <source src="/media/keynote.webm" type="video/webm">
+  <source src="/media/keynote.mp4" type="video/mp4">
+  <track src="/media/keynote-en.vtt" kind="captions" srclang="en" label="English">
 </video>
 
 <!-- Below-the-fold video player:
@@ -48,14 +45,9 @@ Adding `loading="lazy"` to offscreen `<video>` and `<audio>` elements instructs 
   poster="/images/tutorial-poster.jpg"
   preload="metadata"
 >
-  <source src="/media/tutorial.webm" type="video/webm" />
-  <source src="/media/tutorial.mp4" type="video/mp4" />
-  <track
-    src="/media/tutorial-en.vtt"
-    kind="captions"
-    srclang="en"
-    label="English"
-  />
+  <source src="/media/tutorial.webm" type="video/webm">
+  <source src="/media/tutorial.mp4" type="video/mp4">
+  <track src="/media/tutorial-en.vtt" kind="captions" srclang="en" label="English">
 </video>
 
 <!-- Below-the-fold inline product loop:
@@ -72,23 +64,16 @@ Adding `loading="lazy"` to offscreen `<video>` and `<audio>` elements instructs 
   height="360"
   poster="/images/feature-loop-poster.jpg"
 >
-  <source src="/media/feature-loop.webm" type="video/webm" />
-  <source src="/media/feature-loop.mp4" type="video/mp4" />
-  <track
-    src="/media/feature-loop-en.vtt"
-    kind="captions"
-    srclang="en"
-    label="English"
-  />
+  <source src="/media/feature-loop.webm" type="video/webm">
+  <source src="/media/feature-loop.mp4" type="video/mp4">
+  <track src="/media/feature-loop-en.vtt" kind="captions" srclang="en" label="English">
 </video>
 
 <!-- Below-the-fold audio player:
      MANDATORY: Include the controls attribute. Lazy-loaded <audio> without
      controls is invisible, cannot intersect the viewport, and will never load. -->
 <figure>
-  <figcaption id="episode-title">
-    Episode 42: Browser Architecture Deep Dive
-  </figcaption>
+  <figcaption id="episode-title">Episode 42: Browser Architecture Deep Dive</figcaption>
   <audio
     controls
     loading="lazy"
@@ -106,21 +91,19 @@ Adding `loading="lazy"` to offscreen `<video>` and `<audio>` elements instructs 
 
 ```javascript
 // Pause autoplaying videos when the user prefers reduced motion
-const reducedMotionQuery = window.matchMedia(
-  "(prefers-reduced-motion: reduce)",
-);
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function syncReducedMotion(prefersReducedMotion) {
-  for (const video of document.querySelectorAll("video[autoplay]")) {
+  for (const video of document.querySelectorAll('video[autoplay]')) {
     if (prefersReducedMotion) {
-      video.removeAttribute("autoplay");
+      video.removeAttribute('autoplay');
       video.pause();
     }
   }
 }
 
 syncReducedMotion(reducedMotionQuery.matches);
-reducedMotionQuery.addEventListener("change", (event) => {
+reducedMotionQuery.addEventListener('change', (event) => {
   syncReducedMotion(event.matches);
 });
 ```
@@ -152,7 +135,7 @@ When your Baseline target requires strictly deferring `<video poster>` downloads
 
 ```javascript
 // Feature-detect native media lazy loading on HTMLMediaElement.prototype
-const supportsLazyMedia = Object.hasOwn(HTMLMediaElement.prototype, "loading");
+const supportsLazyMedia = Object.hasOwn(HTMLMediaElement.prototype, 'loading');
 
 if (!supportsLazyMedia) {
   const lazyMediaElements = document.querySelectorAll(
@@ -183,7 +166,7 @@ if (!supportsLazyMedia) {
           delete media.dataset.src;
         }
 
-        for (const source of media.querySelectorAll("source[data-src]")) {
+        for (const source of media.querySelectorAll('source[data-src]')) {
           source.src = source.dataset.src;
           delete source.dataset.src;
         }
@@ -192,22 +175,19 @@ if (!supportsLazyMedia) {
         observer.unobserve(media);
       }
     },
-    { rootMargin: "200px 0px" },
+    { rootMargin: '200px 0px' },
   );
 
   for (const media of lazyMediaElements) {
     // Hold back network fetches in unsupported browsers until intersection
-    if (media.hasAttribute("poster")) {
-      media.dataset.poster = media.getAttribute("poster");
-      media.removeAttribute("poster");
+    if (media.hasAttribute('poster')) {
+      media.dataset.poster = media.getAttribute('poster');
+      media.removeAttribute('poster');
     }
-    if (
-      media.hasAttribute("preload") &&
-      media.getAttribute("preload") !== "none"
-    ) {
-      media.dataset.preload = media.getAttribute("preload");
+    if (media.hasAttribute('preload') && media.getAttribute('preload') !== 'none') {
+      media.dataset.preload = media.getAttribute('preload');
     }
-    media.preload = "none";
+    media.preload = 'none';
     mediaObserver.observe(media);
   }
 }

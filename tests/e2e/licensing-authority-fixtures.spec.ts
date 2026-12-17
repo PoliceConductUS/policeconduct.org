@@ -68,7 +68,7 @@ test("identity-only authority omits all empty activity sections", async ({
   page,
 }) => {
   await page.setContent(
-    await renderRecords({ licenses: [], actions: [], discipline: [] }),
+    await renderRecords({ licenses: [], actions: [], actionDetails: [] }),
   );
   await expect(page.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("table")).toHaveCount(0);
@@ -80,7 +80,7 @@ test("identity-only authority omits all empty activity sections", async ({
   );
 });
 
-test("record summaries and direct discipline retain dates across timezones and source links", async ({
+test("record summaries and license action details retain dates across timezones and source links", async ({
   page,
 }) => {
   await page.setContent(
@@ -93,16 +93,17 @@ test("record summaries and direct discipline retain dates across timezones and s
         { action: "Suspended", count: 3, latestDate: "2025-01-02" },
         { action: "Granted", count: 1200, latestDate: null },
       ],
-      discipline: [
+      actionDetails: [
         {
-          id: "discipline-fixture",
+          id: "action-detail-fixture",
           personnelName: "Taylor Example",
-          personnelSlug: "taylor-example",
+          personnelPath: "/personnel/taylor-example/",
+          licenseTypes: ["Peace Officer"],
           action: "Reprimand",
-          effectiveDate: "2025-01-02",
-          expirationDate: "2026-01-02",
+          actionDate: "2025-01-02",
+          endDate: "2026-01-02",
           caseNumber: "A-123",
-          documentUrl: "https://example.org/order.pdf",
+          documentUrl: "https://example.org/license-action.pdf",
           allegation: "Recorded allegation",
           violation: "Rule 1",
           finding: "Recorded finding",
@@ -129,9 +130,9 @@ test("record summaries and direct discipline retain dates across timezones and s
   ).toHaveAttribute("href", "/personnel/taylor-example/");
   await expect(
     page.getByRole("link", { name: "Source document", includeHidden: true }),
-  ).toHaveAttribute("href", "https://example.org/order.pdf");
+  ).toHaveAttribute("href", "https://example.org/license-action.pdf");
   await expect(
-    page.locator('[data-discipline-id="discipline-fixture"]'),
+    page.locator('[data-action-detail-id="action-detail-fixture"]'),
   ).toContainText("Recorded finding");
   await expect(page.locator("body")).not.toContainText("Unknown");
   const nav = page.getByRole("navigation", { name: "Authority records" });
@@ -139,7 +140,7 @@ test("record summaries and direct discipline retain dates across timezones and s
   for (const [name, href] of [
     ["Licenses", "#licenses-heading"],
     ["License actions", "#actions-heading"],
-    ["Discipline records", "#discipline-heading"],
+    ["License action details", "#action-detail-heading"],
   ]) {
     await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute(
       "href",
@@ -156,16 +157,17 @@ test("details and source start collapsed while the summary and allegation remain
     await renderRecords({
       licenses: [],
       actions: [],
-      discipline: [
+      actionDetails: [
         {
           id: "detailed",
           personnelName: "Taylor Example",
-          personnelSlug: "taylor-example",
+          personnelPath: "/personnel/taylor-example/",
+          licenseTypes: ["Part Time Peace Officer", "Peace Officer"],
           action: "Reprimand",
-          effectiveDate: "2025-01-02",
-          expirationDate: "2026-01-02",
+          actionDate: "2025-01-02",
+          endDate: "2026-01-02",
           caseNumber: "A-123",
-          documentUrl: "https://example.org/order.pdf",
+          documentUrl: "https://example.org/license-action.pdf",
           allegation: "Recorded allegation",
           violation: "Rule 1",
           finding: "Recorded finding",
@@ -175,13 +177,14 @@ test("details and source start collapsed while the summary and allegation remain
         {
           id: "minimal",
           personnelName: "Sam Example",
-          personnelSlug: "sam-example",
+          personnelPath: null,
+          licenseTypes: ["Peace Officer"],
           action: "SACO",
-          effectiveDate: null,
-          expirationDate: null,
+          actionDate: null,
+          endDate: null,
           caseNumber: null,
           documentUrl: null,
-          allegation: null,
+          allegation: "Minimal allegation",
           violation: null,
           finding: null,
           chiefAction: null,
@@ -190,7 +193,7 @@ test("details and source start collapsed while the summary and allegation remain
       ],
     }),
   );
-  const row = page.locator('[data-discipline-id="detailed"]');
+  const row = page.locator('[data-action-detail-id="detailed"]');
   await expect(
     row.getByRole("link", { name: "Source document", includeHidden: true }),
   ).not.toBeVisible();
@@ -199,6 +202,11 @@ test("details and source start collapsed while the summary and allegation remain
   ).toBeVisible();
   await expect(row.getByText("A-123", { exact: true })).toBeVisible();
   await expect(row.getByText("Jan 2, 2025", { exact: true })).toBeVisible();
+  // One license action on two of the person's licenses is one row naming both.
+  await expect(row.getByText("Licenses", { exact: true })).toBeVisible();
+  await expect(
+    row.getByText("Part Time Peace Officer, Peace Officer", { exact: true }),
+  ).toBeVisible();
   await expect(
     row.getByText("Recorded finding", { exact: true }),
   ).not.toBeVisible();
@@ -222,17 +230,18 @@ test("details and source start collapsed while the summary and allegation remain
   await expect(
     row.getByText("Recorded finding", { exact: true }),
   ).not.toBeVisible();
-  const minimal = page.locator('[data-discipline-id="minimal"]');
+  const minimal = page.locator('[data-action-detail-id="minimal"]');
   await expect(minimal.locator("details")).toHaveCount(0);
+  await expect(
+    minimal.getByText("Minimal allegation", { exact: true }),
+  ).toBeVisible();
   await expect(
     minimal.getByRole("link", { name: "Source document" }),
   ).toHaveCount(0);
-  await expect(minimal).not.toContainText(
-    /Effective date|End date|Case number|Unknown/,
-  );
+  await expect(minimal).not.toContainText(/Date|End date|Case number|Unknown/);
   const nav = page.getByRole("navigation", { name: "Authority records" });
   await expect(nav.getByRole("link")).toHaveCount(1);
   await expect(
-    nav.getByRole("link", { name: "Discipline records" }),
-  ).toHaveAttribute("href", "#discipline-heading");
+    nav.getByRole("link", { name: "License action details" }),
+  ).toHaveAttribute("href", "#action-detail-heading");
 });

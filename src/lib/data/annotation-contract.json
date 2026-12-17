@@ -329,6 +329,74 @@
       "status": {
         "type": "string",
         "enum": ["active", "resolved"]
+      },
+      "personnel_id": {
+        "type": ["string", "null"]
+      },
+      "agency_id": {
+        "type": ["string", "null"]
+      },
+      "review_id": {
+        "type": ["string", "null"]
+      },
+      "civil_case_id": {
+        "type": ["string", "null"]
+      },
+      "location_path_id": {
+        "type": ["string", "null"]
+      },
+      "federal_agency_id": {
+        "type": ["string", "null"]
+      },
+      "licensing_authority_id": {
+        "type": ["string", "null"]
+      },
+      "links": {
+        "anyOf": [
+          {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": ["string", "null"]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": ["url", "label"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "display_value": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "display_replacement_value": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "required": [
@@ -555,6 +623,11 @@
       "primaryKey": "alias_path"
     },
     {
+      "kind": "StateFilingPeriod",
+      "table": "public.state_filing_period",
+      "primaryKey": "location_path_id"
+    },
+    {
       "kind": "Agency",
       "table": "public.agency",
       "primaryKey": "id"
@@ -572,6 +645,11 @@
     {
       "kind": "LicensingAuthority",
       "table": "public.licensing_authority",
+      "primaryKey": "id"
+    },
+    {
+      "kind": "LicensingAuthorityExplanation",
+      "table": "public.licensing_authority_explanation",
       "primaryKey": "id"
     },
     {
@@ -600,13 +678,13 @@
       "primaryKey": "id"
     },
     {
-      "kind": "Discipline",
-      "table": "public.discipline",
+      "kind": "CoverageHomepageWindow",
+      "table": "public.coverage_homepage_windows",
       "primaryKey": "id"
     },
     {
-      "kind": "DisciplineAgencyPersonnel",
-      "table": "public.discipline_agency_personnel",
+      "kind": "CoverageHomepagePlacement",
+      "table": "public.coverage_homepage_placements",
       "primaryKey": "id"
     },
     {
@@ -668,6 +746,11 @@
       "kind": "AgencyArrestProfile",
       "table": "public.agency_arrest_profile",
       "primaryKey": "id"
+    },
+    {
+      "kind": "DataAnnotationType",
+      "table": "public.data_annotation_type",
+      "primaryKey": "type"
     }
   ]
 }

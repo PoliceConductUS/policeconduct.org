@@ -1,0 +1,52 @@
+---
+import type {
+  CivilCaseDetailAgency,
+  CivilCaseDetailOfficer,
+} from "#src/lib/data/civil-litigation-detail.js";
+
+type Props = {
+  officers: CivilCaseDetailOfficer[];
+  agencies: CivilCaseDetailAgency[];
+};
+
+const { officers, agencies } = Astro.props as Props;
+---
+
+{officers.length ? (
+  <section>
+    <h2>Personnel named in this case</h2>
+    {officers.map((officer) => {
+      const name = [officer.first_name, officer.last_name]
+        .filter(Boolean)
+        .join(" ");
+      return (
+        <p>
+          {officer.path ? (
+            <a href={officer.path}>{name}</a>
+          ) : (
+            <span>{name}</span>
+          )}
+          {officer.title ? ` — ${officer.title}` : ""}
+        </p>
+      );
+    })}
+  </section>
+) : null}
+
+{agencies.length ? (
+  <section>
+    <h2>Agencies</h2>
+    {agencies.map((agency) => (
+      <p>
+        {agency.path ? (
+          <a href={agency.path}>{agency.name}</a>
+        ) : (
+          <span>{agency.name}</span>
+        )}
+        {agency.city || agency.state
+          ? ` — ${[agency.city, agency.state].filter(Boolean).join(", ")}`
+          : ""}
+      </p>
+    ))}
+  </section>
+) : null}

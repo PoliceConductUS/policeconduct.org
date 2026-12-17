@@ -1,0 +1,104 @@
+---
+import { formatShortDate } from "#src/lib/format.js";
+import type { LicenseActionDetails } from "#src/lib/data/licensing.js";
+
+interface Props {
+  action: string;
+  details: LicenseActionDetails;
+}
+
+const { action, details } = Astro.props;
+---
+
+<details class="license-action-details">
+  <summary>
+    Details
+    <span class="visually-hidden">
+      {" "}
+      for {action}
+      {details.caseNumber && `, case ${details.caseNumber}`}
+    </span>
+  </summary>
+  <dl class="license-action-detail-list">
+    {details.caseNumber && (
+      <div>
+        <dt>Case number</dt>
+        <dd>{details.caseNumber}</dd>
+      </div>
+    )}
+    {details.endDate && (
+      <div>
+        <dt>End date</dt>
+        <dd>{formatShortDate(details.endDate)}</dd>
+      </div>
+    )}
+    {details.allegation && (
+      <div>
+        <dt>Allegation</dt>
+        <dd>{details.allegation}</dd>
+      </div>
+    )}
+    {details.violation && (
+      <div>
+        <dt>Rule violation</dt>
+        <dd>{details.violation}</dd>
+      </div>
+    )}
+    {details.finding && (
+      <div>
+        <dt>Finding</dt>
+        <dd>{details.finding}</dd>
+      </div>
+    )}
+    {details.chiefAction && (
+      <div>
+        <dt>Chief's action</dt>
+        <dd>{details.chiefAction}</dd>
+      </div>
+    )}
+    {details.sanction && (
+      <div>
+        <dt>Penalty</dt>
+        <dd>{details.sanction}</dd>
+      </div>
+    )}
+  </dl>
+  {details.documentUrl && (
+    <a href={details.documentUrl} target="_blank" rel="noopener">
+      Source document
+    </a>
+  )}
+</details>
+
+<style>
+  .license-action-details {
+    margin-top: 0.4rem;
+    max-width: 70ch;
+    overflow-wrap: anywhere;
+  }
+  .license-action-details summary {
+    color: var(--ipc-color-teal-ink);
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 700;
+    width: fit-content;
+  }
+  .license-action-detail-list {
+    margin: 0.6rem 0;
+  }
+  .license-action-detail-list > div + div {
+    margin-top: 0.6rem;
+  }
+  .license-action-detail-list dt {
+    color: var(--ipc-color-ink-soft);
+    font-size: var(--ipc-type-small);
+    font-weight: var(--ipc-weight-label);
+  }
+  .license-action-detail-list dd {
+    margin: 0;
+  }
+  .license-action-details :focus-visible {
+    outline: 2px solid var(--ipc-color-teal-ink);
+    outline-offset: 3px;
+  }
+</style>

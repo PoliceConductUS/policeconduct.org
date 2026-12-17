@@ -1,0 +1,87 @@
+---
+import TableScroll from "#src/components/TableScroll.astro";
+import type { StaffOtherJobCaseRow } from "#src/lib/data/agency-civil-case-rows.js";
+import { formatShortDate } from "#src/lib/format.js";
+
+// The agency civil-cases page section for cases tied to staff members' jobs
+// at other agencies. `rows` is this page's slice; it is empty when the list
+// ended on an earlier page. `count` is the whole list's length.
+const { count, rows } = Astro.props as {
+  count: number;
+  rows: StaffOtherJobCaseRow[];
+};
+---
+
+<section aria-labelledby="staff-other-job-cases">
+  <div class="civic-section-head">
+    <div>
+      <h2 id="staff-other-job-cases">Cases from staff members' other jobs</h2>
+      <p>
+        These cases are tied to a staff member's job at another agency, not to
+        this agency.
+      </p>
+    </div>
+  </div>
+  <p class="civic-limit-note">
+    {`${count.toLocaleString("en-US")} case${count === 1 ? "" : "s"}`}
+  </p>
+  {rows.length ? (
+    <TableScroll>
+      <table class="record-table">
+        <thead>
+          <tr>
+            <th scope="col">Case</th>
+            <th scope="col">Cause number</th>
+            <th scope="col">Court</th>
+            <th scope="col">Filed</th>
+            <th scope="col">Outcome</th>
+            <th scope="col">Staff members</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr>
+              <td>
+                {row.caseUrl ? (
+                  <a class="row-link" href={row.caseUrl}>
+                    {row.title}
+                  </a>
+                ) : (
+                  row.title
+                )}
+              </td>
+              <td class="muted">{row.cause_number || ""}</td>
+              <td>{row.court || ""}</td>
+              <td>{formatShortDate(row.filed_date)}</td>
+              <td>{row.outcome || "--"}</td>
+              <td>
+                {row.staff.map((person) => (
+                  <div>
+                    {person.href ? (
+                      <a href={person.href}>{person.name}</a>
+                    ) : (
+                      person.name
+                    )}
+                    {" — while at "}
+                    {person.caseAgencies.map((agency, index) => (
+                      <>
+                        {index > 0 ? ", " : ""}
+                        {agency.href ? (
+                          <a href={agency.href}>{agency.name}</a>
+                        ) : (
+                          agency.name
+                        )}
+                      </>
+                    ))}
+                  </div>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
+  ) : (
+    <p class="text-muted">No more cases in this list.</p>
+  )}
+</section>

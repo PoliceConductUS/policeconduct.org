@@ -113,6 +113,11 @@ output "forms_api_function_url" {
   value       = aws_lambda_function_url.forms_api_prod.function_url
 }
 
+output "forms_api_preview_origin" {
+  description = "Preview CloudFront URL. The dev server sends /api requests to it."
+  value       = "https://${aws_cloudfront_distribution.preview.domain_name}"
+}
+
 output "forms_api_preview_function_url" {
   description = "Lambda Function URL backing the preview forms API origin."
   value       = aws_lambda_function_url.forms_api_preview.function_url
@@ -187,13 +192,8 @@ output "submission_notifications_enabled" {
 
 
 output "site_redirects_kvs_arn" {
-  description = "KeyValueStore for production build redirects."
+  description = "KeyValueStore that holds the release folder production serves."
   value       = aws_cloudfront_key_value_store.site_redirects.arn
-}
-
-output "preview_redirects_kvs_arn" {
-  description = "KeyValueStore for preview build redirects."
-  value       = aws_cloudfront_key_value_store.preview_redirects.arn
 }
 
 output "sentry_org" {

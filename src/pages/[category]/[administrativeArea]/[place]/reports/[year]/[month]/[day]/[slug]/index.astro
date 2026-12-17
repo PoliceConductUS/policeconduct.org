@@ -4,12 +4,12 @@ import "#src/styles/civic-ledger.css";
 import EntityActionBar from "#src/components/EntityActionBar.astro";
 import PrefillBootstrap from "#src/components/PrefillBootstrap.astro";
 import PrefillNavButton from "#src/components/PrefillNavButton.astro";
+import ReportPeople from "#src/components/ReportPeople.astro";
 import ReportNarrative from "#src/components/ReportNarrative.astro";
 import ReportDisclaimer from "#src/components/ReportDisclaimer.astro";
 import { getVideoEmbedUrl } from "#src/lib/video.js";
 import PageShell from "#src/layouts/PageShell.astro";
-import { loadReportSummaries } from "#src/lib/data/summaries.js";
-import { parseLocationPathParts } from "#src/lib/data/report-paths.js";
+import { loadReportPageRoutes } from "#src/lib/data/build-payloads.js";
 import { formatLongDate } from "#src/lib/format.js";
 import { loadReportDetail } from "#src/lib/report-detail.js";
 import {
@@ -21,42 +21,17 @@ import {
 } from "#src/lib/structured-data.js";
 
 export async function getStaticPaths() {
-  const reports = await loadReportSummaries();
-  return reports.map((report) => {
-    const location = parseLocationPathParts(report.locationPath, report.id);
-    return {
-      params: {
-        category: location.state,
-        administrativeArea: location.administrativeArea,
-        place: location.place,
-        year: report.year,
-        month: report.month,
-        day: report.day,
-        slug: report.slug,
-      },
-    };
-  });
+  return (await loadReportPageRoutes()).map(({ path: _path, ...params }) => ({
+    params,
+  }));
 }
 
-const { day, month, slug, year } = Astro.params;
-const data = await loadReportDetail(slug);
+const { administrativeArea, category, day, month, place, slug, year } =
+  Astro.params;
+const routePath = `/${category}/${administrativeArea}/${place}/reports/${year}/${month}/${day}/${slug}/`;
+const data = await loadReportDetail(routePath);
 if (!data) {
-  throw new Error(`Report ${slug} not found.`);
-}
-const primaryAgency = data.officers[0]?.agency;
-if (!primaryAgency) {
-  throw new Error(`Report ${slug} is missing a primary agency.`);
-}
-const primaryAgencySlug = primaryAgency.slug as string | null;
-if (!primaryAgencySlug) {
-  throw new Error(`Report ${slug} primary agency is missing slug.`);
-}
-const primaryAgencyName = String(primaryAgency.name ?? "");
-const primaryAgencyPath = String(
-  (primaryAgency as { canonicalPath?: string }).canonicalPath || "",
-);
-if (!primaryAgencyPath) {
-  throw new Error(`Report ${slug} primary agency is missing a canonical path.`);
+  throw new Error(`Report ${routePath} has no published page_path row.`);
 }
 const facts = data.facts;
 // Native <input type="time"> submits 24-hour "HH:MM"; render it the way a
@@ -95,10 +70,6 @@ const officers = data.officers;
 const evidenceLinks = data.evidenceLinks;
 const siteUrl = getSiteUrl(Astro.site);
 const pageUrl = new URL(pagePath, siteUrl).toString();
-const reportsBasePath = data.locationBreadcrumbs.reports.href;
-const yearPath = `${reportsBasePath}${year}/`;
-const monthPath = `${yearPath}${month}/`;
-const dayPath = `${monthPath}${day}/`;
 const normalizeIsoDate = (value?: string | Date | null) => {
   if (!value) {
     return null;
@@ -147,20 +118,16 @@ const updatedAtIso = normalizeIsoDate(
 const webpageId = `${pageUrl}#webpage`;
 const officerEntities = Array.from(
   new Map(
-    officers
-      .map((entry) => {
-        if (!entry.officer || !entry.path) {
-          return null;
-        }
-        const officerName = [
-          entry.officer.first_name,
-          entry.officer.last_name,
-          entry.officer.suffix,
-        ]
-          .filter(Boolean)
-          .join(" ");
-        const officerUrl = new URL(entry.path, siteUrl).toString();
-        return [
+    officers.flatMap((entry) => {
+      if (!entry.personnelPath) {
+        return [];
+      }
+      const officerName = [entry.firstName, entry.lastName, entry.suffix]
+        .filter(Boolean)
+        .join(" ");
+      const officerUrl = new URL(entry.personnelPath, siteUrl).toString();
+      return [
+        [
           `${officerUrl}#person`,
           {
             "@type": "Person",
@@ -168,42 +135,25 @@ const officerEntities = Array.from(
             name: officerName,
             url: officerUrl,
           },
-        ] as const;
-      })
-      .filter(
-        (
-          entry,
-        ): entry is readonly [
-          `${string}#person`,
-          {
-            readonly "@type": "Person";
-            readonly "@id": `${string}#person`;
-            readonly name: string;
-            readonly url: string;
-          },
-        ] => Boolean(entry),
-      ),
+        ] as const,
+      ];
+    }),
   ).values(),
 );
 const agencyEntities = Array.from(
   new Map(
     officers.flatMap((entry) => {
-      const agency = entry.agency as {
-        name?: string;
-        slug?: string;
-        canonicalPath: string;
-      } | null;
-      if (!agency || !agency.name || !agency.slug || !agency.canonicalPath) {
+      if (!entry.agencyPath) {
         return [];
       }
-      const agencyUrl = new URL(agency.canonicalPath, siteUrl).toString();
+      const agencyUrl = new URL(entry.agencyPath, siteUrl).toString();
       return [
         [
           `${agencyUrl}#organization`,
           {
             "@type": "GovernmentOrganization",
             "@id": `${agencyUrl}#organization`,
-            name: agency.name,
+            name: entry.agencyName,
             url: agencyUrl,
           },
         ] as const,
@@ -264,13 +214,11 @@ const structuredData = {
   structuredData={structuredData}
   breadcrumbs={[
     { label: "Home", href: "/" },
-    data.locationBreadcrumbs.state,
-    data.locationBreadcrumbs.administrativeArea,
-    data.locationBreadcrumbs.place,
-    data.locationBreadcrumbs.reports,
-    { label: String(year), href: yearPath },
-    { label: String(month), href: monthPath },
-    { label: String(day), href: dayPath },
+    ...data.breadcrumbs.map((crumb) =>
+      crumb.href
+        ? { label: crumb.label, href: crumb.href }
+        : { label: crumb.label },
+    ),
     { label: reportTitle, href: pagePath },
   ]}
   eyebrow="Public report"
@@ -307,12 +255,6 @@ const structuredData = {
           <dd>{reportAddress}</dd>
         </div>
       ) : null}
-      <div>
-        <dt>Agency</dt>
-        <dd>
-          <a href={primaryAgencyPath}>{primaryAgencyName}</a>
-        </dd>
-      </div>
       {facts.submitterRelationship ? (
         <div>
           <dt>Submitted by</dt>
@@ -369,50 +311,11 @@ const structuredData = {
   <div class="civic-section civic-section--last">
     <article class="detail-body">
       <ReportNarrative
-        description={String(data.report.description!)}
+        description={reportDescriptionSource || null}
         facts={facts}
       />
 
-      {officers.length ? (
-        <>
-          <h3>People involved</h3>
-          {officers.map((entry) => (
-            <p>
-              <a href={entry.path}>
-                {entry.officer!.first_name} {entry.officer!.last_name}
-                {entry.officer!.suffix ? ` ${entry.officer!.suffix}` : ""}
-              </a>
-              {entry.agencyOfficer.title
-                ? ` — ${entry.agencyOfficer.title}`
-                : ""}
-              {entry.badge ? ` — Badge ${entry.badge}` : ""}
-              {" · "}
-              <a
-                href={
-                  (
-                    entry.agency as typeof entry.agency & {
-                      canonicalPath: string;
-                    }
-                  ).canonicalPath
-                }
-              >
-                {entry.agency!.name}
-              </a>
-            </p>
-          ))}
-        </>
-      ) : null}
-
-      {data.relatedCases.length ? (
-        <>
-          <h3>Related cases</h3>
-          {data.relatedCases.map((civilCase) => (
-            <p>
-              <a href={civilCase.path}>{civilCase.title}</a>
-            </p>
-          ))}
-        </>
-      ) : null}
+      <ReportPeople officers={officers} relatedCases={data.relatedCases} />
 
       {evidenceLinks.length ? (
         <>

@@ -43,5 +43,5 @@ Existing report and civil-case watch pages use `/watch/{videoId}/` beneath the r
 - `src/lib/data/report-paths.ts`: report location/date/slug paths.
 - `src/lib/data/agency-detail.ts`: exact agency route lookup.
 - `src/lib/data/location-paths.ts`: agency path values.
-- `scripts/generate-redirect-map.mjs`: the built redirect inventory.
+- `scripts/build-redirects.mjs`: the redirects from old URLs to current pages.
 - `src/pages/`: implemented page routes.

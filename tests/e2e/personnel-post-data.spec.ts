@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import dotenv from "dotenv";
 import { Client } from "pg";
-let loadDisciplineForPersonnel: typeof import("../../src/lib/data/licensing").loadDisciplineForPersonnel;
+let loadLicensingForPersonnel: typeof import("../../src/lib/data/licensing").loadLicensingForPersonnel;
 let withDb: typeof import("../../src/lib/db.js").withDb;
 const previousPoolMax = process.env.DATABASE_POOL_MAX;
 
@@ -17,7 +17,7 @@ test.beforeAll(async () => {
   // rollback-only transaction. These tests run sequentially in the worker.
   process.env.DATABASE_POOL_MAX = "1";
   ({ withDb } = await import("../../src/lib/db.js"));
-  ({ loadDisciplineForPersonnel } =
+  ({ loadLicensingForPersonnel } =
     await import("../../src/lib/data/licensing"));
   client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
@@ -29,205 +29,139 @@ test.afterAll(async () => {
   else process.env.DATABASE_POOL_MAX = previousPoolMax;
 });
 
-test("direct discipline returns one full record with its exact authority and distinct linked agencies", async () => {
+// The person's adverse-action count on the agency roster is read from these
+// materialized views. Refreshing them inside the rollback-only transaction
+// makes the fixture rows count; the rollback restores the published contents.
+// A plain refresh holds an exclusive lock on each view until the transaction
+// ends.
+const refreshAdverseActionProjections = () =>
+  withDb(async (connection) => {
+    for (const view of ["site_personnel_page", "site_assignment"])
+      await connection.query(`refresh materialized view public.${view}`);
+  });
+
+test("a license action carries its details to the license history and adverse actions count on every roster row", async () => {
   await withDb((connection) => connection.query("begin"));
   try {
+    // A person who holds a license and is on the roster of more than one
+    // agency page, so the count is checked on each of those rosters.
     const {
-      rows: [baseline],
+      rows: [person],
     } = await withDb((connection) =>
-      connection.query<{ total: number }>(`
-        select count(*)::int as total from public.discipline
-        where personnel_id = (select personnel_id from public.agency_personnel
-          group by personnel_id having count(distinct agency_id) > 1
-          order by personnel_id limit 1)
+      connection.query<{
+        personnel_id: string;
+        license_id: string;
+        license_type: string;
+        baseline: number;
+      }>(`
+        select l.personnel_id, l.id as license_id, al.name as license_type,
+          -- A license action with a case number counts once, however many
+          -- of the person's licenses carry a copy of it.
+          (select count(distinct case when a.case_number is null then a.id
+              else row(a.action, a.action_date, a.end_date, a.case_number,
+                a.document_url, a.allegation, a.violation, a.finding,
+                a.chief_action, a.sanction)::text end)::int
+           from public.license_action a
+           join public.license own on own.id = a.license_id
+           where own.personnel_id = l.personnel_id
+             and a.labels @> '[{"text": "Adverse Action"}]') as baseline
+        from public.license l
+        join public.authority_license al on al.id = l.authority_license_id
+        where l.personnel_id in (
+          select ap.personnel_id from public.agency_personnel ap
+          join public.site_agency_page page on page.agency_id = ap.agency_id
+          group by ap.personnel_id having count(distinct ap.agency_id) > 1)
+        order by l.personnel_id, l.id limit 1
       `),
     );
+    expect(person).toBeTruthy();
     await withDb((connection) =>
-      connection.query(`
-      insert into public.discipline (
-        id, personnel_id, licensing_authority_id, action, effective_date,
-        expiration_date, case_number, document_url, allegation, violation,
-        finding, chief_action, sanction
-      ) values (
-        'test-personnel-discipline-multi-agency',
-        (select personnel_id from public.agency_personnel
-         group by personnel_id having count(distinct agency_id) > 1
-         order by personnel_id limit 1),
-        (select la.id from public.licensing_authority la
-         join public.location_path lp on lp.location_path_id = la.location_path_id
-         where lp.level = 'state' order by la.id limit 1),
-        'Test suspension', '2025-01-02', '2026-02-03', 'TEST-001',
-        'https://example.invalid/test-order.pdf', 'Test allegation',
-        'Test violation', 'Test finding', 'Test chief action', 'Test sanction'
-      );
-      insert into public.discipline_agency_personnel
-        (id, discipline_id, agency_personnel_id)
-      select fixture.id, 'test-personnel-discipline-multi-agency', links.id
-      from (
-        select id, row_number() over (order by agency_id) as position
-        from (
-          select distinct on (ap.agency_id) ap.id, ap.agency_id
-          from public.agency_personnel ap
-          join public.discipline d on d.personnel_id = ap.personnel_id
-          where d.id = 'test-personnel-discipline-multi-agency'
-          order by ap.agency_id, ap.id limit 2
-        ) agencies
-      ) links
-      join (values (1, 'test-discipline-link-one'), (2, 'test-discipline-link-two'))
-        as fixture(position, id) on fixture.position = links.position;
-      insert into public.agency_personnel (id, agency_id, personnel_id, title, start_date)
-      select 'test-discipline-repeated-assignment', ap.agency_id, ap.personnel_id, ap.title, ap.start_date
-      from public.discipline_agency_personnel dap
-      join public.agency_personnel ap on ap.id = dap.agency_personnel_id
-      where dap.id = 'test-discipline-link-one';
-      insert into public.discipline_agency_personnel (id, discipline_id, agency_personnel_id)
-      values ('test-discipline-repeated-link', 'test-personnel-discipline-multi-agency',
-        'test-discipline-repeated-assignment');
-      insert into public.discipline (id, personnel_id, licensing_authority_id, action)
-      select 'test-personnel-discipline-unlinked', personnel_id, licensing_authority_id,
-        'Test unlinked action' from public.discipline
-      where id = 'test-personnel-discipline-multi-agency';
-    `),
+      connection.query(
+        `
+        insert into public.license_action (
+          id, license_id, action, action_date, labels, case_number,
+          document_url, end_date, allegation, violation, finding,
+          chief_action, sanction
+        ) values (
+          'test-license-action-details', $1, 'Test suspension', '2025-01-02',
+          '[{"text": "Adverse Action", "tone": "warning"}]', 'TEST-001',
+          'https://example.invalid/test-license-action.pdf', '2026-02-03',
+          'Test allegation', 'Test violation', 'Test finding',
+          'Test chief action', 'Test sanction'
+        ), (
+          'test-license-action-plain', $1, 'Test renewal', null, '[]',
+          null, null, null, null, null, null, null, null
+        )
+      `,
+        [person.license_id],
+      ),
     );
     const {
       rows: [fixture],
     } = await withDb((connection) =>
-      connection.query<{
-        id: string;
-        personnel_id: string;
-        action: string;
-        effective_date: string | null;
-        expiration_date: string | null;
-        case_number: string | null;
-        document_url: string | null;
-        allegation: string | null;
-        violation: string | null;
-        finding: string | null;
-        chief_action: string | null;
-        sanction: string | null;
-        authority_name: string;
-        authority_abbreviation: string | null;
-        authority_path: string;
-      }>(`
-    select d.id, d.personnel_id, d.action,
-      d.effective_date::text, d.expiration_date::text, d.case_number,
-      d.document_url, d.allegation, d.violation, d.finding,
-      d.chief_action, d.sanction,
-      la.name as authority_name, la.abbreviation as authority_abbreviation,
-      lp.path as authority_path
-    from public.discipline d
-    join public.licensing_authority la on la.id = d.licensing_authority_id
-    join public.location_path lp on lp.location_path_id = la.location_path_id
-    where d.id = 'test-personnel-discipline-multi-agency'
-      and d.allegation is not null
-      and (select count(distinct ap.agency_id)
-        from public.discipline_agency_personnel dap
-        join public.agency_personnel ap on ap.id = dap.agency_personnel_id
-        where dap.discipline_id = d.id) > 1
-    order by d.id limit 1
-  `),
-    );
-    expect(fixture).toBeTruthy();
-    const { rows: agencyRows } = await withDb((connection) =>
-      connection.query<{ id: string; name: string }>(
-        `select distinct a.id, a.name
-     from public.discipline_agency_personnel dap
-     join public.agency_personnel ap on ap.id = dap.agency_personnel_id
-     join public.agency a on a.id = ap.agency_id
-     where dap.discipline_id = $1 order by a.name, a.id`,
-        [fixture.id],
+      connection.query<{ action_date: unknown }>(
+        `select action_date from public.license_action
+         where id = 'test-license-action-details'`,
       ),
     );
 
+    const { timeline } = await loadLicensingForPersonnel(person.personnel_id);
+    const detailed = timeline.filter(
+      (entry) => entry.id === "test-license-action-details",
+    );
+    expect(detailed).toHaveLength(1);
+    expect(detailed[0]).toEqual({
+      id: "test-license-action-details",
+      labels: [{ text: "Adverse Action", tone: "warning", href: null }],
+      details: {
+        caseNumber: "TEST-001",
+        documentUrl: "https://example.invalid/test-license-action.pdf",
+        endDate: "2026-02-03",
+        allegation: "Test allegation",
+        violation: "Test violation",
+        finding: "Test finding",
+        chiefAction: "Test chief action",
+        sanction: "Test sanction",
+      },
+      action: "Test suspension",
+      actionDate: String(fixture.action_date),
+      status: null,
+      licenseId: person.license_id,
+      licenseType: person.license_type,
+    });
+    const plain = timeline.filter(
+      (entry) => entry.id === "test-license-action-plain",
+    );
+    expect(plain).toHaveLength(1);
+    expect(plain[0]).toMatchObject({
+      labels: [],
+      details: null,
+      action: "Test renewal",
+      actionDate: null,
+    });
+
+    // Only the action labeled "Adverse Action" counts.
+    await refreshAdverseActionProjections();
+    const { rows: agencyRows } = await withDb((connection) =>
+      connection.query<{ agency_id: string }>(
+        `select distinct ap.agency_id from public.agency_personnel ap
+         join public.site_agency_page page on page.agency_id = ap.agency_id
+         where ap.personnel_id = $1 order by ap.agency_id`,
+        [person.personnel_id],
+      ),
+    );
+    expect(agencyRows.length).toBeGreaterThan(1);
     const { loadAgencyDetail } =
       await import("../../src/lib/data/agency-detail");
     for (const agency of agencyRows) {
-      const detail = await loadAgencyDetail(agency.id);
-      const {
-        rows: [expected],
-      } = await withDb((connection) =>
-        connection.query(
-          `select count(distinct dap.discipline_id)::int as total,
-            count(distinct dap.discipline_id) filter
-              (where ap.personnel_id = $2)::int as personnel_total
-           from public.discipline_agency_personnel dap
-           join public.agency_personnel ap on ap.id = dap.agency_personnel_id
-           where ap.agency_id = $1`,
-          [agency.id, fixture.personnel_id],
-        ),
-      );
-      expect(detail.counts.discipline).toBe(expected.total);
+      const detail = await loadAgencyDetail(agency.agency_id);
       const entries = detail.employees.filter(
-        (employee) => employee.entry.personnel_id === fixture.personnel_id,
+        (employee) => employee.entry.personnel_id === person.personnel_id,
       );
       expect(entries.length).toBeGreaterThan(0);
       for (const employee of entries) {
-        expect(employee.disciplineCount).toBe(expected.personnel_total);
-        expect(employee.personnelDisciplineCount).toBe(baseline.total + 2);
+        expect(employee.adverseActionCount).toBe(person.baseline + 1);
       }
-    }
-
-    const records = await loadDisciplineForPersonnel(fixture.personnel_id);
-    expect(records.filter((record) => record.id === fixture.id)).toHaveLength(
-      1,
-    );
-    expect(records.find((record) => record.id === fixture.id)).toEqual({
-      id: fixture.id,
-      action: fixture.action,
-      effectiveDate: fixture.effective_date,
-      expirationDate: fixture.expiration_date,
-      caseNumber: fixture.case_number,
-      documentUrl: fixture.document_url,
-      allegation: fixture.allegation,
-      violation: fixture.violation,
-      finding: fixture.finding,
-      chiefAction: fixture.chief_action,
-      sanction: fixture.sanction,
-      authority: {
-        name: fixture.authority_name,
-        abbreviation: fixture.authority_abbreviation,
-        href: `${fixture.authority_path}licensing-authority/`,
-      },
-      agencies: agencyRows,
-    });
-
-    // Keep the record linked elsewhere while removing its links to this agency.
-    await withDb((connection) =>
-      connection.query(`
-      delete from public.discipline_agency_personnel
-      where id in ('test-discipline-link-one', 'test-discipline-repeated-link')
-    `),
-    );
-    const {
-      rows: [unlinkedAgency],
-    } = await withDb((connection) =>
-      connection.query<{ agency_id: string }>(`
-        select agency_id from public.agency_personnel
-        where id = 'test-discipline-repeated-assignment'
-      `),
-    );
-    const elsewhereDetail = await loadAgencyDetail(unlinkedAgency.agency_id);
-    const {
-      rows: [remaining],
-    } = await withDb((connection) =>
-      connection.query<{ total: number; personnel_total: number }>(
-        `
-        select count(distinct dap.discipline_id)::int as total,
-          count(distinct dap.discipline_id) filter
-            (where ap.personnel_id = $2)::int as personnel_total
-        from public.discipline_agency_personnel dap
-        join public.agency_personnel ap on ap.id = dap.agency_personnel_id
-        where ap.agency_id = $1
-      `,
-        [unlinkedAgency.agency_id, fixture.personnel_id],
-      ),
-    );
-    expect(elsewhereDetail.counts.discipline).toBe(remaining.total);
-    for (const employee of elsewhereDetail.employees.filter(
-      (employee) => employee.entry.personnel_id === fixture.personnel_id,
-    )) {
-      expect(employee.disciplineCount).toBe(remaining.personnel_total);
-      expect(employee.personnelDisciplineCount).toBe(baseline.total + 2);
     }
   } finally {
     await withDb((connection) => connection.query("rollback"));

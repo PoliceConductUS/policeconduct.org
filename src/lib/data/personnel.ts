@@ -1,7 +1,4 @@
-import { currentAssignmentSql } from "#src/lib/data/annotation-access.js";
 import { withDb } from "#src/lib/db.js";
-import { groupBy, mapBy, normalizeAgencyHistory } from "#src/lib/data.js";
-import { requireAgencyCanonicalPath } from "./location-paths.js";
 import type { PersonnelSummary } from "./types.js";
 
 const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
@@ -9,178 +6,41 @@ const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
 const compareNullable = (left?: string | null, right?: string | null) =>
   nameCollator.compare(left || "", right || "");
 
-type PersonnelOptions = {
-  agencyId?: string | null;
-};
-
-export const loadPersonnelSummaries = async (
-  options: PersonnelOptions = {},
-): Promise<PersonnelSummary[]> => {
-  const { agencyId = null } = options;
-  const data = await withDb(
-    async (
-      client,
-    ): Promise<{
-      agencyOfficers: {
-        personnel_id: string;
-        agency_id: string;
-        start_date: string | null;
-        end_date: string | null;
-        title: string | null;
-      }[];
-      officers: {
-        id: string;
-        slug: string;
-        first_name: string;
-        last_name: string | null;
-        suffix: string | null;
-      }[];
-      agencies: {
-        id: string;
-        name: string;
-        state: string;
-        canonical_path: string;
-      }[];
-      reportCounts: { personnel_id: string; report_count: string | number }[];
-      civilCaseCounts: {
-        personnel_id: string;
-        civil_case_count: string | number;
-      }[];
-    }> => {
-      const params: Array<string> = [];
-      const filters = [currentAssignmentSql("ao")];
-      if (agencyId) {
-        params.push(agencyId);
-        filters.push(`ao.agency_id = $${params.length}`);
-      }
-      const where = filters.length ? `where ${filters.join(" and ")}` : "";
-      const agencyOfficers = (
+export const loadPersonnelSummaries = async (): Promise<PersonnelSummary[]> => {
+  // site_personnel_listing holds the people the intake view lists on
+  // /personnel/: a published person page and a Current row at an agency with a
+  // page. The agency named for each person is the headline agency.
+  const officers: {
+    id: string;
+    slug: string;
+    path: string;
+    first_name: string;
+    last_name: string | null;
+    suffix: string | null;
+    agency_name: string;
+  }[] = await withDb(
+    async (client) =>
+      (
         await client.query(
-          `select * from public.agency_personnel ao ${where}`,
-          params,
+          `
+            select listing.personnel_id as id, listing.slug, listing.path,
+                   listing.first_name, listing.last_name, listing.suffix,
+                   listing.headline_agency_name as agency_name
+            from public.site_personnel_listing listing
+          `,
         )
-      ).rows;
-      const officerIds = [
-        ...new Set(
-          agencyOfficers.map(
-            (entry: { personnel_id: string }) => entry.personnel_id,
-          ),
-        ),
-      ];
-      const agencyIds = [
-        ...new Set(
-          agencyOfficers.map((entry: { agency_id: string }) => entry.agency_id),
-        ),
-      ];
-      const officers = officerIds.length
-        ? (
-            await client.query(
-              "select * from public.personnel where id = any($1)",
-              [officerIds],
-            )
-          ).rows
-        : [];
-      const agencies = agencyIds.length
-        ? (
-            await client.query(
-              `
-                select a.*, lp.path as location_path, bpp.path as canonical_path
-                from public.agency a
-                join public.location_path lp
-                  on lp.location_path_id = a.location_path_id
-                join public.build_page_payload bpp
-                  on bpp.page_type = 'agency'
-                 and bpp.entity_id = a.id
-                where a.id = any($1)
-              `,
-              [agencyIds],
-            )
-          ).rows
-        : [];
-      // Count reports per officer by joining through agency_personnel
-      const reportCounts = officerIds.length
-        ? (
-            await client.query(
-              `select ao.personnel_id, count(distinct ro.review_id) as report_count
-             from public.review_personnel ro
-             join public.agency_personnel ao on ao.id = ro.agency_personnel_id
-             where ao.personnel_id = any($1)
-             group by ao.personnel_id`,
-              [officerIds],
-            )
-          ).rows
-        : [];
-      const civilCaseCounts = officerIds.length
-        ? (
-            await client.query(
-              `select ao.personnel_id, count(distinct cco.civil_case_id) as civil_case_count
-             from public.civil_case_personnel cco
-             join public.agency_personnel ao on ao.id = cco.agency_personnel_id
-             where ao.personnel_id = any($1)
-             group by ao.personnel_id`,
-              [officerIds],
-            )
-          ).rows
-        : [];
-      return {
-        agencyOfficers,
-        officers,
-        agencies,
-        reportCounts,
-        civilCaseCounts,
-      };
-    },
+      ).rows,
   );
 
-  const officersById = mapBy(data.officers, "id");
-  const agenciesById = mapBy(data.agencies, "id");
-  const agencyOfficersByOfficer = groupBy(data.agencyOfficers, "personnel_id");
-  const reportCountsByOfficer = mapBy(data.reportCounts || [], "personnel_id");
-  const civilCaseCountsByOfficer = mapBy(
-    data.civilCaseCounts || [],
-    "personnel_id",
-  );
-  const summaries = Object.keys(agencyOfficersByOfficer)
-    .map((officerId) => {
-      const officer = officersById[officerId];
-      if (!officer) {
-        return null;
-      }
-      const history = normalizeAgencyHistory<
-        (typeof data.agencyOfficers)[number]
-      >(agencyOfficersByOfficer[officerId] || []);
-      const activeAssignments = history.filter(
-        (entry) => entry.end_date == null,
-      );
-      if (activeAssignments.length === 0) {
-        return null;
-      }
-      // Use most recent active assignment
-      const eligibleAssignment =
-        activeAssignments[activeAssignments.length - 1];
-      const agency = agenciesById[eligibleAssignment.agency_id];
-      if (!agency) {
-        return null;
-      }
-      return {
-        id: officer.id,
-        slug: officer.slug,
-        lastName: officer.last_name || "",
-        firstName: officer.first_name,
-        nameSuffix: officer.suffix || null,
-        title: eligibleAssignment?.title || null,
-        agencyName: agency.name,
-        agencyState: String(agency.state || "").toLowerCase(),
-        agencyCanonicalPath: requireAgencyCanonicalPath(agency),
-        reportCount: Number(
-          reportCountsByOfficer[officer.id]?.report_count || 0,
-        ),
-        civilCaseCount: Number(
-          civilCaseCountsByOfficer[officer.id]?.civil_case_count || 0,
-        ),
-      };
-    })
-    .filter(Boolean) as PersonnelSummary[];
+  const summaries: PersonnelSummary[] = officers.map((officer) => ({
+    id: officer.id,
+    slug: officer.slug,
+    path: officer.path,
+    lastName: officer.last_name || "",
+    firstName: officer.first_name,
+    nameSuffix: officer.suffix || null,
+    agencyName: officer.agency_name,
+  }));
 
   summaries.sort((a, b) => {
     const lastNameCompare = nameCollator.compare(a.lastName, b.lastName);
@@ -200,3 +60,308 @@ export const loadPersonnelSummaries = async (
 
   return summaries;
 };
+
+// Listed personnel per state, from the intake view site_personnel_state_count:
+// each listed person counts once, under the state of the agency on their
+// latest-started current assignment (the same rule loadPersonnelSummaries
+// lists by).
+export const loadPersonnelCountsByStatePath = async (): Promise<
+  Map<string, number>
+> => {
+  const rows: { state_path: string; listed_personnel_count: number }[] =
+    await withDb(
+      async (client) =>
+        (
+          await client.query(
+            `select state_path, listed_personnel_count
+             from public.site_personnel_state_count`,
+          )
+        ).rows,
+    );
+  return new Map(
+    rows.map((row) => [row.state_path, row.listed_personnel_count]),
+  );
+};
+
+// A person route is built exactly when the person's page_path row (page_type
+// 'personnel') is published. The route param is the slug segment of that
+// stored path.
+export const loadPersonnelStaticPaths = async (): Promise<
+  { params: { slug: string } }[]
+> => {
+  const rows: { path: string }[] = await withDb(
+    async (client) =>
+      (
+        await client.query(
+          `select page.path
+           from public.page_path page
+           where page.page_type = 'personnel'
+             and page.entity_kind = 'Personnel'
+             and page.status = 'published'
+           order by page.path`,
+        )
+      ).rows,
+  );
+  return rows.map(({ path }) => {
+    const parts = path.split("/").filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== "personnel") {
+      throw new Error(`Personnel page path ${path} is malformed.`);
+    }
+    return { params: { slug: parts[1] } };
+  });
+};
+
+export type PersonnelTopicKind = "reports" | "civil-cases";
+
+// A person topic route is built exactly when its own page_path row (page_type
+// 'topic') is published, which site_topic_page reports with the scope it
+// belongs to.
+export const loadPersonnelTopicStaticPaths = async (): Promise<
+  { params: { slug: string; topic: PersonnelTopicKind } }[]
+> => {
+  const rows: { scope_path: string; topic: string }[] = await withDb(
+    async (client) =>
+      (
+        await client.query(
+          `select topic.scope_path, topic.topic
+           from public.site_topic_page topic
+           join public.page_path person
+             on person.page_type = 'personnel'
+            and person.entity_kind = 'Personnel'
+            and person.path = topic.scope_path
+            and person.status = 'published'
+           where topic.scope_kind = 'personnel'
+           order by topic.path`,
+        )
+      ).rows,
+  );
+  return rows.map(({ scope_path, topic }) => {
+    const parts = scope_path.split("/").filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== "personnel") {
+      throw new Error(`Personnel page path ${scope_path} is malformed.`);
+    }
+    if (topic !== "reports" && topic !== "civil-cases") {
+      throw new Error(`Personnel topic ${topic} is not a known topic.`);
+    }
+    return { params: { slug: parts[1], topic } };
+  });
+};
+
+// A report or civil case is a link when its own page_path row, joined on
+// entity_kind, entity_id and its page_type, is published; path is null
+// otherwise and the row renders as text.
+const personnelReportsSql = `
+  select r.id, r.title, r.incident_date, r.path
+  from (
+    select distinct on (srp.review_id)
+      srp.review_id as id,
+      srp.report_title as title,
+      srp.incident_date::text as incident_date,
+      page.path
+    from public.site_report_personnel srp
+    left join public.page_path page
+      on page.page_type = 'report'
+     and page.entity_kind = 'Review'
+     and page.entity_id = srp.review_id
+     and page.status = 'published'
+    where srp.personnel_path = $1
+    order by srp.review_id
+  ) r
+  order by r.incident_date desc, r.title asc, r.id
+`;
+
+const personnelCivilCasesSql = `
+  select scope.civil_case_id as id, scope.title, scope.cause_number,
+         scope.court, scope.filed_date::text as filed_date,
+         scope.date_terminated::text as date_terminated,
+         page.path
+  from public.site_civil_case_scope scope
+  left join public.page_path page
+    on page.page_type = 'civil_case'
+   and page.entity_kind = 'CivilCase'
+   and page.entity_id = scope.civil_case_id
+   and page.status = 'published'
+  where scope.scope_path = $1
+    and scope.scope_level = 'personnel'
+  order by scope.filed_date desc, scope.title asc, scope.cause_number asc
+`;
+
+export type PersonnelReportRow = {
+  id: string;
+  title: string;
+  incident_date: string;
+  path: string | null;
+};
+
+export type PersonnelCivilCaseRow = {
+  id: string;
+  title: string;
+  cause_number: string | null;
+  court: string | null;
+  filed_date: string;
+  date_terminated: string | null;
+  path: string | null;
+};
+
+export const loadPersonnelPage = async (slug: string) =>
+  withDb(async (client) => {
+    const path = `/personnel/${slug}/`;
+    const page = (
+      await client.query(
+        `select pp.personnel_id, pp.path, page.path as page_path, pp.page_title, pp.page_description,
+                pp.headline_agency_personnel_id, pp.headline_agency_id,
+                pp.headline_badge_number as badge_number,
+                pp.headline_employment_status as employment_status,
+                to_char(pp.headline_end_date, 'YYYY-MM-DD') as end_date,
+                pp.headline_basis, pp.report_count, pp.civil_case_count,
+                pp.open_civil_case_count
+         from public.site_personnel_page pp
+         join public.page_path page
+           on page.page_type = 'personnel'
+          and page.entity_kind = 'Personnel'
+          and page.entity_id = pp.personnel_id
+          and page.status = 'published'
+         where pp.path = $1`,
+        [path],
+      )
+    ).rows[0];
+    if (!page) {
+      throw new Error(
+        `Personnel ${slug} has no published site_personnel_page row.`,
+      );
+    }
+    const officer = (
+      await client.query("select * from public.personnel where id = $1", [
+        page.personnel_id,
+      ])
+    ).rows[0];
+    if (!officer || officer.slug !== slug) {
+      throw new Error(`Personnel ${slug} not found.`);
+    }
+    const agencyOfficers = (
+      await client.query(
+        `select ap.*, sa.employment_status
+         from public.site_assignment sa
+         join public.agency_personnel ap on ap.id = sa.agency_personnel_id
+         where sa.personnel_path = $1`,
+        [path],
+      )
+    ).rows;
+    const agencyIds = agencyOfficers.map(
+      (entry: { agency_id: string }) => entry.agency_id,
+    );
+    const agencies = agencyIds.length
+      ? (
+          await client.query(
+            `select a.*, page.path as page_path
+             from public.agency a
+             left join public.page_path page
+               on page.page_type = 'agency'
+              and page.entity_kind = 'Agency'
+              and page.entity_id = a.id
+              and page.status = 'published'
+             where a.id = any($1)`,
+            [agencyIds],
+          )
+        ).rows
+      : [];
+    const reports: PersonnelReportRow[] = (
+      await client.query(personnelReportsSql, [path])
+    ).rows;
+    const civilCases: PersonnelCivilCaseRow[] = (
+      await client.query(personnelCivilCasesSql, [path])
+    ).rows;
+    // Each topic link is the topic's published page_path path.
+    const topicPaths = new Map<PersonnelTopicKind, string>(
+      (
+        await client.query(
+          `select t.topic, topic_path.path
+           from public.site_topic_page t
+           join public.page_path topic_path
+             on topic_path.path = t.path
+            and topic_path.page_type = 'topic'
+            and topic_path.entity_kind = 'Personnel'
+            and topic_path.status = 'published'
+           where t.scope_path = $1 and t.scope_kind = 'personnel'`,
+          [path],
+        )
+      ).rows.map((row: { topic: PersonnelTopicKind; path: string }) => [
+        row.topic,
+        row.path,
+      ]),
+    );
+    const assignmentAnnotations = agencyOfficers.length
+      ? (
+          await client.query(
+            "select * from public.data_annotation where status = 'active' and subject_kind = 'AgencyPersonnel' and subject_id = any($1) order by id",
+            [agencyOfficers.map((entry: { id: string }) => entry.id)],
+          )
+        ).rows
+      : [];
+    return {
+      page,
+      officer,
+      agencyOfficers,
+      agencies,
+      reports,
+      civilCases,
+      topicPaths,
+      assignmentAnnotations,
+    };
+  });
+
+export const loadPersonnelTopicPage = async (
+  slug: string,
+  topic: PersonnelTopicKind,
+) =>
+  withDb(async (client) => {
+    const path = `/personnel/${slug}/`;
+    const topicPage = (
+      await client.query(
+        `select topic.path, topic.record_count, person.path as person_path
+         from public.site_topic_page topic
+         join public.page_path person
+           on person.page_type = 'personnel'
+          and person.entity_kind = 'Personnel'
+          and person.path = topic.scope_path
+          and person.status = 'published'
+         where topic.scope_path = $1
+           and topic.scope_kind = 'personnel'
+           and topic.topic = $2`,
+        [path, topic],
+      )
+    ).rows[0];
+    if (!topicPage) {
+      throw new Error(
+        `Personnel ${slug} has no published ${topic} row in site_topic_page.`,
+      );
+    }
+    const officer = (
+      await client.query(
+        `select p.first_name, p.last_name
+         from public.site_personnel_page pp
+         join public.personnel p on p.id = pp.personnel_id
+         where pp.path = $1`,
+        [path],
+      )
+    ).rows[0];
+    if (!officer) {
+      throw new Error(`Personnel ${slug} has no site_personnel_page row.`);
+    }
+    const reports: PersonnelReportRow[] =
+      topic === "reports"
+        ? (await client.query(personnelReportsSql, [path])).rows
+        : [];
+    const civilCases: PersonnelCivilCaseRow[] =
+      topic === "civil-cases"
+        ? (await client.query(personnelCivilCasesSql, [path])).rows
+        : [];
+    return {
+      officer,
+      // The person's published page_path path; the join above requires it.
+      personPath: topicPage.person_path as string,
+      recordCount: Number(topicPage.record_count),
+      reports,
+      civilCases,
+    };
+  });

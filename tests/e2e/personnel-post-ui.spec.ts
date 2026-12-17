@@ -27,12 +27,22 @@ test.afterAll(async () => {
   else process.env.TZ = previousTimezone;
 });
 
-const renderComponent = async (
+const sourceRoot = new URL("../../src/", import.meta.url);
+const transpile = (code: string) =>
+  ts.transpile(code, {
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+  });
+
+// Compiles a component, and each component it imports, into directory so
+// Node can load them. Other #src imports point at their source files.
+const compileComponent = async (
   name: string,
-  props: Record<string, unknown>,
+  directory: string,
+  css: string[],
 ) => {
   const source = await readFile(
-    new URL(`../../src/components/${name}.astro`, import.meta.url),
+    new URL(`components/${name}.astro`, sourceRoot),
     "utf8",
   );
   const compiled = transform(source, {
@@ -40,21 +50,37 @@ const renderComponent = async (
     resultScopedSlot: true,
     resolvePath: (specifier) => specifier,
   });
-  const code = ts.transpile(
+  css.push(...compiled.css);
+  let code = transpile(
     compiled.code.replace(/^import "<stdin>\?astro&type=style[^"\n]*";$/gm, ""),
-    { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
   );
+  for (const [, specifier] of code.matchAll(/from "(#src\/[^"]+)"/g)) {
+    const child = /^#src\/components\/([^/]+)\.astro$/.exec(specifier)?.[1];
+    const target = child
+      ? pathToFileURL((await compileComponent(child, directory, css)).path).href
+      : new URL(specifier.slice("#src/".length), sourceRoot).href;
+    code = code.replaceAll(`"${specifier}"`, JSON.stringify(target));
+  }
+  const path = join(directory, `${name}.mjs`);
+  await writeFile(path, code);
+  return { path, scripts: compiled.scripts };
+};
+
+const renderComponent = async (
+  name: string,
+  props: Record<string, unknown>,
+) => {
   const directory = await mkdtemp(join(tmpdir(), "personnel-post-fixture-"));
   try {
-    const path = join(directory, "component.mjs");
-    await writeFile(path, code);
+    const css: string[] = [];
+    const { path, scripts } = await compileComponent(name, directory, css);
     const { default: component } = await import(pathToFileURL(path).href);
     const container = await experimental_AstroContainer.create({
       resolve: async (id) => {
         const index = Number(
           new URL(id, "https://fixture.test").searchParams.get("index"),
         );
-        const script = compiled.scripts[index];
+        const script = scripts[index];
         if (
           !id.includes("type=script") ||
           script?.type !== "inline" ||
@@ -62,90 +88,72 @@ const renderComponent = async (
         ) {
           throw new Error(`Unexpected fixture asset: ${id}`);
         }
-        return `data:text/javascript,${encodeURIComponent(ts.transpile(script.code, { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext }))}`;
+        return `data:text/javascript,${encodeURIComponent(transpile(script.code))}`;
       },
     });
-    return `<style>${compiled.css.join("\n")}</style>${await container.renderToString(component, { props })}`;
+    return `<style>${css.join("\n")}</style>${await container.renderToString(component, { props })}`;
   } finally {
     await rm(directory, { recursive: true });
   }
 };
 
-const detailedDiscipline = {
+const detailedAction = {
   id: "detailed",
-  action: "Suspension",
-  effectiveDate: "2025-01-02",
-  expirationDate: "2026-02-03",
-  caseNumber: "PB 25-004",
-  documentUrl: "https://example.org/order.pdf",
-  allegation: "Recorded allegation",
-  violation: "Recorded rule",
-  finding: "Recorded finding",
-  chiefAction: "Recorded chief action",
-  sanction: "Recorded penalty",
-  authority: {
-    name: "Minnesota Board of Peace Officer Standards and Training",
-    abbreviation: "MN POST",
-    href: "/mn/licensing-authority/",
+  labels: [{ text: "Adverse Action", tone: "warning", href: null }],
+  details: {
+    caseNumber: "PB 25-004",
+    documentUrl: "https://example.org/license-action.pdf",
+    endDate: "2026-02-03",
+    allegation: "Recorded allegation",
+    violation: "Recorded rule",
+    finding: "Recorded finding",
+    chiefAction: "Recorded chief action",
+    sanction: "Recorded penalty",
   },
-  agencies: [
-    { id: "agency-1", name: "First Police Department" },
-    { id: "agency-2", name: "Second Police Department" },
-  ],
+  action: "Suspension",
+  actionDate: "2025-01-02",
+  status: null,
+  licenseId: "license-1",
+  licenseType: "Peace Officer",
 };
 
-test("discipline keeps direct records with no agency link and separates findings from allegations", async ({
+test("license history opens license action details on demand and separates findings from allegations", async ({
   page,
 }) => {
   await page.setContent(
-    await renderComponent("PersonnelDiscipline", {
-      records: [
-        detailedDiscipline,
+    await renderComponent("LicenseTimeline", {
+      entries: [
+        detailedAction,
         {
-          ...detailedDiscipline,
-          id: "unlinked",
+          ...detailedAction,
+          id: "plain",
+          labels: [],
+          details: null,
           action: "Reprimand",
-          effectiveDate: null,
-          expirationDate: null,
-          caseNumber: null,
-          documentUrl: null,
-          allegation: null,
-          violation: null,
-          finding: null,
-          chiefAction: null,
-          sanction: null,
-          agencies: [],
+          actionDate: null,
         },
       ],
     }),
   );
-  await expect(page.locator("[data-personnel-discipline-id]")).toHaveCount(2);
-  const detailed = page.locator('[data-personnel-discipline-id="detailed"]');
-  await expect(detailed).toContainText("Suspension");
-  await expect(detailed.getByRole("link", { name: "MN POST" })).toHaveAttribute(
-    "href",
-    "/mn/licensing-authority/",
-  );
+  const items = page.locator(".license-timeline-item");
+  await expect(items).toHaveCount(2);
+  const detailed = items.filter({ hasText: "Suspension" });
+  await expect(detailed).toHaveCount(1);
+  for (const text of ["Jan 2, 2025", "Adverse Action", "Peace Officer"]) {
+    await expect(detailed.getByText(text, { exact: true })).toBeVisible();
+  }
   await expect(
     detailed.getByRole("link", {
       name: "Source document",
       includeHidden: true,
     }),
-  ).toHaveAttribute("href", "https://example.org/order.pdf");
-  for (const text of [
-    "Jan 2, 2025",
-    "PB 25-004",
-    "First Police Department",
-    "Second Police Department",
-  ]) {
-    await expect(detailed.getByText(text, { exact: true })).toBeVisible();
-  }
+  ).toHaveAttribute("href", "https://example.org/license-action.pdf");
   await expect(detailed.getByText("Recorded finding")).not.toBeVisible();
+  await expect(detailed.getByText("Recorded allegation")).not.toBeVisible();
   await expect(detailed.locator("details a")).not.toBeVisible();
-  await expect(
-    detailed.getByText("Recorded allegation", { exact: true }),
-  ).toBeVisible();
-  await detailed.locator("summary").focus();
+  const summary = detailed.locator("summary");
+  await expect(summary).toContainText("Details");
+  await summary.focus();
   await page.keyboard.press("Enter");
   await expect(
     detailed.getByRole("link", { name: "Source document" }),
@@ -153,20 +161,29 @@ test("discipline keeps direct records with no agency link and separates findings
   await expect(
     detailed.getByRole("link", { name: "Source document" }),
   ).toHaveAttribute("target", "_blank");
-  for (const text of [
-    "Feb 3, 2026",
-    "Recorded allegation",
-    "Recorded rule",
-    "Recorded finding",
-    "Recorded chief action",
-    "Recorded penalty",
+  for (const [term, value] of [
+    ["Case number", "PB 25-004"],
+    ["End date", "Feb 3, 2026"],
+    ["Allegation", "Recorded allegation"],
+    ["Rule violation", "Recorded rule"],
+    ["Finding", "Recorded finding"],
+    ["Chief's action", "Recorded chief action"],
+    ["Penalty", "Recorded penalty"],
   ]) {
-    await expect(detailed.getByText(text, { exact: true })).toBeVisible();
+    const fact = detailed
+      .locator(".license-action-detail-list > div")
+      .filter({ has: page.getByText(term, { exact: true }) });
+    await expect(fact.locator("dd")).toHaveText(value);
+    await expect(fact.locator("dd")).toBeVisible();
   }
-  const unlinked = page.locator('[data-personnel-discipline-id="unlinked"]');
-  await expect(unlinked).toContainText("Reprimand");
-  await expect(unlinked.locator("details")).toHaveCount(0);
-  await expect(unlinked).not.toContainText(/Agency|Unknown|not available/);
+  await page.keyboard.press("Enter");
+  await expect(detailed.getByText("Recorded finding")).not.toBeVisible();
+  const plain = items.filter({ hasText: "Reprimand" });
+  await expect(plain).toHaveCount(1);
+  await expect(plain.locator("details")).toHaveCount(0);
+  await expect(plain).not.toContainText(
+    /Adverse Action|Case number|End date|Unknown|not available/,
+  );
 });
 
 const courses = Array.from({ length: 12 }, (_, index) => ({
@@ -231,41 +248,43 @@ test("education remains fully readable without JavaScript", async ({
   }
 });
 
-test("live profile shows directly owned discipline and every education record", async ({
+test("live profile shows license action details and every education record", async ({
   page,
 }) => {
   const {
     rows: [person],
   } = await client.query<{
     slug: string;
-    discipline_id: string;
-    discipline_action: string;
-    discipline_document: string;
+    action: string;
+    document_url: string;
     education_count: string;
   }>(`
-    select p.slug, d.id as discipline_id, d.action as discipline_action,
-      d.document_url as discipline_document,
+    select p.slug, a.action, a.document_url,
       (select count(*) from public.personnel_education e where e.personnel_id = p.id) as education_count
     from public.personnel p
-    join public.discipline d on d.personnel_id = p.id
-    where d.document_url is not null
+    join public.license l on l.personnel_id = p.id
+    join public.license_action a on a.license_id = l.id
+    where a.document_url is not null
       and exists (select 1 from public.personnel_education e where e.personnel_id = p.id)
-    order by p.id limit 1
+    order by p.id, a.id limit 1
   `);
   expect(person).toBeTruthy();
   await page.goto(`/personnel/${person.slug}/`, {
     waitUntil: "domcontentloaded",
   });
-  const discipline = page.locator(
-    `[data-personnel-discipline-id="${person.discipline_id}"]`,
-  );
-  await expect(discipline).toContainText(person.discipline_action);
+  const details = page
+    .locator("#license-history .license-action-details")
+    .filter({
+      has: page.locator(`a[href=${JSON.stringify(person.document_url)}]`),
+    })
+    .first();
+  await expect(details).toContainText(person.action);
   await expect(
-    discipline.getByRole("link", {
+    details.getByRole("link", {
       name: "Source document",
       includeHidden: true,
     }),
-  ).toHaveAttribute("href", person.discipline_document);
+  ).toHaveAttribute("href", person.document_url);
   await expect(page.locator("[data-education-id]")).toHaveCount(
     Number(person.education_count),
   );
@@ -290,4 +309,31 @@ test("live profile without courses omits the education section", async ({
     page.getByRole("heading", { name: "Education & training" }),
   ).toHaveCount(0);
   await expect(page.locator("[data-education-id]")).toHaveCount(0);
+});
+
+test("license cards link the issuing authority when its page is published", async ({
+  page,
+}) => {
+  const {
+    rows: [published],
+  } = await client.query<{ path: string; href: string; id: string }>(`
+    select person.path, authority_page.path as href, l.id
+    from public.license l
+    join public.authority_license al on al.id = l.authority_license_id
+    join public.page_path authority_page
+      on authority_page.entity_kind = 'LicensingAuthority'
+     and authority_page.entity_id = al.licensing_authority_id
+     and authority_page.page_type = 'licensing_authority'
+     and authority_page.status = 'published'
+    join public.page_path person on person.entity_kind = 'Personnel'
+      and person.entity_id = l.personnel_id
+      and person.page_type = 'personnel' and person.status = 'published'
+    order by l.id limit 1`);
+  expect(published).toBeTruthy();
+  await page.goto(published.path);
+  await expect(
+    page.locator(`#license-${published.id}`).getByRole("link", {
+      name: /./,
+    }),
+  ).toHaveAttribute("href", published.href);
 });

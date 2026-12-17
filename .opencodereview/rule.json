@@ -17,7 +17,7 @@
     },
     {
       "path": "scripts/**/*.mjs",
-      "rule": "Build/validation scripts must fail loudly (nonzero exit) on violations rather than warning. Sitemap entries must be canonical, indexable, HTTP-200 pages — never redirects or noindex pages. Redirects belong in the CloudFront redirect map (dist/_redirect-map.json), never as generated stub files.",
+      "rule": "Build/validation scripts must fail loudly (nonzero exit) on violations rather than warning. Sitemap entries must be canonical, indexable, HTTP-200 pages — never redirects or noindex pages. Redirects are files in <folder>/redirect/ written by scripts/build-redirects.mjs, never HTML stub pages in dist/.",
       "merge_system_rule": true
     },
     {

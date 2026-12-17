@@ -19,6 +19,10 @@ for (const envFile of envFiles) {
 if (databaseUrl !== undefined) process.env.DATABASE_URL = databaseUrl;
 
 const requiredTables = {
+  data_mutation_applied: {
+    columns: ["version", "previous_version"],
+    notNull: ["version"],
+  },
   data_annotation: {
     columns: [
       "id",
@@ -104,8 +108,9 @@ const requiredTables = {
       "license_id",
       "start_date",
       "end_date",
+      "labels",
     ],
-    notNull: ["id", "personnel_id", "title"],
+    notNull: ["id", "personnel_id", "title", "labels"],
   },
   agency_arrest_profile: {
     columns: [
@@ -143,26 +148,19 @@ const requiredTables = {
       "updated_at",
     ],
   },
+  // Intake materialized view that lists every page. The held agency count reads
+  // it. View columns report as nullable, so only their presence is checked.
+  page_path: {
+    columns: ["status", "page_type"],
+  },
+  // Intake materialized view: one row per (agency, case) for cases tied to a
+  // staff member's job at another agency. The agency pages read it.
+  site_agency_staff_other_civil_case: {
+    columns: ["agency_id", "civil_case_id"],
+  },
   agency_phone_numbers: {
     columns: ["id", "agency_id", "phone_number", "created_at"],
     notNull: ["id", "phone_number"],
-  },
-  agency_zip_index: {
-    columns: ["postal_code", "agency_id", "relationship_type"],
-    notNull: ["postal_code", "agency_id", "relationship_type"],
-  },
-  build_page_payload: {
-    columns: [
-      "path",
-      "page_type",
-      "entity_id",
-      "payload",
-      "content_hash",
-      "content_updated_at",
-      "generated_at",
-    ],
-    notNull: ["path", "page_type", "payload"],
-    uniqueColumnSets: [["path"]],
   },
   civil_case_links: {
     columns: [
@@ -244,29 +242,6 @@ const requiredTables = {
     notNull: ["id", "name", "slug"],
     uniqueColumnSets: [["slug"]],
   },
-  discipline: {
-    columns: [
-      "id",
-      "personnel_id",
-      "licensing_authority_id",
-      "document_url",
-      "allegation",
-      "violation",
-      "finding",
-      "chief_action",
-      "sanction",
-      "action",
-      "effective_date",
-      "expiration_date",
-      "case_number",
-    ],
-    notNull: ["id", "action", "personnel_id", "licensing_authority_id"],
-  },
-  discipline_agency_personnel: {
-    columns: ["id", "discipline_id", "agency_personnel_id"],
-    notNull: ["id", "discipline_id", "agency_personnel_id"],
-    uniqueColumnSets: [["discipline_id", "agency_personnel_id"]],
-  },
   authority_license: {
     columns: ["id", "licensing_authority_id", "name"],
     notNull: ["id", "licensing_authority_id", "name"],
@@ -283,8 +258,41 @@ const requiredTables = {
     uniqueColumnSets: [["personnel_id", "authority_license_id"]],
   },
   license_action: {
-    columns: ["id", "license_id", "action", "action_date", "status"],
-    notNull: ["id", "license_id", "action"],
+    columns: [
+      "id",
+      "license_id",
+      "action",
+      "action_date",
+      "status",
+      "labels",
+      "case_number",
+      "document_url",
+      "end_date",
+      "allegation",
+      "violation",
+      "finding",
+      "chief_action",
+      "sanction",
+    ],
+    notNull: ["id", "license_id", "action", "labels"],
+  },
+  licensing_authority_explanation: {
+    columns: [
+      "id",
+      "licensing_authority_id",
+      "heading",
+      "body",
+      "citations",
+      "sort_order",
+    ],
+    notNull: [
+      "id",
+      "licensing_authority_id",
+      "heading",
+      "body",
+      "citations",
+      "sort_order",
+    ],
   },
   licensing_authority: {
     columns: ["id", "name", "abbreviation", "website", "location_path_id"],
@@ -308,18 +316,6 @@ const requiredTables = {
     columns: ["location_path_id", "boundary"],
     notNull: ["location_path_id", "boundary"],
     uniqueColumnSets: [["location_path_id"]],
-  },
-  location_path_closure: {
-    columns: [
-      "ancestor_location_path_id",
-      "descendant_location_path_id",
-      "depth",
-    ],
-    notNull: [
-      "ancestor_location_path_id",
-      "descendant_location_path_id",
-      "depth",
-    ],
   },
   personnel: {
     columns: [
@@ -348,6 +344,74 @@ const requiredTables = {
       "sponsor_instructor",
     ],
     notNull: ["id", "personnel_id", "name"],
+  },
+  // Intake views (20261122000000_site_public_counts.sql) that supply the
+  // public staff and civil-case counts. View columns report as nullable, so
+  // only their presence is checked.
+  site_agency_personnel_employment: {
+    columns: [
+      "agency_personnel_id",
+      "agency_id",
+      "personnel_id",
+      "employment_status",
+    ],
+  },
+  site_agency_count: {
+    columns: [
+      "agency_id",
+      "assignment_count",
+      "current_assignment_count",
+      "former_assignment_count",
+      "unknown_assignment_count",
+      "current_personnel_count",
+      "personnel_count",
+      "former_personnel_count",
+      "unknown_personnel_count",
+    ],
+  },
+  site_federal_agency_count: {
+    columns: ["federal_agency_id", "current_personnel_count"],
+  },
+  site_personnel_state_count: {
+    columns: ["state_location_path_id", "state_path", "listed_personnel_count"],
+  },
+  site_personnel_count: {
+    columns: ["personnel_id", "civil_case_count", "open_civil_case_count"],
+  },
+  // Intake view (20261122200000_site_personnel_headline_assignment.sql) that
+  // names the assignment a personnel page uses as the person's agency.
+  site_personnel_headline_assignment: {
+    columns: [
+      "personnel_id",
+      "agency_personnel_id",
+      "agency_id",
+      "title",
+      "badge_number",
+      "employment_status",
+      "end_date",
+      "headline_basis",
+    ],
+  },
+  // Intake view (20261214000000_license_action_details.sql) that lists each
+  // license action with a case number, document or decision detail once, with
+  // every license of the person it is on.
+  site_licensing_authority_license_action: {
+    columns: [
+      "licensing_authority_id",
+      "personnel_id",
+      "id",
+      "license_types",
+      "action",
+      "action_date",
+      "end_date",
+      "case_number",
+      "document_url",
+      "allegation",
+      "violation",
+      "finding",
+      "chief_action",
+      "sanction",
+    ],
   },
   review_links: {
     columns: ["id", "review_id", "title", "url", "civil_case_id"],
@@ -426,10 +490,20 @@ const validate = async () => {
     const columnRows = (
       await client.query(
         `
-          select table_name, column_name, is_nullable
-          from information_schema.columns
-          where table_schema = 'public'
-            and table_name = any($1)
+          select
+            table_class.relname as table_name,
+            attribute.attname as column_name,
+            case when attribute.attnotnull then 'NO' else 'YES' end as is_nullable
+          from pg_attribute attribute
+          join pg_class table_class
+            on table_class.oid = attribute.attrelid
+          join pg_namespace namespace
+            on namespace.oid = table_class.relnamespace
+          where namespace.nspname = 'public'
+            and table_class.relkind in ('r', 'v', 'm')
+            and attribute.attnum > 0
+            and not attribute.attisdropped
+            and table_class.relname = any($1)
         `,
         [tableNames],
       )
@@ -462,6 +536,8 @@ const validate = async () => {
           where namespace.nspname = 'public'
             and table_class.relname = any($1)
             and index_info.indisunique
+            -- A partial index enforces uniqueness only for some rows.
+            and index_info.indpred is null
           group by table_class.relname, index_class.relname
         `,
         [tableNames],

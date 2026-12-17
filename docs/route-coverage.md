@@ -1,11 +1,8 @@
 # Accounting for missing URLs
 
-`npm run validate:redirects` compares the prior sitemap with the current build.
-Every prior URL must be a current route, redirect to a current terminal route,
-or appear in the repository's `route-absences.json` list.
+The redirect build (`scripts/build-redirects.mjs`) compares the sitemap of `www` with the pages of a new build. Every URL on `www` must be a page in the new build, redirect to one, or have a listed reason to return 404.
 
-For a reviewed URL that is absent from the intake data, add its exact path and
-reason to that list. For example (illustrative only):
+`route-absences.json` lists the URLs that are left out on purpose. For a reviewed URL that the new build will not have, add its exact path and the reason. For example (illustrative only):
 
 ```json
 [
@@ -16,19 +13,10 @@ reason to that list. For example (illustrative only):
 ]
 ```
 
-An entry permits the existing normal 404 response. It does not generate a page,
-redirect, or 410 response, declare permanent removal, or promise when a profile
-will return. Keep absent URLs out of the new sitemap and internal links.
+A listed URL returns the normal 404 page and gets no redirect, even if it had one before. The entry does not generate a page, declare permanent removal, or promise when a profile will return. Keep absent URLs out of the new sitemap and internal links.
 
-List each exact URL, including any absent child pages. Entries do not cover
-prefixes or wildcards. A current route or redirect takes precedence if the
-profile returns; the old absence entry can then be removed.
+List each exact URL, including absent child pages. Entries do not cover prefixes or wildcards. When the page returns, it is served and the old entry can be removed.
 
-Add actual reviewed URLs from the prior/current sitemap comparison, not guessed
-identities or every missing path automatically. An
-unlisted gap still fails the check. A redirect to a missing page or another
-redirect still fails even if an absence entry exists.
+Add only reviewed URLs from a sitemap comparison. A URL with no page, no redirect and no reason fails the redirect build by name, and the production deploy stops before it uploads anything.
 
-For local checks, set `PRIOR_SITEMAP` to a saved prior sitemap path. Without it,
-the checker uses the production sitemap. This check accounts for expected route
-coverage; it does not verify deployed HTTP responses.
+To see the comparison for the build in `dist/` without writing anything, run `npm run redirects:build -- <commit> --derive` with the commit in `.release/id`. The result is saved in `.release/redirect-build/`.

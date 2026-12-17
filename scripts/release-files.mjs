@@ -57,7 +57,7 @@ if (mode === "--verify") {
 }
 inventory.update(JSON.stringify(source) + "\n");
 visit("dist");
-visit(".release/data");
+visit(".release/build");
 const digest = inventory.digest("hex");
 if (mode === "--record") writeFileSync(".release/files.sha256", digest);
 else if (digest !== readFileSync(".release/files.sha256", "utf8"))

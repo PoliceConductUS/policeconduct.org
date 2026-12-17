@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { createIndex, close } from "pagefind";
+import { forwardHost } from "./helpers/forward-host.mjs";
+
+const RELEASE_ORIGIN = "https://abc1234.release.policeconduct.org";
+
+// A forwarded request still in flight must finish before the test ends, or
+// Playwright charges its "Test ended" error to the next test in the worker.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
 
 // Serve this checkout behind production URLs. Every external request is
 // intercepted: these tests cannot reach Google or submit an actual form.
@@ -32,6 +41,17 @@ async function visitSite(page, baseURL, url, options = {}) {
       },
     };
   });
+  const forwarded = [
+    "https://policeconduct.org",
+    "https://www.policeconduct.org",
+    "https://preview.example.org",
+    RELEASE_ORIGIN,
+    baseURL,
+  ].map((origin) => new URL(origin).hostname);
+  for (const hostname of forwarded) {
+    await forwardHost(page, baseURL, `https://${hostname}`);
+  }
+  // Registered last, so it runs first and falls back to forwardHost.
   await page.route("**/*", async (route) => {
     const request = route.request();
     const requested = new URL(request.url());
@@ -63,17 +83,8 @@ async function visitSite(page, baseURL, url, options = {}) {
       });
       return;
     }
-    if (
-      requested.hostname === "policeconduct.org" ||
-      requested.hostname === "www.policeconduct.org" ||
-      requested.hostname === "preview.example.org" ||
-      requested.origin === new URL(baseURL).origin
-    ) {
-      const response = await page.request.fetch(
-        new URL(requested.pathname + requested.search, baseURL).href,
-        { method: request.method() },
-      );
-      await route.fulfill({ response });
+    if (forwarded.includes(requested.hostname)) {
+      await route.fallback();
       return;
     }
     await route.abort();
@@ -132,6 +143,7 @@ for (const origin of [
   "http://www.policeconduct.org",
   "https://preview.example.org",
   "https://policeconduct.org:444",
+  RELEASE_ORIGIN,
   "local",
 ]) {
   test(`does not collect or load Google on ${origin}`, async ({
@@ -643,13 +655,13 @@ test("advanced consent remembers choices and withdrawal keeps advertising denied
     "https://policeconduct.org/about/contact/",
     { keepConsentOpen: true },
   );
-  const panel = page.getByRole("dialog", { name: "Manage cookie settings" });
+  const panel = page.getByRole("dialog", { name: "Your privacy choices" });
   const decline = page.getByRole("button", {
     name: "Decline all",
     exact: true,
   });
   const settings = page.getByRole("button", {
-    name: "Cookie settings",
+    name: "Your privacy choices",
     exact: true,
   });
   await expect(panel).toBeVisible();
@@ -747,7 +759,7 @@ test("unavailable choice storage defaults to denied and reports unsaved acceptan
     { keepConsentOpen: true },
   );
   await expect(
-    page.getByRole("dialog", { name: "Manage cookie settings" }),
+    page.getByRole("dialog", { name: "Your privacy choices" }),
   ).toBeVisible();
   expect(
     analytics.commands.find((entry) => entry[0] === "consent")[2]
@@ -803,6 +815,47 @@ test("advertising opt-in is independent, persists and can be withdrawn", async (
     "denied",
     "denied",
   ]);
+  const flags = await page.evaluate(
+    () =>
+      Array.from(window.dataLayer)
+        .filter(
+          (entry) => entry[0] === "set" && "allow_google_signals" in entry[1],
+        )
+        .at(-1)[1],
+  );
+  expect(flags).toEqual({
+    allow_ad_personalization_signals: false,
+    allow_google_signals: false,
+  });
+});
+
+test("a Global Privacy Control signal keeps advertising off", async ({
+  page,
+  baseURL,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "globalPrivacyControl", {
+      get: () => true,
+    }),
+  );
+  await visitSite(page, baseURL, "https://policeconduct.org/about/contact/", {
+    keepConsentOpen: true,
+  });
+  await expect(page.locator("[data-advertising-enabled]")).toBeDisabled();
+  await expect(page.locator("[data-gpc-note]")).toBeVisible();
+  await page.locator('[data-analytics-choice="granted"]').click();
+  const latest = await page.evaluate(
+    () =>
+      Array.from(window.dataLayer)
+        .filter((entry) => entry[0] === "consent")
+        .at(-1)[2],
+  );
+  expect(latest).toEqual({
+    analytics_storage: "granted",
+    ad_storage: "denied",
+    ad_user_data: "denied",
+    ad_personalization: "denied",
+  });
   const flags = await page.evaluate(
     () =>
       Array.from(window.dataLayer)

@@ -19,10 +19,10 @@ test("agency arrest loader uses the imported agency profile without summing pers
     await import("../../src/lib/data/arrest-profiles");
   const {
     rows: [row],
-  } =
-    await client.query(`select profile.*, a.name, lp.path || a.slug || '/' href
+  } = await client.query(`select profile.*, a.name, page.path href
     from public.agency_arrest_profile profile join public.agency a on a.id=profile.agency_id
-    join public.location_path lp on lp.location_path_id=a.location_path_id
+    left join public.page_path page on page.page_type='agency' and page.entity_kind='Agency'
+      and page.entity_id=a.id and page.status='published'
     where a.slug='irving-police-department-049f9a'`);
   expect(row).toBeDefined();
   const profiles = await loadArrestProfilesForAgency(row.agency_id);
@@ -36,10 +36,11 @@ test("agency arrest loader uses the imported agency profile without summing pers
   });
   expect(await loadArrestProfilesForAgency("no-such-agency")).toEqual([]);
 });
-test("Irving agency page omits the deferred arrest display", async ({
+test("Irving agency page shows a beat map without the deferred full arrest display", async ({
   page,
 }) => {
   await page.goto("/tx/dallas-county/irving/irving-police-department-049f9a/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Irving");
   await expect(page.locator("#arrest-records")).toHaveCount(0);
+  await expect(page.locator("[data-arrest-beat-map]")).toBeVisible();
 });

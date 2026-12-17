@@ -1,122 +1,178 @@
+## Purpose
+
+Define how each build reaches its hosts: the production commit folder and the preview host folders, promotion through the production `current` key, exact-folder routing for preview and release hosts, pages the daily job replaces in their folder, crawl rules for non-production hosts, and the lifetime of releases and previews.
+
 ## ADDED Requirements
 
-### Requirement: Immutable per-build folders with pointer promotion
+### Requirement: Builds have a production commit folder or a preview host folder
 
-The system SHALL publish each build to an immutable folder and select the live
-production build via a pointer, without mutating previously published builds.
+The system SHALL name public production folders by full commit and public preview folders by host label. Private build artifacts SHALL remain keyed by commit. Builds SHALL write only their build-owned prefixes and record the data version they read.
 
-#### Scenario: Publishing a production build
+#### Scenario: Folder layout
 
-- **WHEN** a merge commit to main is built
-- **THEN** its output is written to an immutable `builds/<sha>/` prefix
-- **AND** previously published `builds/<sha>/` folders are left unchanged
+- **WHEN** a release uploads
+- **THEN** site files go to `<folder>/`, where the folder is the commit for production or the host label for preview and build artifacts for the daily job go to `builds/<commit>/build/`
+- **AND** `builds/<commit>/build/release.json`, holding `commit`, `branch`, `pr` and `dataVersion`, is uploaded last as the completion marker
 
-#### Scenario: Promoting a build
+#### Scenario: The build uploads no data
 
-- **WHEN** a build is promoted
-- **THEN** a single pointer update makes the apex domain serve that build
-- **AND** no CloudFront invalidation is required for the change to take effect
+- **WHEN** a release uploads
+- **THEN** no page data, roster or alias file is uploaded to any bucket
 
-#### Scenario: Rolling back
+#### Scenario: Unclean tree or other branch
 
-- **WHEN** a previously promoted build id is promoted again
-- **THEN** the apex domain serves that earlier build immediately
+- **WHEN** the working tree has uncommitted or untracked changes, or a `prod` deploy runs from a branch other than `main`
+- **THEN** the deploy stops before building
 
-### Requirement: Per-request folder routing for prod and previews
+#### Scenario: Release ID is the commit
 
-A single CloudFront Function SHALL resolve which folder serves a request — the
-production pointer for the apex domain and the PR label for preview hosts — from
-one distribution and bucket.
+- **WHEN** a commit is deployed
+- **THEN** its release ID is the full 40-character commit
 
-#### Scenario: Apex request
+#### Scenario: Redeploying a commit against newer data
 
-- **WHEN** a request arrives for the apex domain
-- **THEN** the router serves the folder named by the production pointer
-- **AND** the viewer-facing URL is unchanged (no folder prefix is exposed)
+- **WHEN** a commit that already has a release folder is deployed again
+- **THEN** the new build uploads into the same `<folder>/` and `builds/<commit>/build/` prefixes
+- **AND** files the new build changed are replaced
+- **AND** files the new build no longer produces are removed from those two prefixes only
+- **AND** `release.json` is uploaded last
 
-#### Scenario: Build request by id
+#### Scenario: PR builds stay in the preview buckets
 
-- **WHEN** a request arrives for `<id>.builds.<domain>` (`<id>` = `pr-<n>` or a sha)
-- **THEN** the router serves that build's `builds/<id>/` folder
-- **AND** the router rejects a host label that is not `^[a-z0-9-]+$`
+- **WHEN** a deploy runs for any environment other than `prod`
+- **THEN** it uploads only to the preview site bucket and the preview release data bucket
 
-#### Scenario: Per-build redirect on any host
+#### Scenario: Data version recorded
 
-- **WHEN** a request path matches that build's redirect map
-- **THEN** the router returns a 301 to the mapped path
-- **AND** this holds on the apex and on every `<id>.builds.<domain>` host, so no
-  host returns 404 for a mapped legacy URL
+- **WHEN** a release builds
+- **THEN** the build reads the data version once: the `version` of the newest row in `public.data_mutation_applied`, which is the one row that no row names as `previous_version`
+- **AND** every built page renders it as `data-data-version` on `<html>`, next to `data-release-id`
+- **AND** `.release/source.json` and `builds/<commit>/build/release.json` record the same value as `dataVersion`
 
-### Requirement: Every prior URL has an explicit disposition
+#### Scenario: Data version cannot be read
 
-The coverage check SHALL require every prior sitemap URL to exist in the current
-sitemap, redirect directly to a terminal current route, or have an exact path and
-nonempty reason in `route-absences.json`. Missing intake data SHALL NOT imply
-permanent removal. Recorded absences permit the existing 404 response without
-creating redirects, pages, or 410 responses.
+- **WHEN** `public.data_mutation_applied` is missing, has no row that no other row names as `previous_version`, or has more than one such row
+- **THEN** the build stops with an error and no page is built with a fallback value
 
-#### Scenario: Personnel not populated by intake
+#### Scenario: Resuming an interrupted upload
 
-- **WHEN** a missing prior personnel URL has an explicit absence entry
-- **THEN** the coverage check passes for that URL and counts it as absent (404)
-- **AND** no return date or permanent-removal status is inferred
+- **WHEN** `npm run deploy -- <environment> --skip-build` reruns with the same build
+- **THEN** the upload sends only files that differ and ends with the folder equal to that build
 
-#### Scenario: Unaccounted gap
+### Requirement: One folder holds everything a host serves
 
-- **WHEN** a prior URL is missing without a redirect or exact absence entry
-- **THEN** the coverage check fails
-- **AND** an entry for a parent or another personnel URL does not cover the gap
+`<folder>/` SHALL hold the built pages and assets, the pages the daily job replaced and the redirect files, each at the file name the router asks for. Nothing a host serves SHALL be recorded outside that folder, except the production `current` key. Adding or removing a PR or release SHALL need no infrastructure change.
 
-#### Scenario: Profile returns
+#### Scenario: One read per request
 
-- **WHEN** a previously absent URL is present in the current sitemap
-- **THEN** it counts as a current route even if its absence entry remains
+- **WHEN** a path is requested from the folder a host serves
+- **THEN** CloudFront reads one file, `<folder>/<file name>`, and answers 404 when it does not exist
 
-#### Scenario: Invalid redirect or absence list
+#### Scenario: The daily job replaces a page
 
-- **WHEN** a redirect has a missing or nonterminal destination, or the absence
-  list is missing, malformed, or contains an invalid entry
-- **THEN** the coverage check fails
+- **WHEN** the daily job writes a page at a built page's file name
+- **THEN** the host serves the new page
+- **AND** S3 keeps the replaced page as an earlier version of the file
 
-#### Scenario: Deployment coverage gate
+### Requirement: A rebuild replaces the folder
 
-- **WHEN** preview sync or production incremental deployment runs, including
-  standalone preview sync and production `--skip-build`
-- **THEN** `npm run validate:redirects` runs after the build (when requested) and
-  the output directory check
-- **AND** a failed check stops deployment before any S3 write, redirect-store
-  publication, or CloudFront invalidation
+A rebuild of a commit SHALL make `<folder>/` equal to the new build plus its redirects. It MAY drop pages the daily job replaced. It SHALL NOT write, delete or read `builds/<commit>/data/` in the release data bucket.
 
-### Requirement: Non-canonical hosts are not indexed
+#### Scenario: Rebuild of a release the daily job changed
 
-The system SHALL suppress search-engine indexing of non-canonical build hosts at
-the CDN response layer, not in the built HTML, because a build is served
-unchanged on both the canonical apex and the build hosts.
+- **WHEN** a commit whose folder holds replaced pages is deployed again
+- **THEN** those pages are the newly built ones until the daily job runs again
+- **AND** every object under `builds/<commit>/data/` is unchanged
 
-#### Scenario: Response on a build subdomain
+#### Scenario: Redirects after a rebuild
 
-- **WHEN** a response is served for a `<id>.builds.<domain>` host
+- **WHEN** the upload of a rebuild removed the folder's redirect files
+- **THEN** the same deploy writes the redirect set again before it publishes
+
+### Requirement: Promotion moves a pointer
+
+Production promotion SHALL check the completed release, copy its `404.html` to the bucket root, write `current` with the store ETag, and invalidate CloudFront. Preview deployment SHALL publish under its host's folder and invalidate the preview distribution without writing a selection key.
+
+#### Scenario: Earlier release promoted
+
+- **WHEN** an earlier complete release is promoted
+- **THEN** the production `current` key names that release
+
+#### Scenario: Preview redeployed
+
+- **WHEN** a named preview is redeployed
+- **THEN** its host folder equals the new build and its redirects
+
+#### Scenario: Incomplete release or release from before the storage split
+
+- **WHEN** promotion is asked for a release that has no `builds/<commit>/build/release.json`
+- **THEN** it stops before changing the `current` key or any file
+
+### Requirement: The router selects one folder per host
+
+The apex and canonical host SHALL use the production `current` key when serving production content. The apex SHALL redirect to the canonical hostname when they differ. Preview and release hosts SHALL map the hostname label directly to the folder with that exact name. Terraform SHALL publish only wildcard DNS and CloudFront aliases for preview and release hosting. Folder selection for preview and release hosts SHALL use zero KVS lookups.
+
+#### Scenario: Preview root
+
+- **WHEN** a request arrives for `gfn.preview.<domain>/`
+- **THEN** the selected folder is `gfn` in the preview bucket, and the default object is `gfn/index.html`
+- **AND** absent or stale preview selection keys have no effect
+
+#### Scenario: Release root
+
+- **WHEN** a request arrives for `<folder>.release.<domain>/`
+- **THEN** the selected folder is the exact label in the site bucket, and the default object is `<folder>/index.html`
+- **AND** a shorter label does not select a longer folder name
+
+#### Scenario: Unsafe path or unknown host
+
+- **WHEN** the request has an invalid label, unknown host, or unsafe or reserved path
+- **THEN** the router returns 404
+
+### Requirement: Replaced pages stay with their release
+
+A page the daily job replaced SHALL serve wherever its folder is served: on the apex and canonical host while `current` names its release, and on the release host whose label names its folder. Promotion SHALL NOT copy pages between releases.
+
+#### Scenario: New release promoted
+
+- **WHEN** a new release is promoted
+- **THEN** pages on the canonical host are that release's built pages until the daily job replaces them
+
+#### Scenario: Earlier release promoted again
+
+- **WHEN** an earlier release is promoted again
+- **THEN** its own replaced pages serve again
+
+### Requirement: Non-production hosts are not indexed
+
+The system SHALL send `X-Robots-Tag: noindex, nofollow` on every preview distribution response except `/api/*` and SHALL answer `/robots.txt` with deny-all on every named preview and release host.
+
+#### Scenario: Preview distribution response
+
+- **WHEN** a page, a redirect or a 404 is served by the preview distribution
 - **THEN** it carries `X-Robots-Tag: noindex, nofollow`
 
-#### Scenario: Response on the apex
+#### Scenario: robots.txt on a non-production host
 
-- **WHEN** a response is served for the apex domain
-- **THEN** it does not carry a `noindex` robots directive
+- **WHEN** `/robots.txt` is requested on a named preview or release host
+- **THEN** the router returns a deny-all `robots.txt`
 
-### Requirement: Incremental rendering against the previous build
+#### Scenario: Production host
 
-The build SHALL re-render only pages whose content changed since the previously
-promoted build, reusing unchanged pages from that build.
+- **WHEN** a response is served for the canonical host
+- **THEN** it carries no `noindex` directive
 
-#### Scenario: Small data change
+### Requirement: Releases are kept and previews end with their PR
 
-- **WHEN** a build runs after a change affecting a subset of pages
-- **THEN** only pages whose `content_hash` differs from the previous build's
-  manifest are re-rendered
-- **AND** unchanged pages are carried forward from the previous build folder
-- **AND** the published build is identical to a full build of the same commit
+Production releases SHALL remain in the site bucket. Closing a PR SHALL remove only the exact public `pr-<N>/` folder from the preview environment. The cleanup SHALL invalidate the preview distribution. Shared private commit data SHALL remain available.
 
-#### Scenario: No previous build
+#### Scenario: PR closes
 
-- **WHEN** no previous build manifest is available
-- **THEN** a full build is performed
+- **WHEN** PR 12 closes
+- **THEN** the public `pr-12/` folder is removed and nothing it served remains
+- **AND** `pr-123/`, other preview folders, private commit data and production remain untouched
+
+#### Scenario: Cleanup retries
+
+- **WHEN** the cleanup runs again after a partial failure
+- **THEN** it removes the remaining objects in that folder

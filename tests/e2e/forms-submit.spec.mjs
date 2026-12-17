@@ -1,4 +1,6 @@
 import { test, expect } from "./page-fixture";
+import { createHash } from "node:crypto";
+import { forwardHost } from "./helpers/forward-host.mjs";
 
 const verificationInstructions =
   "We received your submission. Check your email and open the link within 15 minutes to confirm your email address. Please contact hello@policeconduct.org if you need help.";
@@ -166,6 +168,12 @@ async function installRecaptchaMock(page) {
 }
 
 test.describe("form submissions", () => {
+  // A forwarded request still in flight must finish before the test ends, or
+  // Playwright charges its "Test ended" error to the next test in the worker.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
   for (const form of forms) {
     test(`success › ${form.formName} stays on-page and shows verification instructions`, async ({
       page,
@@ -237,16 +245,72 @@ test.describe("form submissions", () => {
         .locator("html")
         .getAttribute("data-release-id");
       expect(releaseId).toBeTruthy();
-      expect(submitted.request().postDataJSON().releaseId).toBe(releaseId);
+      const dataVersion = await page
+        .locator("html")
+        .getAttribute("data-data-version");
+      expect(dataVersion).toBeTruthy();
+      expect(submitted.request().postDataJSON()).toMatchObject({
+        releaseId,
+        dataVersion,
+      });
+      expect(submitted.request().headers()["x-amz-content-sha256"]).toBe(
+        createHash("sha256")
+          .update(submitted.request().postDataBuffer())
+          .digest("hex"),
+      );
       await expect(page).toHaveURL(new RegExp(`${originalPathname}$`));
       const success = formLocator.locator("[data-form-submit-success]");
       await expect(success).toBeVisible();
+      await expect(success).toBeFocused();
       await expect(success).toContainText(verificationInstructions);
       await expect(success).not.toContainText("submissionId");
       await expect(success.locator("[data-submission-id]")).toHaveCount(0);
       await expect(
         formLocator.locator("[data-form-submit-error]"),
       ).toBeHidden();
+
+      await success.locator("[data-dismiss-submit-success]").click();
+      await expect(
+        formLocator.locator(
+          ':is(input, select, textarea):not([tabindex="-1"]):focus',
+        ),
+      ).toHaveCount(1);
+    });
+  }
+
+  for (const [attribute, field] of [
+    ["data-release-id", "releaseId"],
+    ["data-data-version", "dataVersion"],
+  ]) {
+    test(`success › contact is sent without ${field} when the page has no ${attribute}`, async ({
+      page,
+    }) => {
+      await installRecaptchaMock(page);
+      await page.route("**/api/forms/submit", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ verificationPending: true }),
+        }),
+      );
+      await page.goto("/about/contact/");
+      const formLocator = page.locator('form[name="contact"]');
+      await fillRequiredFields(formLocator, "contact");
+      await page
+        .locator("html")
+        .evaluate((html, name) => html.removeAttribute(name), attribute);
+
+      const [submitted] = await Promise.all([
+        page.waitForRequest("**/api/forms/submit"),
+        formLocator.locator('button[type="submit"]').press("Enter"),
+      ]);
+
+      const sent = submitted.postDataJSON();
+      expect(sent.formName).toBe("contact");
+      expect(sent).not.toHaveProperty(field);
+      await expect(
+        formLocator.locator("[data-form-submit-success]"),
+      ).toBeVisible();
     });
   }
 
@@ -393,5 +457,79 @@ test.describe("form submissions", () => {
     expect(calls[0]).toMatchObject({
       message: "Issue reported from: /about/contact/",
     });
+  });
+
+  test("feedback › release host has no Sentry", async ({ page, baseURL }) => {
+    const releaseOrigin = "https://abc1234.release.policeconduct.org";
+    const sentryRequests = [];
+    await installRecaptchaMock(page);
+    await forwardHost(page, baseURL, releaseOrigin);
+    // Registered last, so it runs first: record Sentry, answer the form API,
+    // and keep every other external request off the network.
+    await page.route("**/*", async (route) => {
+      const requested = new URL(route.request().url());
+      if (
+        requested.pathname.includes("/envelope/") ||
+        requested.hostname.endsWith(".sentry.io")
+      ) {
+        sentryRequests.push(requested.href);
+        await route.abort();
+        return;
+      }
+      if (requested.origin === releaseOrigin) {
+        if (requested.pathname === "/api/forms/submit") {
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Mocked submission failure." }),
+          });
+          return;
+        }
+        await route.fallback();
+        return;
+      }
+      await route.abort();
+    });
+
+    await page.goto(`${releaseOrigin}/`);
+    expect(
+      await page.evaluate(() => typeof window.__IPC_SENTRY_FEEDBACK__),
+    ).toBe("undefined");
+
+    // Two footer links carry this name; the last is the one below the address.
+    await page
+      .getByRole("link", { name: "Report a site issue" })
+      .last()
+      .click();
+    await expect(page).toHaveURL(`${releaseOrigin}/about/contact/`);
+
+    const formLocator = page.locator('form[name="contact"]');
+    await expect(formLocator).toBeVisible();
+    await fillRequiredFields(formLocator, "contact");
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url() === `${releaseOrigin}/api/forms/submit` &&
+          response.request().method() === "POST",
+      ),
+      formLocator.locator('button[type="submit"]').press("Enter"),
+    ]);
+    await expect(formLocator.locator("[data-form-submit-error]")).toBeVisible();
+
+    expect(sentryRequests).toEqual([]);
+  });
+
+  test("feedback › www keeps Sentry", async ({ page, baseURL }) => {
+    const wwwOrigin = "https://www.policeconduct.org";
+    await forwardHost(page, baseURL, wwwOrigin);
+    await page.route(
+      (url) => url.hostname !== new URL(wwwOrigin).hostname,
+      (route) => route.abort(),
+    );
+
+    await page.goto(`${wwwOrigin}/`);
+    await expect
+      .poll(() => page.evaluate(() => typeof window.__IPC_SENTRY_FEEDBACK__))
+      .toBe("object");
   });
 });

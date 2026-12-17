@@ -12,7 +12,6 @@ import { buildCoverageReport, renderCoverageReportMarkdown } from "./report.js";
 const fakeClient = ({
   stateRows,
   hasFederalParent = true,
-  hasPagePayload = true,
   federalHeld = 0,
   published = 0,
   fingerprint = {
@@ -24,9 +23,6 @@ const fakeClient = ({
   query: async (sql, params) => {
     if (sql.includes("information_schema.columns")) {
       return { rows: hasFederalParent && params[1] ? [{ "?column?": 1 }] : [] };
-    }
-    if (sql.includes("information_schema.tables")) {
-      return { rows: hasPagePayload ? [{ "?column?": 1 }] : [] };
     }
     if (sql.includes("current_database()")) {
       return {
@@ -46,7 +42,11 @@ const fakeClient = ({
     if (sql.includes("parent_federal_agency_id is not null")) {
       return { rows: [{ held: federalHeld }] };
     }
-    if (sql.includes("build_page_payload")) {
+    if (
+      sql.includes("from public.page_path") &&
+      sql.includes("status = 'published'") &&
+      sql.includes("page_type = 'agency'")
+    ) {
       return { rows: [{ published }] };
     }
     throw new Error(`unexpected query: ${sql}`);
@@ -350,16 +350,36 @@ test("missing optional columns become recorded limitations, not crashes", async 
   const measurement = await measure({
     stateRows: [{ code: "TX", held: 10 }],
     hasFederalParent: false,
-    hasPagePayload: false,
   });
 
   assert.equal(measurement.federalHeld, null);
-  assert.equal(measurement.projectedAgencyPages, null);
-  assert.equal(measurement.limitations.length, 2);
+  assert.equal(measurement.limitations.length, 1);
   assert.match(measurement.limitations[0].consequence, /inflate the numerator/);
-  assert.match(
-    measurement.limitations[1].consequence,
-    /not the same as projected/,
+});
+
+test("the published agency count reads page_path and never build_page_payload", async () => {
+  const queries = [];
+  const client = fakeClient({
+    stateRows: [{ code: "TX", held: 10 }],
+    published: 7,
+  });
+  const recording = {
+    query: async (sql, params) => {
+      queries.push(sql);
+      return client.query(sql, params);
+    },
+  };
+  const measurement = await measureHeldAgencies(recording, {
+    now: new Date("2026-10-24T12:00:00.000Z"),
+  });
+
+  assert.equal(measurement.projectedAgencyPages, 7);
+  assert.ok(queries.some((sql) => sql.includes("from public.page_path")));
+  assert.ok(
+    queries.every(
+      (sql) =>
+        !sql.includes("build_page_payload") && !sql.includes("PAGE_PAYLOAD"),
+    ),
   );
 });
 
@@ -395,10 +415,7 @@ test("the rendered report names the store, the fingerprint and both denominators
   assert.match(markdown, /14,924 general-purpose agencies/);
   assert.match(markdown, /17,541 law enforcement agencies of all types/);
   // Held is not published.
-  assert.match(
-    markdown,
-    /2,800.*projection rows do not establish live publication/,
-  );
+  assert.match(markdown, /Published agency pages: \*\*2,800\*\*/);
   assert.match(
     markdown,
     /Federal agency records included in that total: \*\*11\*\*/,
@@ -431,6 +448,9 @@ test("state counts fold case and whitespace so one state cannot split into two r
       if (sql.includes("max(updated_at)")) {
         return { rows: [{ rows: 0, newest_updated_at: null }] };
       }
+      if (sql.includes("from public.page_path")) {
+        return { rows: [{ published: 0 }] };
+      }
       return { rows: [] };
     },
   };
@@ -439,4 +459,71 @@ test("state counts fold case and whitespace so one state cannot split into two r
   const grouping = seen.find((sql) => sql.includes("from public.agency\n"));
   assert.match(grouping, /upper\(btrim\(state\)\)/);
   assert.match(grouping, /group by upper\(btrim\(state\)\)/);
+});
+
+test("the untyped-source explanation names only the states it describes", async () => {
+  const virginiaOnly = universeGap(
+    await build({ stateRows: [{ code: "VA", held: 5 }] }),
+  );
+  assert.doesNotMatch(virginiaOnly.detail, /MN POST|DPSST/);
+  const minnesota = universeGap(
+    await build({ stateRows: [{ code: "MN", held: 394 }] }),
+  );
+  assert.match(minnesota.detail, /MN POST's productions/);
+  assert.doesNotMatch(minnesota.detail, /DPSST/);
+  const both = universeGap(
+    await build({
+      stateRows: [
+        { code: "MN", held: 394 },
+        { code: "OR", held: 10 },
+      ],
+    }),
+  );
+  assert.match(both.detail, /MN POST's productions.*, and Oregon's DPSST/);
+});
+
+test("the Texas reading note appears only with a classified Texas row", async () => {
+  const withoutTexas = renderCoverageReportMarkdown(
+    await build(
+      { stateRows: [{ code: "MN", held: 394 }] },
+      {
+        classification: [
+          classifiedState({
+            code: "MN",
+            held: 394,
+            generalPurposeHeld: 300,
+            allAgencyHeld: 390,
+          }),
+        ],
+      },
+    ),
+  );
+  assert.doesNotMatch(withoutTexas, /Read the Texas row/);
+  const withTexas = renderCoverageReportMarkdown(
+    await build(
+      { stateRows: [{ code: "TX", held: 2883 }] },
+      {
+        classification: [
+          classifiedState({
+            code: "TX",
+            held: 2883,
+            generalPurposeHeld: 1000,
+            allAgencyHeld: 1900,
+          }),
+        ],
+      },
+    ),
+  );
+  assert.match(withTexas, /Read the Texas row/);
+});
+
+test("a fingerprint without a newest updated_at fails the render", async () => {
+  const report = await build({
+    stateRows: [{ code: "VA", held: 5 }],
+    fingerprint: { rows: 0, newest_updated_at: null, oldest_created_at: null },
+  });
+  assert.throws(
+    () => renderCoverageReportMarkdown(report),
+    /missing newest_updated_at/,
+  );
 });

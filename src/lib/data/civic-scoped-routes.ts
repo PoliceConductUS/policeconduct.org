@@ -6,18 +6,26 @@ import type {
   CivicIndexLevel,
   CivicScopedTopicKind,
 } from "#src/lib/data/civic-index.js";
-import { hasCivicScopedTopicData } from "#src/lib/data/civic-index.js";
+
+const hasTopic = (location: LocationPagePayload, kind: CivicScopedTopicKind) =>
+  kind in location.topicPaths;
 
 export const loadStateScopedPaths = async () => {
   const locations = await loadLocationBuildPayloads();
   return locations
-    .filter(
-      (location) =>
-        location.level === "state" && (location.children?.length ?? 0) > 0,
-    )
+    .filter((location) => location.level === "state")
     .map((state) => ({
       params: { category: state.state },
     }));
+};
+
+export const loadStateListPaths = async () => {
+  const locations = await loadLocationBuildPayloads();
+  return locations
+    .filter(
+      (location) => location.level === "state" && location.listPath !== null,
+    )
+    .map((state) => ({ params: { category: state.state } }));
 };
 
 export const loadStateScopedPathsForTopic = async (
@@ -26,9 +34,7 @@ export const loadStateScopedPathsForTopic = async (
   const locations = await loadLocationBuildPayloads();
   return locations
     .filter(
-      (location) =>
-        location.level === "state" &&
-        hasCivicScopedTopicData(location.coverage, kind),
+      (location) => location.level === "state" && hasTopic(location, kind),
     )
     .map((state) => ({
       params: { category: state.state },
@@ -70,6 +76,21 @@ export const loadAdministrativeAreaScopedPaths = async () => {
     });
 };
 
+export const loadAdministrativeAreaListPaths = async () => {
+  const locations = await loadLocationBuildPayloads();
+  return locations
+    .filter(
+      (location) =>
+        location.level === "administrative_area" && location.listPath !== null,
+    )
+    .map((area) => {
+      const parts = getLocationParts(area, 2);
+      return {
+        params: { category: parts[0], administrativeArea: parts[1] },
+      };
+    });
+};
+
 export const loadAdministrativeAreaScopedPathsForTopic = async (
   kind: CivicScopedTopicKind,
 ) => {
@@ -77,8 +98,7 @@ export const loadAdministrativeAreaScopedPathsForTopic = async (
   return locations
     .filter(
       (location) =>
-        location.level === "administrative_area" &&
-        hasCivicScopedTopicData(location.coverage, kind),
+        location.level === "administrative_area" && hasTopic(location, kind),
     )
     .map((area) => {
       const parts = getLocationParts(area, 2);
@@ -107,15 +127,31 @@ export const loadPlaceScopedPaths = async () => {
     });
 };
 
+export const loadPlaceListPaths = async () => {
+  const locations = await loadLocationBuildPayloads();
+  return locations
+    .filter(
+      (location) => location.level === "place" && location.listPath !== null,
+    )
+    .map((place) => {
+      const parts = getLocationParts(place, 3);
+      return {
+        params: {
+          category: parts[0],
+          administrativeArea: parts[1],
+          place: parts[2],
+        },
+      };
+    });
+};
+
 export const loadPlaceScopedPathsForTopic = async (
   kind: CivicScopedTopicKind,
 ) => {
   const locations = await loadLocationBuildPayloads();
   return locations
     .filter(
-      (location) =>
-        location.level === "place" &&
-        hasCivicScopedTopicData(location.coverage, kind),
+      (location) => location.level === "place" && hasTopic(location, kind),
     )
     .map((place) => {
       const parts = getLocationParts(place, 3);

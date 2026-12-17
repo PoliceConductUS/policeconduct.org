@@ -5,10 +5,9 @@ import Pagination from "#src/components/Pagination.astro";
 import { formatShortDate } from "#src/lib/format.js";
 
 type AgencyReportSummary = {
-  canonicalPath?: string;
   incidentDate?: string | null;
   title: string;
-  url?: string;
+  url?: string | null;
 };
 
 const { currentPage, data, lastPage, pageReports } = Astro.props as {
@@ -21,33 +20,35 @@ const { currentPage, data, lastPage, pageReports } = Astro.props as {
 };
 
 const reportsIndexPath = `${data.agencyPath}reports/`;
-const reportHref = (report: AgencyReportSummary) => {
-  const href = report.canonicalPath || report.url;
-  if (!href) {
-    throw new Error(`Report ${report.title} is missing a canonical path.`);
-  }
-  return href;
-};
+const reportHref = (report: AgencyReportSummary) => report.url ?? null;
 ---
 
 <AgencyTopicPage
+  currentPage={currentPage}
   data={data}
   topicLabel="Reports"
   topicSlug="reports"
+  items={pageReports.flatMap((report) =>
+    report.url ? [{ href: report.url, name: report.title }] : [],
+  )}
   description={`${data.reportedReports.length.toLocaleString("en-US")} public reports connected to this agency, shared by the public.`}
 >
   <div class="recent-list">
-    {pageReports.map((report) => (
-      <a href={reportHref(report)}>
-        <span class="recent-list-title">{report.title}</span>
-        <span class="recent-list-meta">
-          Report
-          {report.incidentDate
-            ? ` · Incident ${formatShortDate(report.incidentDate)}`
-            : ""}
-        </span>
-      </a>
-    ))}
+    {pageReports.map((report) => {
+      const href = reportHref(report);
+      const meta = `Report${report.incidentDate ? ` · Incident ${formatShortDate(report.incidentDate)}` : ""}`;
+      return href ? (
+        <a href={href}>
+          <span class="recent-list-title">{report.title}</span>
+          <span class="recent-list-meta">{meta}</span>
+        </a>
+      ) : (
+        <div class="recent-list-text">
+          <span class="recent-list-title">{report.title}</span>
+          <span class="recent-list-meta">{meta}</span>
+        </div>
+      );
+    })}
   </div>
   {lastPage > 1 ? (
     <Pagination
@@ -56,8 +57,4 @@ const reportHref = (report: AgencyReportSummary) => {
       lastPage={lastPage}
     />
   ) : null}
-  <p class="civic-limit-note">
-    Reports reflect the submitter's account and linked public records.
-    Publication is not a court finding.
-  </p>
 </AgencyTopicPage>

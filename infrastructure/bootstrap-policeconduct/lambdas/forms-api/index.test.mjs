@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { RecaptchaEnterpriseServiceClient } from "@google-cloud/recaptcha-enterprise";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -12,6 +13,10 @@ process.env.DRAFTS_BUCKET = "test-drafts-bucket";
 process.env.DRAFTS_KMS_KEY_ID = "test-drafts-kms-key";
 process.env.EMAIL_VERIFICATION_FROM_ADDRESS = "noreply@mail.policeconduct.org";
 process.env.EMAIL_VERIFICATION_HMAC_SECRET = "test-hmac-secret";
+// Tests run as the production forms API unless they set another environment.
+process.env.FORMS_ORIGIN_ENVIRONMENT = "production";
+process.env.FORMS_API_VERSION = "0123456789abcdef0123456789abcdef01234567";
+process.env.RELEASE_DATA_BUCKET = "prod-roster";
 
 const { __testables, handler } = await import("./index.mjs");
 
@@ -214,29 +219,157 @@ test("a rejected write never reaches S3", async () => {
   }
 });
 
-test("an allowed origin still reaches the submit handler", async () => {
-  for (const origin of [
-    "https://www.policeconduct.org",
-    "https://policeconduct.org",
-    "https://pr-42.preview.policeconduct.org",
-  ]) {
-    const response = await handler(
-      apiEvent({
-        method: "POST",
-        path: "/forms/submit",
-        origin,
-        // No formName: submitForm's own validation answers, which proves the
-        // origin gate passed without needing a live reCAPTCHA assessment.
-        body: { recaptchaToken: "bogus", data: {} },
-      }),
-    );
+async function withOriginEnvironment(value, run) {
+  const previous = process.env.FORMS_ORIGIN_ENVIRONMENT;
+  if (value === undefined) delete process.env.FORMS_ORIGIN_ENVIRONMENT;
+  else process.env.FORMS_ORIGIN_ENVIRONMENT = value;
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete process.env.FORMS_ORIGIN_ENVIRONMENT;
+    else process.env.FORMS_ORIGIN_ENVIRONMENT = previous;
+  }
+}
 
-    assert.equal(response.statusCode, 400, `${origin} should reach submitForm`);
-    assert.equal(
-      JSON.parse(response.body).error,
-      "Missing required formName.",
+const RELEASE_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+// Each origin is checked under the environment of the forms API that serves it.
+const ALLOWED = {
+  production: [
+    "https://policeconduct.org",
+    "https://www.policeconduct.org",
+    "https://abc1234.release.policeconduct.org",
+    `https://${RELEASE_SHA}.release.policeconduct.org`,
+    "https://gfn.release.policeconduct.org",
+    // Hostnames are case-insensitive, as WWW. already is.
+    "https://ABC1234.RELEASE.POLICECONDUCT.ORG",
+  ],
+  preview: [
+    "https://pr-42.preview.policeconduct.org",
+    "https://gfn.preview.policeconduct.org",
+  ],
+};
+
+// Origins both environments refuse, besides UNTRUSTED_ORIGINS.
+const REFUSED_EVERYWHERE = [
+  "https://release.policeconduct.org",
+  "https://preview.policeconduct.org",
+  "https://a.b.release.policeconduct.org",
+  "https://a.b.preview.policeconduct.org",
+  "https://-abc.release.policeconduct.org",
+  "https://abc-.preview.policeconduct.org",
+  `https://${"a".repeat(64)}.release.policeconduct.org`,
+  "https://abc1234.release.policeconduct.org.evil.example",
+  "https://pr-1.preview.policeconduct.org.evil.example",
+  "http://abc1234.release.policeconduct.org",
+  "http://pr-42.preview.policeconduct.org",
+];
+
+const REFUSED = {
+  production: [...REFUSED_EVERYWHERE, ...ALLOWED.preview, ...UNTRUSTED_ORIGINS],
+  preview: [...REFUSED_EVERYWHERE, ...ALLOWED.production, ...UNTRUSTED_ORIGINS],
+};
+
+async function assertOriginAllowed(origin) {
+  // The Lambda echoes the origin as the URL parser serializes it.
+  const echoed = new URL(origin).origin;
+  const preflight = await handler(
+    apiEvent({ method: "OPTIONS", path: "/forms/submit", origin }),
+  );
+  assert.equal(preflight.statusCode, 204, `${origin} preflight`);
+  assert.equal(
+    preflight.headers["access-control-allow-origin"],
+    echoed,
+    `${origin} preflight echoes the origin`,
+  );
+
+  const response = await handler(
+    apiEvent({
+      method: "POST",
+      path: "/forms/submit",
       origin,
-    );
+      // No formName: submitForm's own validation answers, which proves the
+      // origin gate passed without needing a live reCAPTCHA assessment.
+      body: { recaptchaToken: "bogus", data: {} },
+    }),
+  );
+  assert.equal(response.statusCode, 400, `${origin} should reach submitForm`);
+  assert.equal(
+    JSON.parse(response.body).error,
+    "Missing required formName.",
+    origin,
+  );
+  assert.equal(response.headers["access-control-allow-origin"], echoed);
+}
+
+async function assertOriginRefused(origin) {
+  const label = `origin=${origin ?? "(absent)"}`;
+  for (const method of ["OPTIONS", "POST"]) {
+    for (const path of WRITE_ROUTES) {
+      const response = await handler(
+        apiEvent({
+          method,
+          path,
+          origin,
+          body:
+            method === "POST"
+              ? { formName: "contact", recaptchaToken: "bogus", data: {} }
+              : undefined,
+        }),
+      );
+      assert.equal(response.statusCode, 403, `${method} ${path} ${label}`);
+      assert.equal(
+        JSON.parse(response.body).error,
+        "Origin not allowed.",
+        `${method} ${path} ${label}`,
+      );
+      assert.equal(
+        response.headers?.["access-control-allow-origin"],
+        undefined,
+        `${method} ${path} ${label} carries no CORS header`,
+      );
+    }
+  }
+}
+
+test("an allowed origin still reaches the submit handler in its own environment", async () => {
+  for (const [environment, origins] of Object.entries(ALLOWED)) {
+    await withOriginEnvironment(environment, async () => {
+      for (const origin of origins) await assertOriginAllowed(origin);
+    });
+  }
+});
+
+test("each forms API refuses every origin outside its own environment", async () => {
+  for (const [environment, origins] of Object.entries(REFUSED)) {
+    await withOriginEnvironment(environment, async () => {
+      for (const origin of origins) await assertOriginRefused(origin);
+    });
+  }
+});
+
+test("a missing or unknown FORMS_ORIGIN_ENVIRONMENT fails every request", async () => {
+  for (const value of [undefined, "", "prod", "Production"]) {
+    await withOriginEnvironment(value, async () => {
+      for (const event of [
+        apiEvent({
+          method: "OPTIONS",
+          path: "/forms/submit",
+          origin: "https://www.policeconduct.org",
+        }),
+        apiEvent({
+          method: "POST",
+          path: "/forms/submit",
+          origin: "https://www.policeconduct.org",
+          body: { recaptchaToken: "bogus", data: {} },
+        }),
+        apiEvent({ method: "GET", path: "/forms/draft" }),
+      ]) {
+        await assert.rejects(handler(event), {
+          message: "Missing or unknown FORMS_ORIGIN_ENVIRONMENT",
+        });
+      }
+    });
   }
 });
 
@@ -250,6 +383,19 @@ test("same-origin GET reads are not gated on Origin", async () => {
 
   const status = await handler(apiEvent({ method: "GET", path: "/status/" }));
   assert.notEqual(status.statusCode, 403);
+});
+
+test("a path the API does not serve is 404 for every method and origin", async () => {
+  for (const path of ["/.env", "/api/.env", "/forms", "/forms/submit/x", "/"])
+    for (const method of ["GET", "POST", "PUT", "OPTIONS"])
+      for (const origin of [undefined, "https://www.policeconduct.org"]) {
+        const result = await handler(apiEvent({ method, path, origin }));
+        assert.equal(result.statusCode, 404, `${method} ${path}`);
+      }
+  const wrongMethod = await handler(
+    apiEvent({ method: "PUT", path: "/forms/submit" }),
+  );
+  assert.equal(wrongMethod.statusCode, 405);
 });
 
 test("path prefix /api is stripped before route matching", async () => {
@@ -309,7 +455,63 @@ test("personnel suggestions and edits reach normal reCAPTCHA validation", async 
   }
 });
 
-test("submissions retain the known release of the open form in its own environment", async (t) => {
+// Must run before any test builds a working reCAPTCHA client, because the
+// client is kept for the life of the module.
+test("a failed reCAPTCHA client is not kept, so the next request builds a new one", async (t) => {
+  const keys = [
+    "RECAPTCHA_SITE_KEY",
+    "RECAPTCHA_PROJECT_ID",
+    "RECAPTCHA_SERVICE_ACCOUNT_EMAIL",
+    "RECAPTCHA_WIF_PROVIDER_RESOURCE_NAME",
+    "RECAPTCHA_WIF_AUDIENCE",
+  ];
+  const previous = Object.fromEntries(
+    keys.map((key) => [key, process.env[key]]),
+  );
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  t.mock.method(
+    RecaptchaEnterpriseServiceClient.prototype,
+    "createAssessment",
+    async () => [
+      { tokenProperties: { valid: false, invalidReason: "MALFORMED" } },
+    ],
+  );
+  const submit = () =>
+    __testables.submitForm(
+      {
+        requestContext: { http: { sourceIp: "203.0.113.10" } },
+        body: JSON.stringify({
+          formName: "contact",
+          recaptchaToken: "test-token",
+          data: {},
+        }),
+      },
+      "req_test",
+    );
+
+  process.env.RECAPTCHA_SITE_KEY = "fixture";
+  process.env.RECAPTCHA_PROJECT_ID = "test";
+  delete process.env.RECAPTCHA_SERVICE_ACCOUNT_EMAIL;
+  delete process.env.RECAPTCHA_WIF_PROVIDER_RESOURCE_NAME;
+  delete process.env.RECAPTCHA_WIF_AUDIENCE;
+  await assert.rejects(submit, /Missing RECAPTCHA_SERVICE_ACCOUNT_EMAIL/);
+
+  process.env.RECAPTCHA_SERVICE_ACCOUNT_EMAIL = "test@example.org";
+  process.env.RECAPTCHA_WIF_PROVIDER_RESOURCE_NAME =
+    "projects/1/locations/global/workloadIdentityPools/test/providers/test";
+  process.env.RECAPTCHA_WIF_AUDIENCE =
+    "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/test/providers/test";
+  const response = await submit();
+  assert.equal(response.statusCode, 400, response.body);
+  assert.match(JSON.parse(response.body).error, /Invalid reCAPTCHA token/);
+});
+
+test("every submission is saved, and one from an unknown or missing release is logged", async (t) => {
   const oldProduction = "prod-temp";
   const newProduction = "next-release";
   const previewOnlyFolder = "preview-folder";
@@ -328,7 +530,7 @@ test("submissions retain the known release of the open form in its own environme
     if (
       !releases
         .get(Bucket)
-        ?.some((id) => Key === `builds/${id}/data/dynamic.json`)
+        ?.some((id) => Key === `builds/${id}/build/release.json`)
     ) {
       throw Object.assign(new Error("Not found"), {
         $metadata: { httpStatusCode: 404 },
@@ -367,46 +569,130 @@ test("submissions retain the known release of the open form in its own environme
       else process.env[key] = value;
     }
   });
-  for (const [bucket, origin, releaseId, expected] of [
-    ["prod-roster", "https://www.policeconduct.org", oldProduction, 200],
+  const warnings = [];
+  t.mock.method(console, "warn", (line) => warnings.push(JSON.parse(line)));
+  const sent = [];
+  for (const [bucket, origin, releaseId, known] of [
+    ["prod-roster", "https://www.policeconduct.org", oldProduction, true],
     [
       "preview-roster",
       "https://pr-42.preview.policeconduct.org",
       previewOnlyFolder,
-      200,
+      true,
     ],
-    ["prod-roster", "https://www.policeconduct.org", previewOnlyFolder, 400],
+    ["prod-roster", "https://www.policeconduct.org", previewOnlyFolder, false],
     [
       "preview-roster",
       "https://pr-42.preview.policeconduct.org",
       oldProduction,
-      400,
+      false,
     ],
-    ["prod-roster", "https://www.policeconduct.org", undefined, 400],
-    ["prod-roster", "https://www.policeconduct.org", "../bad", 400],
-    ["prod-roster", "https://www.policeconduct.org", "missing-folder", 400],
+    ["prod-roster", "https://www.policeconduct.org", undefined, false],
+    ["prod-roster", "https://www.policeconduct.org", "../bad", false],
+    ["prod-roster", "https://www.policeconduct.org", "missing-folder", false],
   ]) {
     process.env.RELEASE_DATA_BUCKET = bucket;
-    const response = await handler(
-      apiEvent({
-        method: "POST",
-        path: "/api/forms/submit",
-        origin,
-        body: {
-          formName: "contact",
-          releaseId,
-          recaptchaToken: "test-token",
-          data: {},
-        },
-      }),
+    const response = await withOriginEnvironment(
+      bucket === "preview-roster" ? "preview" : "production",
+      () =>
+        handler(
+          apiEvent({
+            method: "POST",
+            path: "/api/forms/submit",
+            origin,
+            body: {
+              formName: "contact",
+              releaseId,
+              dataVersion: known ? "000014" : undefined,
+              recaptchaToken: "test-token",
+              data: {},
+            },
+          }),
+        ),
     );
-    assert.equal(response.statusCode, expected, response.body);
+    assert.equal(response.statusCode, 200, response.body);
+    sent.push({ releaseId, known });
   }
   assert.deepEqual(
-    writes.map(({ payload }) => payload.releaseId),
-    [oldProduction, previewOnlyFolder],
+    writes.map(({ formsApiVersion, payload }) => [
+      formsApiVersion,
+      payload.releaseId,
+      payload.dataVersion,
+    ]),
+    sent.map(({ releaseId, known }) => [
+      process.env.FORMS_API_VERSION,
+      releaseId,
+      known ? "000014" : undefined,
+    ]),
+  );
+  const logged = (msg) => warnings.filter((entry) => entry.msg === msg);
+  const unknown = sent.filter(({ known }) => !known);
+  assert.deepEqual(
+    logged("forms.submit.release_mismatch").map(({ releaseId }) => releaseId),
+    unknown.map(({ releaseId }) => releaseId ?? null),
+  );
+  assert.equal(
+    logged("forms.submit.data_version_missing").length,
+    unknown.length,
   );
 });
+
+test("a failed release lookup still saves the submission", async (t) => {
+  setEnv(t, RECAPTCHA_TEST_CONFIG);
+  mockValidRecaptcha(t);
+  const puts = [];
+  const errors = [];
+  t.mock.method(console, "error", (line) => errors.push(String(line)));
+  t.mock.method(S3Client.prototype, "send", async (command) => {
+    if (command.constructor.name === "HeadObjectCommand")
+      throw Object.assign(new Error("Slow down"), {
+        $metadata: { httpStatusCode: 503 },
+      });
+    if (command.constructor.name === "PutObjectCommand")
+      puts.push(command.input.Key);
+    return {};
+  });
+  const response = await handler(submitEvent());
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(puts.length, 1);
+  assert.ok(
+    errors.some(
+      (line) =>
+        line.includes("forms.submit.release_lookup_failed") &&
+        line.includes("Slow down"),
+    ),
+  );
+});
+
+for (const name of ["RELEASE_DATA_BUCKET", "FORMS_API_VERSION"]) {
+  test(`a missing ${name} fails the submission before anything is stored`, async (t) => {
+    setEnv(t, { ...RECAPTCHA_TEST_CONFIG, [name]: undefined });
+    mockValidRecaptcha(t);
+    const calls = [];
+    t.mock.method(S3Client.prototype, "send", async (command) => {
+      calls.push(command.constructor.name);
+      return {};
+    });
+    const response = await handler(submitEvent());
+    assert.equal(response.statusCode, 500, response.body);
+    assert.deepEqual(calls, []);
+  });
+}
+
+function submitEvent() {
+  return apiEvent({
+    method: "POST",
+    path: "/api/forms/submit",
+    origin: "https://www.policeconduct.org",
+    body: {
+      formName: "contact",
+      releaseId: "prod-temp",
+      dataVersion: "000014",
+      recaptchaToken: "test-token",
+      data: {},
+    },
+  });
+}
 
 test("the release lookup does not wait for reCAPTCHA, and its failure does not outrank a failed reCAPTCHA", async (t) => {
   const order = [];
@@ -619,8 +905,8 @@ test("a missing topic is reported, not swallowed", async () => {
       published: false,
       reason: "topic_not_configured",
     });
-    // This log line is what the CloudWatch metric filter and alarm key off. If
-    // it is renamed, the alarm silently stops firing.
+    // A log search finds this state by this exact line. No alarm reads it;
+    // when it leaves nobody told, forms.notify.nobody_told alarms.
     assert.equal(warnings.length, 1);
     assert.equal(
       JSON.parse(warnings[0]).msg,
@@ -651,7 +937,7 @@ test("an unconfigured recipient list is reported, not swallowed", async () => {
 
     assert.equal(result.sent, false);
     assert.equal(result.reason, "recipients_not_configured");
-    // This is the INS-20 state. The alarm keys off this exact string.
+    // This is the INS-20 state. A log search finds it by this exact string.
     assert.equal(
       JSON.parse(warnings.at(-1)).msg,
       "forms.notify.recipients_not_configured",
@@ -1246,7 +1532,7 @@ test("verified events still send staff mail and persist the delivery receipt", a
       formName: "contact",
       submissionId: "test_submission",
       bucket: "test-bucket",
-      key: "submissions/status/test_submission.json",
+      key: "submissions/2026-10-25/contact/test_submission.json",
       kmsKeyId: "test-kms",
       occurredAt: "2026-10-25T12:00:00.000Z",
       requestId: "test_request",
@@ -1262,4 +1548,363 @@ test("verified events still send staff mail and persist the delivery receipt", a
     delete process.env.RESEND_API_KEY;
     delete process.env.SUBMISSION_NOTIFICATION_RECIPIENTS;
   }
+});
+
+// --- Review fixes: S3 key input, missing objects, config order, messages ----
+
+const RECAPTCHA_TEST_CONFIG = {
+  RECAPTCHA_SITE_KEY: "fixture",
+  RECAPTCHA_PROJECT_ID: "test",
+  RECAPTCHA_SERVICE_ACCOUNT_EMAIL: "test@example.org",
+  RECAPTCHA_WIF_PROVIDER_RESOURCE_NAME:
+    "projects/1/locations/global/workloadIdentityPools/test/providers/test",
+  RECAPTCHA_WIF_AUDIENCE:
+    "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/test/providers/test",
+  RELEASE_DATA_BUCKET: "prod-roster",
+};
+
+function setEnv(t, values) {
+  const previous = {};
+  for (const [key, value] of Object.entries(values)) {
+    previous[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
+
+function mockValidRecaptcha(t) {
+  t.mock.method(
+    RecaptchaEnterpriseServiceClient.prototype,
+    "createAssessment",
+    async () => [
+      {
+        tokenProperties: { valid: true, action: "contactSubmit" },
+        riskAnalysis: { score: 0.9 },
+      },
+    ],
+  );
+}
+
+function getEvent(path, queryStringParameters) {
+  return {
+    ...apiEvent({ method: "GET", path }),
+    queryStringParameters,
+  };
+}
+
+test("a draft missing from S3 by error name (SDK v3) reads as no draft", async (t) => {
+  t.mock.method(S3Client.prototype, "send", async () => {
+    const error = new Error("The specified key does not exist.");
+    error.name = "NoSuchKey";
+    throw error;
+  });
+  const response = await handler(
+    getEvent("/forms/draft", { draftId: "draft-1" }),
+  );
+  assert.equal(response.statusCode, 200, response.body);
+  assert.deepEqual(JSON.parse(response.body), {});
+});
+
+test("a submitted draft missing from S3 by error name does not fail the submission", async (t) => {
+  setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RESEND_API_KEY: "re_test_123" });
+  mockValidRecaptcha(t);
+  const puts = [];
+  t.mock.method(S3Client.prototype, "send", async (command) => {
+    const name = command.constructor.name;
+    if (name === "GetObjectCommand") {
+      const error = new Error("The specified key does not exist.");
+      error.name = "NoSuchKey";
+      throw error;
+    }
+    if (name === "PutObjectCommand") puts.push(command.input.Key);
+    return {};
+  });
+  const response = await handler(
+    apiEvent({
+      method: "POST",
+      path: "/forms/submit",
+      origin: "https://www.policeconduct.org",
+      body: {
+        formName: "contact",
+        releaseId: "prod-temp",
+        recaptchaToken: "test-token",
+        draftId: "draft-1",
+        data: {},
+      },
+    }),
+  );
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(
+    puts.some((key) => key.startsWith("drafts/")),
+    false,
+    "a missing draft is not recreated",
+  );
+});
+
+test("draft and status ids that are not one safe S3 key segment are rejected with 400", async (t) => {
+  setEnv(t, RECAPTCHA_TEST_CONFIG);
+  mockValidRecaptcha(t);
+  const s3Calls = [];
+  t.mock.method(S3Client.prototype, "send", async (command) => {
+    s3Calls.push(command.constructor.name);
+    return {};
+  });
+  for (const draftId of ["../other", "a/b", "a\\b", "..", "line\nbreak"]) {
+    const read = await handler(getEvent("/forms/draft", { draftId }));
+    assert.equal(read.statusCode, 400, `GET draft ${JSON.stringify(draftId)}`);
+
+    const save = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/draft",
+        origin: "https://www.policeconduct.org",
+        body: { draftId, data: {} },
+      }),
+    );
+    assert.equal(save.statusCode, 400, `POST draft ${JSON.stringify(draftId)}`);
+
+    const submit = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName: "contact",
+          releaseId: "prod-temp",
+          recaptchaToken: "test-token",
+          draftId,
+          data: {},
+        },
+      }),
+    );
+    assert.equal(submit.statusCode, 400, `submit ${JSON.stringify(draftId)}`);
+  }
+  for (const path of ["/status/a%2Fb", "/status/..", "/status/a%5Cb"]) {
+    const status = await handler(getEvent(path));
+    assert.equal(status.statusCode, 400, path);
+  }
+  assert.deepEqual(s3Calls, [], "no rejected id reaches S3");
+});
+
+test("missing email settings fail the submission before anything is stored", async (t) => {
+  setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RESEND_API_KEY: undefined });
+  mockValidRecaptcha(t);
+  const puts = [];
+  t.mock.method(S3Client.prototype, "send", async (command) => {
+    if (command.constructor.name === "PutObjectCommand") {
+      puts.push(command.input.Key);
+    }
+    return {};
+  });
+  const response = await handler(
+    apiEvent({
+      method: "POST",
+      path: "/forms/submit",
+      origin: "https://www.policeconduct.org",
+      body: {
+        formName: "contact",
+        releaseId: "prod-temp",
+        recaptchaToken: "test-token",
+        data: { email: "person@example.org" },
+      },
+    }),
+  );
+  assert.equal(response.statusCode, 500, response.body);
+  assert.deepEqual(puts, []);
+  const body = JSON.parse(response.body);
+  assert.equal(body.error, "Internal server error");
+  assert.doesNotMatch(response.body, /RESEND_API_KEY/);
+});
+
+test("a submission with an unusable email address is refused, however long the address is", async (t) => {
+  setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RESEND_API_KEY: "re_test_123" });
+  mockValidRecaptcha(t);
+  t.mock.method(S3Client.prototype, "send", async () => ({}));
+  const warnings = [];
+  t.mock.method(console, "warn", (line) => warnings.push(String(line)));
+  const addresses = [
+    "person",
+    "@example.org",
+    "person@example",
+    "person@.org",
+    "person@example.",
+    "per son@example.org",
+    "person@example.org@example.org",
+    `!@!.${"!.".repeat(50_000)}@`,
+  ];
+  for (const email of addresses) {
+    const started = performance.now();
+    await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName: "contact",
+          releaseId: "prod-temp",
+          recaptchaToken: "test-token",
+          data: { email },
+        },
+      }),
+    );
+    assert.ok(performance.now() - started < 1000, email.slice(0, 40));
+  }
+  assert.equal(
+    warnings.filter((line) => line.includes('"invalid_email"')).length,
+    addresses.length,
+  );
+});
+
+for (const [ttlSeconds, phrase] of [
+  [undefined, "15 minutes"],
+  ["3600", "1 hour"],
+]) {
+  test(`the submission message states the configured link lifetime (${phrase})`, async (t) => {
+    setEnv(t, {
+      ...RECAPTCHA_TEST_CONFIG,
+      RESEND_API_KEY: "re_test_123",
+      EMAIL_VERIFICATION_TTL_SECONDS: ttlSeconds,
+    });
+    mockValidRecaptcha(t);
+    t.mock.method(S3Client.prototype, "send", async () => ({}));
+    t.mock.method(
+      global,
+      "fetch",
+      async () =>
+        new Response(JSON.stringify({ id: "email_1" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const response = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName: "contact",
+          releaseId: "prod-temp",
+          recaptchaToken: "test-token",
+          data: { email: "person@example.org" },
+        },
+      }),
+    );
+    assert.equal(response.statusCode, 200, response.body);
+    const body = JSON.parse(response.body);
+    assert.equal(body.verificationPending, true);
+    assert.match(body.message, new RegExp(`within ${phrase} to confirm`));
+  });
+}
+
+test("the staff notification and receipt point at the submission object, not the status object", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN: undefined,
+  });
+  mockValidRecaptcha(t);
+  t.mock.method(console, "warn", () => {});
+
+  await withVerificationStore(null, async ({ store, sent }) => {
+    const submit = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName: "contact",
+          releaseId: "prod-temp",
+          recaptchaToken: "test-token",
+          data: { email: "person@example.org" },
+        },
+      }),
+    );
+    assert.equal(submit.statusCode, 200, submit.body);
+
+    const submissionKey = [...store.keys()].find((key) =>
+      /^submissions\/\d{4}-\d{2}-\d{2}\/contact\/[^/]+\.json$/.test(key),
+    );
+    assert.ok(submissionKey, "the submission object is stored");
+    const verificationKey = [...store.keys()].find((key) =>
+      key.startsWith("submissions/verify/"),
+    );
+    assert.equal(store.get(verificationKey).submissionKey, submissionKey);
+
+    const token = decodeURIComponent(
+      /\/verify\/\?token=([^\s]+)/.exec(sent[0].text)[1],
+    );
+    const verify = await handler(verifyEvent("/forms/verify-link", token));
+    assert.equal(verify.statusCode, 200, verify.body);
+
+    const staffMail = sent.find((mail) =>
+      mail.to.includes("staff@example.org"),
+    );
+    assert.ok(staffMail.text.includes(`key:          ${submissionKey}`));
+    assert.ok(!staffMail.text.includes("submissions/status/"));
+    const receiptKey = [...store.keys()].find((key) =>
+      key.startsWith("notifications/"),
+    );
+    assert.equal(store.get(receiptKey).submissionKey, submissionKey);
+  });
+});
+
+test("a verification record written before submissionKey existed notifies staff without guessing a key", async (t) => {
+  setEnv(t, {
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN: undefined,
+  });
+  t.mock.method(console, "warn", () => {});
+  const { record, secret } = verificationFixture({});
+  assert.equal("submissionKey" in record, false);
+
+  await withVerificationStore(record, async ({ store, sent }) => {
+    const verify = await handler(
+      verifyEvent("/forms/verify-link", `verif_abc.${secret}`),
+    );
+    assert.equal(verify.statusCode, 200, verify.body);
+
+    const staffMail = sent.find((mail) =>
+      mail.to.includes("staff@example.org"),
+    );
+    assert.ok(
+      staffMail.text.includes(
+        "key:          not recorded; find */reportNew/sub_abc.json under the submissions prefix",
+      ),
+    );
+    assert.ok(!staffMail.text.includes("submissions/status/"));
+    const receiptKey = [...store.keys()].find((key) =>
+      key.startsWith("notifications/"),
+    );
+    assert.equal(store.get(receiptKey).submissionKey, null);
+  });
+});
+
+test("every error-level forms.notify line has a CloudWatch alarm, and no alarm reads a line the code does not log", async () => {
+  const source = await readFile(
+    new URL("./index.mjs", import.meta.url),
+    "utf8",
+  );
+  const mainTf = await readFile(
+    new URL("../../main.tf", import.meta.url),
+    "utf8",
+  );
+  const logged = [
+    ...source.matchAll(
+      /console\.error\(\s*JSON\.stringify\(\{\s*msg:\s*"forms\.notify\.([a-z_]+)"/g,
+    ),
+  ].map((match) => match[1]);
+  const block = /forms_notify_failure_alarms = \{([^}]*)\}/.exec(mainTf);
+  assert.ok(block, "main.tf defines local.forms_notify_failure_alarms");
+  const alarmed = [...block[1].matchAll(/^\s*([a-z_]+)\s*=/gm)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual([...new Set(logged)].sort(), alarmed.sort());
 });

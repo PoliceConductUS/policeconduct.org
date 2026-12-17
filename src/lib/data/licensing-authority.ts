@@ -1,4 +1,6 @@
 import { withDb } from "#src/lib/db.js";
+import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
+import { explanationAnchor } from "#src/lib/data/licensing.js";
 
 export type StateAuthority = {
   id: string;
@@ -6,19 +8,25 @@ export type StateAuthority = {
   abbreviation: string | null;
   website: string | null;
   statePath: string;
+  /** The state's page_path path when its page is published, else null. */
+  statePagePath: string | null;
   stateName: string;
-  level: string;
+  path: string;
 };
 export type AuthorityRecords = {
   licenses: { licenseType: string; status: string | null; count: number }[];
   actions: { action: string; count: number; latestDate: string | null }[];
-  discipline: {
+  // License actions with a case number, document or decision detail, newest
+  // first, from site_licensing_authority_license_action: one row per license
+  // action, with every license of the person it is on.
+  actionDetails: {
     id: string;
     personnelName: string;
-    personnelSlug: string;
+    personnelPath: string | null;
+    licenseTypes: string[];
     action: string;
-    effectiveDate: string | null;
-    expirationDate: string | null;
+    actionDate: string | null;
+    endDate: string | null;
     caseNumber: string | null;
     documentUrl: string | null;
     allegation: string | null;
@@ -36,8 +44,8 @@ export const requireStateAuthority = (
   if (
     rows.length !== 1 ||
     rows[0].statePath !== statePath ||
-    rows[0].level !== "state" ||
-    !/^\/[^/]+\/$/.test(statePath)
+    !/^\/[^/]+\/$/.test(statePath) ||
+    rows[0].path !== `${statePath}licensing-authority/`
   ) {
     throw new Error(
       `Expected exactly one state licensing authority at ${statePath}.`,
@@ -46,17 +54,30 @@ export const requireStateAuthority = (
   return rows[0];
 };
 
-const authoritySelect = `select la.id, la.name, la.abbreviation, la.website,
-  lp.path as "statePath", lp.display_name as "stateName", lp.level
-  from public.licensing_authority la
-  join public.location_path lp on lp.location_path_id = la.location_path_id`;
+// An authority route is built exactly when its page_path row (page_type
+// 'licensing_authority') is published; the view supplies the page fields.
+const authoritySelect = `select authority.licensing_authority_id as id,
+  authority.name, authority.abbreviation, authority.website,
+  authority.state_path as "statePath", authority.state_name as "stateName",
+  page.path, state_page.path as "statePagePath"
+  from public.site_licensing_authority_page authority
+  join public.page_path page
+    on page.entity_kind = 'LicensingAuthority'
+   and page.entity_id = authority.licensing_authority_id
+   and page.page_type = 'licensing_authority'
+   and page.status = 'published'
+   and page.path = authority.path
+  left join public.page_path state_page
+    on state_page.path = authority.state_path
+   and state_page.page_type = 'location'
+   and state_page.status = 'published'`;
 
 export const loadStateAuthority = async (statePath: string) => {
   const rows = await withDb(
     async (client) =>
       (
         await client.query<StateAuthority>(
-          `${authoritySelect} where lp.path = $1`,
+          `${authoritySelect} where authority.state_path = $1`,
           [statePath],
         )
       ).rows,
@@ -69,13 +90,13 @@ export const loadStateAuthorityLink = async (statePath: string) => {
     async (client) =>
       (
         await client.query<StateAuthority>(
-          `${authoritySelect} where lp.path = $1`,
+          `${authoritySelect} where authority.state_path = $1`,
           [statePath],
         )
       ).rows,
   );
   if (!rows.length) return null;
-  return `${requireStateAuthority(rows, statePath).statePath}licensing-authority/`;
+  return requireStateAuthority(rows, statePath).path;
 };
 
 export const loadStateAuthorityPaths = async () => {
@@ -96,40 +117,56 @@ export const loadAuthorityRecords = async (
   authorityId: string,
 ): Promise<AuthorityRecords> =>
   withDb(async (client) => {
-    const licenses = (
-      await client.query<AuthorityRecords["licenses"][number]>(
+    const counts = (
+      await client.query<{
+        rowKind: string;
+        typeName: string;
+        status: string | null;
+        count: number;
+        latestDate: string | null;
+      }>(
         `
-    select al.name as "licenseType", l.status, count(*)::int as count
-    from public.license l
-    join public.authority_license al on al.id = l.authority_license_id
-    where al.licensing_authority_id = $1
-    group by al.name, l.status order by al.name, l.status nulls last`,
+    select c.row_kind as "rowKind", c.type_name as "typeName", c.status,
+      c.record_count as count, c.latest_date::text as "latestDate"
+    from public.site_licensing_authority_count c
+    join public.site_licensing_authority_page authority
+      on authority.path = c.authority_path
+    where authority.licensing_authority_id = $1`,
         [authorityId],
       )
     ).rows;
-    const actions = (
-      await client.query<AuthorityRecords["actions"][number]>(
+    const licenses = counts
+      .filter((row) => row.rowKind === "license")
+      .map((row) => ({
+        licenseType: row.typeName,
+        status: row.status,
+        count: row.count,
+      }));
+    const actions = counts
+      .filter((row) => row.rowKind === "license_action")
+      .map((row) => ({
+        action: row.typeName,
+        count: row.count,
+        latestDate: row.latestDate,
+      }));
+    const actionDetails = (
+      await client.query<AuthorityRecords["actionDetails"][number]>(
         `
-    select a.action, count(*)::int as count, max(a.action_date)::text as "latestDate"
-    from public.license_action a
-    join public.license l on l.id = a.license_id
-    join public.authority_license al on al.id = l.authority_license_id
-    where al.licensing_authority_id = $1
-    group by a.action order by a.action`,
-        [authorityId],
-      )
-    ).rows;
-    const discipline = (
-      await client.query<AuthorityRecords["discipline"][number]>(
-        `
-    select d.id, concat_ws(' ', p.first_name, p.middle_name, p.last_name, p.suffix) as "personnelName",
-      p.slug as "personnelSlug", d.action, d.effective_date::text as "effectiveDate",
-      d.expiration_date::text as "expirationDate", d.case_number as "caseNumber",
-      d.document_url as "documentUrl", d.allegation, d.violation, d.finding,
-      d.chief_action as "chiefAction", d.sanction
-    from public.discipline d join public.personnel p on p.id = d.personnel_id
-    where d.licensing_authority_id = $1
-    order by d.effective_date desc nulls last, d.id`,
+    select action.id, concat_ws(' ', p.first_name, p.middle_name, p.last_name, p.suffix) as "personnelName",
+      person_page.path as "personnelPath", action.license_types as "licenseTypes", action.action,
+      action.action_date::text as "actionDate", action.end_date::text as "endDate",
+      action.case_number as "caseNumber", action.document_url as "documentUrl",
+      action.allegation, action.violation, action.finding,
+      action.chief_action as "chiefAction", action.sanction
+    from public.site_licensing_authority_license_action action
+    join public.personnel p on p.id = action.personnel_id
+    left join public.page_path person_page
+      on person_page.entity_kind = 'Personnel'
+     and person_page.entity_id = action.personnel_id
+     and person_page.page_type = 'personnel'
+     and person_page.status = 'published'
+    where action.licensing_authority_id = $1
+    order by action.action_date desc nulls last, action.id`,
         [authorityId],
       )
     ).rows;
@@ -140,17 +177,50 @@ export const loadAuthorityRecords = async (
         collator.compare(a.status ?? "", b.status ?? ""),
     );
     actions.sort((a, b) => collator.compare(a.action, b.action));
-    return { licenses, actions, discipline };
+    return { licenses, actions, actionDetails };
   });
 
-export async function loadAuthorityNamespaces(id: string): Promise<string[]> {
-  return withDb(async (client) => {
-    const result = await client.query<{ source_namespaces: string[] }>(
-      "select source_namespaces from public.licensing_authority where id = $1",
-      [id],
-    );
-    if (result.rows.length !== 1)
-      throw new Error(`Missing licensing authority ${id}.`);
-    return result.rows[0].source_namespaces;
-  });
-}
+export type AuthorityExplanation = {
+  id: string;
+  anchor: string;
+  heading: string;
+  bodyHtml: string;
+  citations: { citation: string; url: string }[];
+};
+
+// The explanations a source wrote about this authority, in sort_order, with
+// each markdown body rendered by Astro's markdown renderer.
+export const loadAuthorityExplanations = async (
+  authorityId: string,
+): Promise<AuthorityExplanation[]> => {
+  const rows = await withDb(
+    async (client) =>
+      (
+        await client.query<{
+          id: string;
+          heading: string;
+          body: string;
+          citations: { citation: string; url: string }[];
+        }>(
+          `
+            select id, heading, body, citations
+            from public.licensing_authority_explanation
+            where licensing_authority_id = $1
+            order by sort_order, id
+          `,
+          [authorityId],
+        )
+      ).rows,
+  );
+  if (!rows.length) return [];
+  const renderer = await createSatteriMarkdownProcessor();
+  return Promise.all(
+    rows.map(async (row) => ({
+      id: row.id,
+      anchor: explanationAnchor(row.id),
+      heading: row.heading,
+      bodyHtml: (await renderer.render(row.body)).code,
+      citations: row.citations,
+    })),
+  );
+};
