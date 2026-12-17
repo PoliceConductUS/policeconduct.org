@@ -61,9 +61,19 @@ function terraform(stackDir, args, env) {
   return result;
 }
 
+// A failed `terraform init` can write the backend file before it installs any
+// provider, so both must be present for the stack to count as initialized.
+export function needsInit(stackDir) {
+  const dotTerraform = path.join(stackDir, ".terraform");
+  return !(
+    existsSync(path.join(dotTerraform, "terraform.tfstate")) &&
+    existsSync(path.join(dotTerraform, "providers"))
+  );
+}
+
 export function readStackOutputs(stack, env = process.env) {
   const stackDir = path.join(repoRoot, "infrastructure", stack);
-  if (!existsSync(path.join(stackDir, ".terraform", "terraform.tfstate"))) {
+  if (needsInit(stackDir)) {
     const init = terraform(stackDir, ["init", "-input=false"], env);
     if (init.status !== 0) {
       throw new Error(
