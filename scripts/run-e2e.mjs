@@ -12,7 +12,11 @@ await new Promise((resolve, reject) => {
   portProbe.close((error) => (error ? reject(error) : resolve()));
 });
 const baseUrl = `http://${host}:${port}`;
-const timeoutMs = 120_000;
+// dev.mjs reads Terraform outputs and refreshes projections before Astro starts.
+// Those steps get their own limit, so a new worktree's provider downloads do not
+// count against the time Astro has to answer.
+const prepareTimeoutMs = 600_000;
+const serverTimeoutMs = 120_000;
 
 const env = { ...process.env, DISABLE_ASTRO_DEV_TOOLBAR: "1" };
 delete env.FORCE_COLOR;
@@ -36,10 +40,22 @@ async function isServerReady() {
   }
 }
 
-async function waitForServer() {
+async function waitForAstroStart() {
   const startedAt = Date.now();
 
-  while (Date.now() - startedAt < timeoutMs) {
+  while (astroStartedAt === null) {
+    if (Date.now() - startedAt >= prepareTimeoutMs) {
+      throw new Error("Timed out waiting for dev startup steps to finish");
+    }
+
+    await wait(500);
+  }
+}
+
+async function waitForServer() {
+  await waitForAstroStart();
+
+  while (Date.now() - astroStartedAt < serverTimeoutMs) {
     if (await isServerReady()) {
       return;
     }
@@ -125,8 +141,15 @@ function printDevServerLog() {
 const devServer = spawnProcess(
   process.execPath,
   ["scripts/dev.mjs", "--host", host, "--port", port, "--ignore-lock"],
-  { detached: true, stdio: ["ignore", "pipe", "pipe"] },
+  { detached: true, stdio: ["ignore", "pipe", "pipe", "ipc"] },
 );
+
+let astroStartedAt = null;
+devServer.on("message", (message) => {
+  if (message === "astro-starting") {
+    astroStartedAt = Date.now();
+  }
+});
 
 let shuttingDown = false;
 const devServerExit = devServer

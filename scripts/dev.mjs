@@ -102,6 +102,11 @@ const astroBin = path.join(
   "astro.mjs",
 );
 
+// scripts/run-e2e.mjs times Astro's startup from this message.
+if (process.send) {
+  process.send("astro-starting", () => process.disconnect());
+}
+
 const child = spawn(process.execPath, [astroBin, "dev", ...args], {
   cwd: repoRoot,
   env: process.env,

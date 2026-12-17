@@ -9,3 +9,5 @@ SUPABASE_TELEMETRY_DISABLED = "1"
 TMPDIR = "{{config_root}}/.cache/tmp"
 UV_CACHE_DIR = "{{config_root}}/.cache/uv"
 UV_TOOL_DIR = "{{config_root}}/.cache/uv-tools"
+# One provider download serves every worktree; scripts/terraform-outputs.mjs creates it.
+TF_PLUGIN_CACHE_DIR = "{{env.HOME}}/.terraform.d/plugin-cache"

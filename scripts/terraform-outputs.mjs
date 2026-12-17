@@ -1,6 +1,6 @@
 // Terraform state is the only record of deployed resource names. Scripts read the
 // values they need from `terraform output` at run time instead of from a copy.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -83,6 +83,10 @@ export function needsInit(stackDir) {
 export function readStackOutputs(stack, env = process.env) {
   const stackDir = path.join(repoRoot, "infrastructure", stack);
   if (needsInit(stackDir)) {
+    // Terraform skips a plugin cache directory that does not exist.
+    if (env.TF_PLUGIN_CACHE_DIR) {
+      mkdirSync(env.TF_PLUGIN_CACHE_DIR, { recursive: true });
+    }
     const init = terraform(stackDir, ["init", "-input=false"], env);
     if (init.status !== 0) {
       throw new Error(
