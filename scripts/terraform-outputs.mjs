@@ -1,6 +1,6 @@
 // Terraform state is the only record of deployed resource names. Scripts read the
 // values they need from `terraform output` at run time instead of from a copy.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -61,13 +61,22 @@ function terraform(stackDir, args, env) {
   return result;
 }
 
-// A failed `terraform init` can write the backend file before it installs any
-// provider, so both must be present for the stack to count as initialized.
+// A failed or interrupted `terraform init` can write the backend file and only
+// some providers, so the stack counts as initialized only when the backend file
+// exists and every provider version in the lock file is installed.
 export function needsInit(stackDir) {
   const dotTerraform = path.join(stackDir, ".terraform");
-  return !(
-    existsSync(path.join(dotTerraform, "terraform.tfstate")) &&
-    existsSync(path.join(dotTerraform, "providers"))
+  if (!existsSync(path.join(dotTerraform, "terraform.tfstate"))) return true;
+  const lockFile = path.join(stackDir, ".terraform.lock.hcl");
+  if (!existsSync(lockFile)) return true;
+  const lock = readFileSync(lockFile, "utf8");
+  const providers = [
+    ...lock.matchAll(/^provider "([^"]+)" \{\s*version\s*=\s*"([^"]+)"/gm),
+  ];
+  if (providers.length === 0) return true;
+  return providers.some(
+    ([, address, version]) =>
+      !existsSync(path.join(dotTerraform, "providers", address, version)),
   );
 }
 

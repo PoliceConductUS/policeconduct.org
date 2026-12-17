@@ -192,13 +192,38 @@ test("the command reads nothing when every value is already set", (t) => {
   assert.equal(calls, "");
 });
 
-test("a stack is initialized only when its backend file and providers both exist", (t) => {
+test("a stack is initialized only when its backend file and every locked provider exist", (t) => {
   const stackDir = mkdtempSync(join(resolve(tmpdir()), "tf-stack-"));
   t.after(() => rmSync(stackDir, { recursive: true, force: true }));
+  writeFileSync(
+    join(stackDir, ".terraform.lock.hcl"),
+    [
+      'provider "registry.terraform.io/hashicorp/aws" {',
+      '  version     = "6.73.0"',
+      "}",
+      'provider "registry.terraform.io/hashicorp/google" {',
+      '  version     = "8.11.0"',
+      "}",
+      "",
+    ].join("\n"),
+  );
   assert.equal(needsInit(stackDir), true);
   mkdirSync(join(stackDir, ".terraform"));
   writeFileSync(join(stackDir, ".terraform", "terraform.tfstate"), "{}");
   assert.equal(needsInit(stackDir), true, "a failed init leaves no providers");
-  mkdirSync(join(stackDir, ".terraform", "providers"));
+  const installed = join(
+    stackDir,
+    ".terraform",
+    "providers",
+    "registry.terraform.io",
+    "hashicorp",
+  );
+  mkdirSync(join(installed, "google", "8.11.0"), { recursive: true });
+  assert.equal(
+    needsInit(stackDir),
+    true,
+    "an interrupted init leaves some providers",
+  );
+  mkdirSync(join(installed, "aws", "6.73.0"), { recursive: true });
   assert.equal(needsInit(stackDir), false);
 });
