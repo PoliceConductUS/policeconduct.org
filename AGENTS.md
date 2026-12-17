@@ -2,7 +2,7 @@ AGENTS.md
 
 Purpose
 
-- This file captures project-specific standards for Codex agents working in this repo.
+- This file captures project-specific standards for coding agents (Claude Code, Codex) working in this repo.
 
 Project Goal
 
