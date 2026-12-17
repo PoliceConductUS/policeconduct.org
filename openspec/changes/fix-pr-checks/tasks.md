@@ -23,5 +23,5 @@
 - [ ] 3.4 Start Copilot Setup Steps with `workflow_dispatch` on the PR branch. Record the run URL and a successful conclusion.
 - [ ] 3.5 Run the full `mise exec -- npm run validate` on that head against a built and served Pagefind index (README "End-to-End Form Tests"). Record the exit code, counts for each suite, and every skip. Zero skips are expected. Any skip needs a linked human decision.
 - [ ] 3.6 On the final head, list `.github/workflows/` and confirm that no workflow builds the site, runs `npm run deploy`, or writes to S3 or the KeyValueStore, except `cleanup-preview.yml` deleting a closed PR's preview. Rewrite `verify.md` with that list, the evidence from 3.1-3.5, and the task 2.1 test result.
-- [ ] 3.7 Write `retrospective.md` with `/opsx:continue fix-pr-checks` (the OpenSpec bridge command; see AGENTS.md "OpenSpec Usage").
-- [ ] 3.8 Run `/opsx:archive fix-pr-checks` (same bridge).
+- [ ] 3.7 Write `retrospective.md` with `/openspec-continue-change fix-pr-checks` (the OpenSpec bridge skill; see AGENTS.md "OpenSpec Usage").
+- [ ] 3.8 Run `/openspec-archive-change fix-pr-checks` (same bridge).

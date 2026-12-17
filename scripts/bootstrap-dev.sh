@@ -316,7 +316,7 @@ detect_codex_app() {
 detect_superpowers() {
   info "Checking Superpowers agent guidance"
 
-  if [[ -d .codex/skills/openspec-propose ]] && [[ -d openspec/schemas/superpowers-bridge ]]; then
+  if [[ -d .agents/skills/openspec-propose ]] && [[ -d openspec/schemas/superpowers-bridge ]]; then
     append_unique INFO_ITEMS "project-local OpenSpec/Superpowers bridge files are installed"
   else
     append_unique CHECK_ERRORS "project-local OpenSpec/Superpowers bridge files are missing"

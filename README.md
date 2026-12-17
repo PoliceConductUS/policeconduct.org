@@ -233,10 +233,12 @@ npx openspec status --change <change-name>
 
 Then brainstorm the outcome, create the task's branch and worktree folder as
 `AGENTS.md` describes (creating one requires explicit human permission), and ask Codex to turn the brainstorm into an
-OpenSpec change. Use `/opsx:continue <change-name>` until proposal/spec/task/plan
-artifacts are coherent, then `/opsx:apply <change-name>`, `/opsx:verify
-<change-name>`, `/opsx:continue <change-name>` for the retrospective, and
-`/opsx:archive <change-name>`.
+OpenSpec change. Use `/openspec-continue-change <change-name>` until
+proposal/spec/task/plan artifacts are coherent, then
+`/openspec-apply-change <change-name>`, `/openspec-verify-change <change-name>`,
+`/openspec-continue-change <change-name>` for the retrospective, and
+`/openspec-archive-change <change-name>`. Codex runs the same skills with `$`
+in place of `/`.
 
 Direct PR-sized changes are acceptable for documentation-only edits, formatting,
 tooling tweaks, and internal refactors that preserve specified behavior.

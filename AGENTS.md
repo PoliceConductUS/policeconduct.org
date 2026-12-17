@@ -75,7 +75,7 @@ OpenSpec Usage
 
 - Run `npm run doctor`, `npm run validate:openspec`, `npx openspec schemas`, and `npx openspec status --change <change-name>` before starting behavior-changing work when practical.
 - Brainstorm the outcome before implementation, then turn the result into an OpenSpec change.
-- Use `/opsx:continue <change-name>`, `/opsx:apply <change-name>`, `/opsx:verify <change-name>`, and `/opsx:archive <change-name>` for the normal bridge lifecycle.
+- Use the OpenSpec skills `openspec-continue-change`, `openspec-apply-change`, `openspec-verify-change`, and `openspec-archive-change` with the change name for the normal bridge lifecycle. Claude Code runs a skill as `/openspec-continue-change <change-name>`; Codex runs it as `$openspec-continue-change <change-name>`.
 - Review generated `proposal.md`, `design.md`, `tasks.md`, `plan.md`, `verify.md`, and retrospective artifacts before relying on them.
 
 The Site Is A View Of The Database
