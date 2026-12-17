@@ -11,27 +11,24 @@ type Feedback = ReturnType<typeof Sentry.feedbackIntegration>;
 let feedbackPromise: Promise<Feedback> | null = null;
 let feedbackDialog: Awaited<ReturnType<Feedback["createForm"]>> | null = null;
 
-// A content blocker or a dropped connection can stop either chunk from
-// loading. A failed feedback load is retried on the next open.
 const loadFeedback = () =>
-  (feedbackPromise ??= import("./src/lib/client/sentry-feedback")
-    .then(({ feedbackIntegration }) => {
+  (feedbackPromise ??= import("./src/lib/client/sentry-feedback").then(
+    ({ feedbackIntegration }) => {
       const feedback = feedbackIntegration({ autoInject: false });
       Sentry.addIntegration(feedback);
       return feedback;
-    })
-    .catch((error: unknown) => {
-      feedbackPromise = null;
-      throw error;
-    }));
+    },
+  ));
 
-// The page works without session replay, so a failed load is not an error.
+// A content blocker or a dropped connection can stop the replay chunk from
+// loading. The page works without replay, so only that failure is dropped.
 const loadReplay = () =>
-  import("./src/lib/client/sentry-replay")
-    .then(({ replayIntegration }) => {
+  import("./src/lib/client/sentry-replay").then(
+    ({ replayIntegration }) => {
       Sentry.addIntegration(replayIntegration());
-    })
-    .catch(() => {});
+    },
+    () => {},
+  );
 
 declare global {
   interface Window {
@@ -91,58 +88,71 @@ if (!isReleaseHost(window.location.hostname)) {
 
   window.__IPC_SENTRY_FEEDBACK__ = {
     async open(options) {
-      if (!feedbackDialog) {
-        const feedback = await loadFeedback();
-        feedbackDialog = await feedback.createForm({
-          isEmailRequired: false,
-          isNameRequired: false,
-          messagePlaceholder:
-            "Describe what happened, what you expected, and what page you were on.",
-          showBranding: false,
-          tags: {
-            feedback_source: "site_link",
-          },
-          useSentryUser: {
-            email: "never",
-            name: "never",
-          },
-        });
-      }
-
-      feedbackDialog.appendToDom();
-      feedbackDialog.open();
-
-      const root = feedbackDialog.el as Element;
-
-      if (options?.message) {
-        const messageField = root?.querySelector(
-          'textarea[name="message"]',
-        ) as HTMLTextAreaElement | null;
-
-        if (messageField && !messageField.value.trim()) {
-          messageField.value = options.message;
-        }
-      }
-
-      if (options?.name) {
-        const nameField = root?.querySelector(
-          'input[name="name"]',
-        ) as HTMLInputElement | null;
-
-        if (nameField && !nameField.value.trim()) {
-          nameField.value = options.name;
-        }
-      }
-
-      if (options?.email) {
-        const emailField = root?.querySelector(
-          'input[name="email"]',
-        ) as HTMLInputElement | null;
-
-        if (emailField && !emailField.value.trim()) {
-          emailField.value = options.email;
-        }
+      // A failed chunk load rejects open(); the link then goes to its href.
+      const feedback = await loadFeedback();
+      try {
+        await showFeedback(feedback, options);
+      } catch (error) {
+        Sentry.captureException(error);
+        throw error;
       }
     },
   };
+}
+
+async function showFeedback(
+  feedback: Feedback,
+  options?: { email?: string; message?: string; name?: string },
+) {
+  if (!feedbackDialog) {
+    feedbackDialog = await feedback.createForm({
+      isEmailRequired: false,
+      isNameRequired: false,
+      messagePlaceholder:
+        "Describe what happened, what you expected, and what page you were on.",
+      showBranding: false,
+      tags: {
+        feedback_source: "site_link",
+      },
+      useSentryUser: {
+        email: "never",
+        name: "never",
+      },
+    });
+  }
+
+  feedbackDialog.appendToDom();
+  feedbackDialog.open();
+
+  const root = feedbackDialog.el as Element;
+
+  if (options?.message) {
+    const messageField = root?.querySelector(
+      'textarea[name="message"]',
+    ) as HTMLTextAreaElement | null;
+
+    if (messageField && !messageField.value.trim()) {
+      messageField.value = options.message;
+    }
+  }
+
+  if (options?.name) {
+    const nameField = root?.querySelector(
+      'input[name="name"]',
+    ) as HTMLInputElement | null;
+
+    if (nameField && !nameField.value.trim()) {
+      nameField.value = options.name;
+    }
+  }
+
+  if (options?.email) {
+    const emailField = root?.querySelector(
+      'input[name="email"]',
+    ) as HTMLInputElement | null;
+
+    if (emailField && !emailField.value.trim()) {
+      emailField.value = options.email;
+    }
+  }
 }
