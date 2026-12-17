@@ -519,6 +519,42 @@ test.describe("form submissions", () => {
     expect(sentryRequests).toEqual([]);
   });
 
+  test("feedback › blocked Sentry chunks raise no error and the link still works", async ({
+    page,
+    baseURL,
+  }) => {
+    const wwwOrigin = "https://www.policeconduct.org";
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await forwardHost(page, baseURL, wwwOrigin);
+    await page.route(
+      (url) => url.hostname !== new URL(wwwOrigin).hostname,
+      (route) => route.abort(),
+    );
+    // Registered last, so it runs first: a content blocker refuses both chunks.
+    await page.route(
+      (url) => /sentry-(replay|feedback)/.test(url.pathname),
+      (route) => route.abort("blockedbyclient"),
+    );
+
+    const replayRequest = page.waitForRequest((request) =>
+      request.url().includes("sentry-replay"),
+    );
+    await page.goto(`${wwwOrigin}/`);
+    await replayRequest;
+    await expect
+      .poll(() => page.evaluate(() => typeof window.__IPC_SENTRY_FEEDBACK__))
+      .toBe("object");
+
+    // Two footer links carry this name; the last is the one below the address.
+    await page
+      .getByRole("link", { name: "Report a site issue" })
+      .last()
+      .click();
+    await expect(page).toHaveURL(`${wwwOrigin}/about/contact/`);
+    expect(pageErrors).toEqual([]);
+  });
+
   test("feedback › www keeps Sentry", async ({ page, baseURL }) => {
     const wwwOrigin = "https://www.policeconduct.org";
     await forwardHost(page, baseURL, wwwOrigin);

@@ -119,7 +119,8 @@ of this directory.
 - `SiteLayout` adds an inline script with a document click handler: a click on
   an anchor with `data-issue-message` opens `window.__IPC_SENTRY_FEEDBACK__`
   with that message and cancels the navigation; when the feedback widget is
-  absent the link navigates to `/about/contact/` as normal. Release hosts
+  absent, or the dialog fails to open, the link goes to `/about/contact/`.
+  `[SiteLayout.astro:window.location.assign(href);]` Release hosts
   never set the widget, so there the link always opens `/about/contact/`.
   `[SiteLayout.astro:__IPC_SENTRY_FEEDBACK__]`
 - Through `GoogleAnalytics` and `AnalyticsConsent`, every page using

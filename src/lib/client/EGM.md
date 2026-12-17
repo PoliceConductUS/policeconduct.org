@@ -65,7 +65,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 
 - `sentry-feedback.ts` re-exports `feedbackIntegration` from `@sentry/astro`. `[sentry-feedback.ts:export { feedbackIntegration } from "@sentry/astro";]`
 - `sentry-replay.ts` re-exports `replayIntegration` from `@sentry/astro`. `[sentry-replay.ts:export { replayIntegration } from "@sentry/astro";]`
-- `sentry.client.config.ts` imports `sentry-feedback.ts` the first time the feedback dialog opens and `sentry-replay.ts` when the browser is idle after `load`; neither file has side effects. `[../../../sentry.client.config.ts:import("./src/lib/client/sentry-feedback")]` `[../../../sentry.client.config.ts:import("./src/lib/client/sentry-replay")]`
+- `sentry.client.config.ts` imports `sentry-feedback.ts` the first time the feedback dialog opens and `sentry-replay.ts` when the browser is idle after `load`; neither file has side effects. A failed replay load is dropped, because the page works without replay. A failed feedback load rejects `open()` and is retried on the next open. `[../../../sentry.client.config.ts:.catch(() => {});]` `[../../../sentry.client.config.ts:feedbackPromise = null;]` `[../../../sentry.client.config.ts:import("./src/lib/client/sentry-feedback")]` `[../../../sentry.client.config.ts:import("./src/lib/client/sentry-replay")]`
 - Google Analytics needs no release-host check: the production gate in `analytics.js` already accepts only the apex and `www`. `[analytics.js:www.policeconduct.org]`
 
 ### `analytics-consent.js`

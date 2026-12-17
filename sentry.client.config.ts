@@ -11,19 +11,27 @@ type Feedback = ReturnType<typeof Sentry.feedbackIntegration>;
 let feedbackPromise: Promise<Feedback> | null = null;
 let feedbackDialog: Awaited<ReturnType<Feedback["createForm"]>> | null = null;
 
+// A content blocker or a dropped connection can stop either chunk from
+// loading. A failed feedback load is retried on the next open.
 const loadFeedback = () =>
-  (feedbackPromise ??= import("./src/lib/client/sentry-feedback").then(
-    ({ feedbackIntegration }) => {
+  (feedbackPromise ??= import("./src/lib/client/sentry-feedback")
+    .then(({ feedbackIntegration }) => {
       const feedback = feedbackIntegration({ autoInject: false });
       Sentry.addIntegration(feedback);
       return feedback;
-    },
-  ));
+    })
+    .catch((error: unknown) => {
+      feedbackPromise = null;
+      throw error;
+    }));
 
+// The page works without session replay, so a failed load is not an error.
 const loadReplay = () =>
-  import("./src/lib/client/sentry-replay").then(({ replayIntegration }) => {
-    Sentry.addIntegration(replayIntegration());
-  });
+  import("./src/lib/client/sentry-replay")
+    .then(({ replayIntegration }) => {
+      Sentry.addIntegration(replayIntegration());
+    })
+    .catch(() => {});
 
 declare global {
   interface Window {
