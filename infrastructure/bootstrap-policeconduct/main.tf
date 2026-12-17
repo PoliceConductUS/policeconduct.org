@@ -1382,12 +1382,8 @@ resource "aws_wafv2_web_acl" "forms_api_cloudfront" {
     allow {}
   }
 
-  # A rate-limited client must be told "slow down", not "this page does not exist".
-  # This distribution maps 403 -> /404.html with ResponseCode 404, and /404.html
-  # carries <meta name="robots" content="noindex,follow">. So a plain `block {}`
-  # (HTTP 403) can mislabel a throttled request as a missing page. Returning 429
-  # keeps the response out of that mapping, because custom_error_response only
-  # rewrites the status codes it explicitly names (403 and 404 here).
+  # A rate-limited client must be told "slow down": 429, not the 403 of a plain
+  # `block {}`.
   custom_response_body {
     key          = "site_rate_limited"
     content_type = "TEXT_HTML"
@@ -2571,13 +2567,6 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   custom_error_response {
-    error_code            = 403
-    response_code         = 404
-    response_page_path    = "/404.html"
-    error_caching_min_ttl = 60
-  }
-
-  custom_error_response {
     error_code            = 404
     response_code         = 404
     response_page_path    = "/404.html"
@@ -2680,13 +2669,6 @@ resource "aws_cloudfront_distribution" "preview" {
   }
 
   custom_error_response {
-    error_code            = 403
-    response_code         = 404
-    response_page_path    = "/404.html"
-    error_caching_min_ttl = 60
-  }
-
-  custom_error_response {
     error_code            = 404
     response_code         = 404
     response_page_path    = "/404.html"
@@ -2736,6 +2718,32 @@ data "aws_iam_policy_document" "site_bucket_policy" {
       values   = [data.aws_caller_identity.current.account_id]
     }
   }
+
+  # S3 answers a missing key with 404 only to a reader that may list the bucket.
+  # Without it a missing page is a 403, and the distribution has no 403 mapping.
+  statement {
+    sid = "AllowCloudFrontServicePrincipalList"
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.site.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.site.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "site" {
@@ -2754,6 +2762,32 @@ data "aws_iam_policy_document" "preview_bucket_policy" {
 
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.preview.arn}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.preview.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+
+  # S3 answers a missing key with 404 only to a reader that may list the bucket.
+  # Without it a missing page is a 403, and the distribution has no 403 mapping.
+  statement {
+    sid = "AllowCloudFrontServicePrincipalList"
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.preview.arn]
 
     condition {
       test     = "StringEquals"

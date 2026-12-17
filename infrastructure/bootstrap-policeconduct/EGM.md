@@ -288,7 +288,8 @@ Edge and network:
 
 - `aws_cloudfront_distribution.site` and `preview`: an S3 origin through the
   shared origin access control and a Forms API Function URL origin for
-  `/api/*`; 403 and 404 map to `/404.html`; geo restriction whitelist `US`.
+  `/api/*`; 404 maps to `/404.html`, and CloudFront may list the bucket so a
+  missing page is a 404, not a 403; geo restriction whitelist `US`.
   The default behavior allows only `GET` and `HEAD` with the managed
   `CachingOptimized` cache policy; `/api/*` allows every method with the managed
   `CachingDisabled` cache policy. The `site` distribution serves the apex,
@@ -462,8 +463,7 @@ calls it.
 - One router template and one response headers policy serve both
   distributions, so a change to either affects production and preview
   together. `[main.tf:shared_router_code]`
-- WAF rate-limit blocks answer 429, not 403, because the distributions map 403
-  to `/404.html`. `[main.tf:api_rate_limited]`
+- WAF rate-limit blocks answer 429, which tells a client to slow down. `[main.tf:api_rate_limited]`
 - Both distributions redirect viewers to HTTPS, require TLS 1.2 or later, and
   serve only viewers in the `US` geo whitelist. `[main.tf:TLSv1.2_2021]` `[main.tf:redirect-to-https]`
 - The site certificate is replaced create-before-destroy, so the production
