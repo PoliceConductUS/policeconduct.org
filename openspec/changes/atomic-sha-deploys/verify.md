@@ -86,7 +86,7 @@ Task 6.4, second production deploy of `f7c64b9` from `main`, 2026-12-18:
 - `npm run deploy -- prod` built and derived the set (25,647 carried, 0 added, 0 dropped), and `upload-release.sh` synced the pages with `--delete`, which removed all 25,647 redirect files and `_redirect-map.json`. The redirect write then stopped at `release-files.mjs --verify`, because Finder had written `dist/.DS_Store` after the build (the cause PR #62 removes). Old URLs returned 404 on `www` from 10:12 to 11:39 UTC; current pages were served throughout.
 - Restored by `build-redirects.mjs f7c64b9… --write` from the saved, checked set: wrote 25,647. `npm run redirects:check -- https://www.policeconduct.org .release/redirect-build/f7c64b9….json`: 25,647 checked, 0 failed.
 - After: the live folder equals `dist/` (189,360 files) plus the redirect set (25,648 objects): 0 extra, 0 missing. Every page ETag equals its value before the second deploy, and `release.json` is unchanged (`dataVersion` 000021): the database did not change between the builds, so replacing changed files was not exercised. 6.4 stays open for a second deploy whose build differs.
-- The deploy order leaves `www` without redirects if any step fails between the page sync and the redirect write.
+- This happens only when a deploy writes into the folder `www` already serves, as 6.4 does. A normal release goes into a new commit folder that `www` does not serve until promotion, so a failure between the page sync and the redirect write leaves `www` unchanged.
 
 Not done: 6.3 (promote an earlier release on production), 6.4 (see above) and 6.7 (after the owner closes the rollback window).
 
