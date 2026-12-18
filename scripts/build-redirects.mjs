@@ -8,11 +8,10 @@
 //
 // --derive derives, checks and saves the set in .release/redirect-build/.
 // --write  writes the saved set. With neither, the command does both.
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { identityKey, pageIdentities } from "../src/lib/page-identity.js";
 import { listedPaths, pageIdentityOf } from "./page-records.mjs";
@@ -102,23 +101,10 @@ export function readExclusions(text) {
 }
 
 /**
- * Page types an old path without an identifier can have, from its place in the
- * site.
- */
-const typesForPath = (pathname) => {
-  const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] === "personnel") return ["personnel"];
-  if (segments[0] === "civil-cases") return ["civil_case"];
-  if (segments.length <= 3) return ["location"];
-  return ["agency", "federal_agency"];
-};
-const lastSegment = (pathname) => pathname.split("/").filter(Boolean).at(-1);
-
-/**
  * Derives the full redirect set.
  * @returns the set, and every www path that gets no redirect with its reason
  */
-export async function deriveRedirects({ www, target, exclusions, ask, log }) {
+export async function deriveRedirects({ www, target, exclusions }) {
   const { isPage, rows } = target;
   const sitemapPaths = [...new Set(await www.sitemapPaths())];
   const served = await www.redirects();
@@ -143,19 +129,8 @@ export async function deriveRedirects({ www, target, exclusions, ask, log }) {
   const agedOut = (pathname) =>
     statusByPath.get(pathname) === "aged_out" ||
     statusByPath.get(pathname.match(BELOW_PAGE)?.[1]) === "aged_out";
-  let rowsBySegment;
-  const matchesWithoutIdentifier = (pathname) => {
-    rowsBySegment ??= Map.groupBy(
-      rows.filter((row) => row.status === "published" && isPage(row.path)),
-      (row) => lastSegment(row.path),
-    );
-    const types = typesForPath(pathname);
-    return (rowsBySegment.get(lastSegment(pathname)) ?? []).filter((row) =>
-      types.includes(row.page_type),
-    );
-  };
-
-  // Each result is { to }, { reason } or { ask: <the path to ask about> }.
+  // Each result is { to }, { reason } or { unidentified: <a page without an
+  // identifier that it depends on> }.
   const resolved = new Map();
   const resolve = async (pathname) => {
     if (isPage(pathname)) return { to: pathname };
@@ -174,8 +149,8 @@ export async function deriveRedirects({ www, target, exclusions, ask, log }) {
       const [first] = listedPaths(html);
       const list = first && (await resolve(numbered[1]));
       const entry = first && (await resolve(first));
-      const unknown = list?.ask ?? entry?.ask;
-      if (unknown) return { ask: unknown };
+      const unknown = list?.unidentified ?? entry?.unidentified;
+      if (unknown) return { unidentified: unknown };
       const page = entry?.to && list?.to && listPageWith(list.to, entry.to);
       return page ? { to: page } : { reason: "numberedList" };
     }
@@ -187,10 +162,9 @@ export async function deriveRedirects({ www, target, exclusions, ask, log }) {
       if (agedOut(current)) return { reason: "agedOut" };
       return { to: current };
     }
-    const matches = matchesWithoutIdentifier(pathname);
-    if (matches.length !== 1) return { ask: pathname };
-    log(`matched by its last segment: ${pathname} -> ${matches[0].path}`);
-    return { to: matches[0].path };
+    // Every page on www carries its identifier, so this page needs an entry in
+    // route-absences.json or a redirect.
+    return { unidentified: pathname };
   };
   const listPageWith = (list, entry) => {
     for (let number = 1; ; number += 1) {
@@ -207,19 +181,6 @@ export async function deriveRedirects({ www, target, exclusions, ask, log }) {
   );
   const needed = [...missing, ...kept.map(([, to]) => to)];
   for (const pathname of needed) await resolve(pathname);
-  // Ask last. An answer can settle the paths that waited for it.
-  for (;;) {
-    const waiting = [...resolved].filter(([, result]) => result.ask);
-    if (waiting.length === 0) break;
-    const question = waiting[0][1].ask;
-    const answer = await ask(question);
-    if (answer === undefined) break;
-    for (const [pathname, result] of waiting)
-      if (result.ask === question) resolved.delete(pathname);
-    resolved.set(question, answer ? { to: answer } : { reason: "ownerNone" });
-    for (const pathname of needed) await resolve(pathname);
-  }
-
   const redirects = new Map();
   const noTarget = new Map();
   for (const pathname of missing) {
@@ -240,8 +201,10 @@ export async function deriveRedirects({ www, target, exclusions, ask, log }) {
   for (const [from, to] of kept) {
     if (redirects.has(from)) continue;
     const result = await resolve(to);
-    if (result.ask)
-      unresolved.push(`redirect ${from} -> ${to}: the target is unresolved`);
+    if (result.unidentified)
+      unresolved.push(
+        `redirect ${from} -> ${to}: ${result.unidentified} has no page identifier`,
+      );
     else if (result.reason) dropped.push({ from, to, reason: result.reason });
     else {
       redirects.set(from, result.to);
@@ -388,37 +351,8 @@ async function s3Bucket(name) {
   };
 }
 
-/**
- * Opens each page the script could not resolve and asks for its current path.
- * The answer is the path, "" for none, or undefined when the input ends.
- */
-export function ownerQuestion({ origin, isPage, open, input, log }) {
-  let reader;
-  let lines;
-  return {
-    async ask(pathname) {
-      reader ??= createInterface({ input });
-      lines ??= reader[Symbol.asyncIterator]();
-      open(new URL(pathname, origin).href);
-      for (;;) {
-        log(
-          `Which current path shows the record of ${pathname}? Enter for none:`,
-        );
-        const { value, done } = await lines.next();
-        if (done) return undefined;
-        const answer = value.trim();
-        if (!answer) return "";
-        if (answer.startsWith("/") && isPage(answer))
-          return withTrailingSlash(answer);
-        log(`${answer} is not a page in this build.`);
-      }
-    },
-    close: () => reader?.close(),
-  };
-}
-
 /** Derives and checks the set, prints it and returns what --write needs. */
-async function derive(target, { www, ask, log }) {
+async function derive(target, { www, log }) {
   const { redirects, noTarget, added, repointed, dropped, failures } =
     await deriveRedirects({
       www,
@@ -426,8 +360,6 @@ async function derive(target, { www, ask, log }) {
       exclusions: readExclusions(
         readFileSync(path.join(target.root, "route-absences.json"), "utf8"),
       ),
-      ask,
-      log,
     });
   log(
     `${redirects.size} redirects: ${redirects.size - added} carried (${repointed.length} with a new target), ${added} added. ${dropped.length} dropped.`,
@@ -491,19 +423,9 @@ export async function run(args, services) {
   services.verifyBuild(commit, preview ? folder : "prod");
 
   if (!writeOnly) {
-    const target = localTarget(root);
-    const owner = services.owner(target.isPage);
-    try {
-      const set = await derive(target, {
-        www: services.www,
-        ask: owner.ask,
-        log,
-      });
-      await mkdir(path.dirname(saved), { recursive: true });
-      await writeFile(saved, JSON.stringify({ commit, ...set }, null, 2));
-    } finally {
-      owner.close();
-    }
+    const set = await derive(localTarget(root), { www: services.www, log });
+    await mkdir(path.dirname(saved), { recursive: true });
+    await writeFile(saved, JSON.stringify({ commit, ...set }, null, 2));
   }
   if (deriveOnly) return;
 
@@ -567,14 +489,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         ["scripts/release-files.mjs", "--verify", commit, namespace],
         { stdio: "inherit" },
       ),
-    owner: (isPage) =>
-      ownerQuestion({
-        origin,
-        isPage,
-        open: (url) => execFile("open", [url], () => {}),
-        input: process.stdin,
-        log: console.log,
-      }),
     site: terraformSite,
   }).catch((error) => {
     console.error(error.message);

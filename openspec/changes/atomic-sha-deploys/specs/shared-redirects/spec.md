@@ -171,9 +171,9 @@ Each run SHALL derive the full redirect set: the exact redirects `www` serves, p
 
 #### Scenario: Old page without an identifier
 
-- **WHEN** an old page has no identifier, and exactly one target page has the same last path segment and a page type that fits the old path
-- **THEN** that page is its target
-- **AND** with zero or several matches, the command opens the old page in the owner's browser and asks, until a release whose pages carry identifiers is on `www`
+- **WHEN** an old page on `www` has no identifier and is not listed in `route-absences.json`
+- **THEN** it gets no redirect, and the check fails and names it
+- **AND** a carried redirect whose target is that page fails the check and names both paths
 
 #### Scenario: www unreachable
 
@@ -215,7 +215,7 @@ Each page with a `page_path` row SHALL carry one ld+json `identifier` that names
 
 ### Requirement: Every prior URL has an explicit disposition
 
-The redirect build SHALL check its set before it writes. Every `www` sitemap path SHALL be a page, have one redirect to a page, be listed in `route-absences.json`, have a page row with status `aged_out`, or have one of these reasons: old video page, numbered list page with no match, old page returns 404 on `www`, record not in the target, owner answered none. The check SHALL print every failing path.
+The redirect build SHALL check its set before it writes. Every `www` sitemap path SHALL be a page, have one redirect to a page, be listed in `route-absences.json`, have a page row with status `aged_out`, or have one of these reasons: old video page, numbered list page with no match, old page returns 404 on `www`, record not in the target. The check SHALL print every failing path.
 
 #### Scenario: Removed page whose row is published
 

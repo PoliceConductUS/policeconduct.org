@@ -3,12 +3,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Readable } from "node:stream";
 import test from "node:test";
 import {
   deriveRedirects,
   localTarget,
-  ownerQuestion,
   readExclusions,
   run,
   writeRedirects,
@@ -63,7 +61,6 @@ async function derive({
   pages = {},
   pageRows = rows,
   exclusions = [],
-  answers = [],
 } = {}) {
   const built = {
     "/": "",
@@ -75,8 +72,6 @@ async function derive({
     ...pages,
   };
   const read = [];
-  const asked = [];
-  const lines = [];
   const result = await deriveRedirects({
     www: {
       sitemapPaths: async () => sitemap,
@@ -92,19 +87,12 @@ async function derive({
       html: (pathname) => built[pathname],
     },
     exclusions: new Set(exclusions),
-    ask: async (pathname) => {
-      asked.push(pathname);
-      return answers.shift();
-    },
-    log: (line) => lines.push(line),
   });
   return {
     ...result,
     redirects: Object.fromEntries(result.redirects),
     noTarget: Object.fromEntries(result.noTarget),
     read,
-    asked,
-    lines,
   };
 }
 
@@ -163,7 +151,7 @@ test("a carried redirect whose old path is now a page is dropped", async () => {
   assert.equal(result.dropped[0].reason, "page");
 });
 
-test("aged-out pages and the pages below them are neither read nor asked about", async () => {
+test("aged-out pages and the pages below them are not read", async () => {
   const result = await derive({
     sitemap: ["/personnel/gone/", "/personnel/gone/watch/v1/"],
     served: [{ from: "/personnel/gone/agencies/", to: "/personnel/gone/" }],
@@ -174,7 +162,6 @@ test("aged-out pages and the pages below them are neither read nor asked about",
   });
   assert.deepEqual(result.redirects, {});
   assert.deepEqual(result.read, []);
-  assert.deepEqual(result.asked, []);
   assert.deepEqual(result.failures, []);
 });
 
@@ -241,8 +228,6 @@ test("a published row without a page fails even with a reason", async () => {
     },
     target: { rows, isPage: (pathname) => pathname === "/", html: () => "" },
     exclusions: new Set(),
-    ask: async () => "",
-    log: () => {},
   });
   assert.deepEqual(lost.failures, [
     "/personnel/jo-doe/: the build has no page for a published row",
@@ -316,43 +301,39 @@ test("a carried redirect follows its target, or is dropped with it", async () =>
   ]);
 });
 
-test("a page without an identifier is matched by its last segment and type", async () => {
+test("a page without an identifier gets no redirect and fails by name", async () => {
   const old = "/law-enforcement-agency/tx/austin/austin-pd/";
   const result = await derive({
     sitemap: [old],
     www: { [old]: "<h1>Austin PD</h1>" },
   });
-  assert.deepEqual(result.redirects, { [old]: austin });
-  assert.deepEqual(result.asked, []);
-  assert.match(result.lines[0], /matched by its last segment/);
+  assert.deepEqual(result.redirects, {});
+  assert.deepEqual(result.failures, [
+    `${old}: no page, no redirect and no reason`,
+  ]);
 });
 
-test("other pages without an identifier are asked about after the rest", async () => {
-  const html = "<h1>Old</h1>";
+test("a page without an identifier can be listed in route-absences.json", async () => {
+  const old = "/unknown-a/";
   const result = await derive({
-    sitemap: ["/unknown-a/", "/unknown-b/", "/personnel/doe-jo/"],
-    www: {
-      "/unknown-a/": html,
-      "/unknown-b/": html,
-      "/personnel/doe-jo/": recordPage("Personnel", "p1"),
-    },
-    answers: [austin, ""],
+    sitemap: [old],
+    www: { [old]: "<h1>Old</h1>" },
+    exclusions: [old],
   });
-  assert.deepEqual(result.asked, ["/unknown-a/", "/unknown-b/"]);
-  assert.equal(result.read.at(-1), "/personnel/doe-jo/");
-  assert.equal(result.redirects["/unknown-a/"], austin);
-  assert.deepEqual(result.noTarget, { "/unknown-b/": "ownerNone" });
+  assert.deepEqual(result.noTarget, { [old]: "excluded" });
   assert.deepEqual(result.failures, []);
 });
 
-test("a path nobody answered for fails", async () => {
+test("a redirect to a page without an identifier fails by name", async () => {
   const result = await derive({
-    sitemap: ["/unknown-a/"],
+    served: [{ from: "/older/", to: "/unknown-a/" }],
     www: { "/unknown-a/": "<h1>Old</h1>" },
   });
-  assert.deepEqual(result.failures, [
-    "/unknown-a/: no page, no redirect and no reason",
-  ]);
+  assert.ok(
+    result.failures.includes(
+      "redirect /older/ -> /unknown-a/: /unknown-a/ has no page identifier",
+    ),
+  );
 });
 
 test("a path that S3 metadata cannot carry stops the build", async () => {
@@ -360,66 +341,6 @@ test("a path that S3 metadata cannot carry stops the build", async () => {
     derive({ served: [{ from: "/a b/", to: austin }] }),
     /Invalid redirect path/,
   );
-});
-
-test("an answer also settles the numbered pages and redirects that waited for it", async () => {
-  const old = "/unknown-list/";
-  const html = "<h1>Old</h1>";
-  const input = {
-    sitemap: [old, `${old}page/2/`],
-    served: [
-      { from: "/older/", to: old },
-      { from: "/oldest/", to: "/not-in-sitemap/" },
-    ],
-    pages: { [`${austin}personnel/`]: listPage("/personnel/jo-doe/") },
-    www: {
-      [old]: html,
-      [`${old}page/2/`]: listPage("/personnel/jo-doe/"),
-      "/not-in-sitemap/": html,
-    },
-  };
-  const result = await derive({
-    ...input,
-    answers: [`${austin}personnel/`, ""],
-  });
-  assert.deepEqual(result.asked, [old, "/not-in-sitemap/"]);
-  assert.deepEqual(result.redirects, {
-    [old]: `${austin}personnel/`,
-    [`${old}page/2/`]: `${austin}personnel/`,
-    "/older/": `${austin}personnel/`,
-  });
-  assert.equal(result.dropped[0].reason, "ownerNone");
-  assert.deepEqual(result.failures, []);
-
-  const unanswered = await derive(input);
-  assert.ok(
-    unanswered.failures.includes(
-      "redirect /oldest/ -> /not-in-sitemap/: the target is unresolved",
-    ),
-  );
-  assert.ok(
-    unanswered.failures.some((line) => line.startsWith(`${old}page/2/`)),
-  );
-});
-
-test("the owner's answer must be a page, and is stored with its slash", async () => {
-  const opened = [];
-  const owner = ownerQuestion({
-    origin: site,
-    isPage: (pathname) => pathname.startsWith("/tx/a"),
-    open: (url) => opened.push(url),
-    input: Readable.from(["tx/a\n", "/nowhere/\n", "/tx/a\n", "\n"]),
-    log: () => {},
-  });
-  assert.equal(await owner.ask("/old/"), "/tx/a/");
-  assert.equal(await owner.ask("/older/"), "");
-  assert.equal(await owner.ask("/oldest/"), undefined);
-  assert.deepEqual(opened, [
-    `${site}/old/`,
-    `${site}/older/`,
-    `${site}/oldest/`,
-  ]);
-  owner.close();
 });
 
 // --- reading www -----------------------------------------------------------
@@ -621,7 +542,6 @@ async function command(t, { built = "c1", uploaded = "c1" } = {}) {
       },
       redirects: async () => [{ from: "/old/", to: "/new/" }],
     },
-    owner: () => ({ ask: async () => undefined, close: () => {} }),
     site: async (environment) => ({
       bucket: {
         put: async (key) => calls.push(`${environment} put ${key}`),
