@@ -368,12 +368,15 @@ npm run deploy -- prod
 
 A release is one folder, `<release-id>/`, in the production site bucket.
 The separate private bucket holds two folders for it. `builds/<release-id>/build/`
-belongs to the deploy: every upload replaces it, and its `release.json` (commit,
+belongs to the deploy that creates it, and its `release.json` (commit,
 branch, pull request and data version) is written last to mark the release
 complete. `builds/<release-id>/data/` belongs to the daily news job, and a deploy
 never touches it. Promotion checks for `release.json`, the pages and the
 redirects, then selects the release in CloudFront.
-To promote a completed local build without rebuilding, run
+A production release always goes into a new folder. The deploy stops before
+building when the commit already has a folder in either bucket, and checks again
+before the upload; to publish newer data or a fix, deploy a new commit. To upload
+a completed local build of a commit that has no folder yet, run
 `npm run deploy -- prod --skip-build`. To see the upload destinations before
 publishing, add `--dry-run`. To switch back to a previously uploaded release,
 run `npm run deploy:promote -- <release-id>`.

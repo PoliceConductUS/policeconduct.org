@@ -38,7 +38,13 @@ function initializeRepository(dir) {
 
 function deploy(
   args,
-  { fail = "", previewName = "", marker = true, finderFile = false } = {},
+  {
+    fail = "",
+    previewName = "",
+    marker = true,
+    finderFile = false,
+    existing = "",
+  } = {},
 ) {
   const dir = mkdtempSync(join(resolve(tmpdir()), "redirect-deploy-"));
   try {
@@ -47,6 +53,7 @@ function deploy(
     for (const name of [
       "deploy.sh",
       "upload-release.sh",
+      "require-new-release-folder.sh",
       "promote.sh",
       "release-files.mjs",
       "terraform-outputs.mjs",
@@ -84,7 +91,8 @@ function deploy(
     // Each fake command logs its call. FAIL names the one call that fails.
     for (const [command, pass] of Object.entries({
       npm: "",
-      aws: "",
+      // EXISTING names the one bucket whose release folder already exists.
+      aws: 'if [[ "$1 $2" == "s3api list-objects-v2" ]]; then [[ -n "$EXISTING" && "$*" == *"--bucket $EXISTING "* ]] && echo 1 || echo 0; fi',
       node: 'if [[ "$1" == scripts/release-files.mjs || "$1" == scripts/terraform-outputs.mjs || "$1" == -e ]]; then exec "$TEST_NODE" "$@"; fi',
     }))
       writeFileSync(
@@ -110,6 +118,7 @@ if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
           TEST_NODE: process.execPath,
           TEST_LOG: log,
           FAIL: fail,
+          EXISTING: existing,
           TMPDIR: dir,
           GIT_COMMIT_SHA: "0123456789ab",
           GIT_COMMIT_DIRTY: "false",
@@ -157,9 +166,17 @@ for (const [args, folder, bucket, selected] of [
     const site = `s3://${bucket}/${folder(releaseId)}`;
     const target = selected ? releaseId : "--preview pr-12";
     const data = `s3://private-${bucket}/builds/${releaseId}/build/`;
+    const folderCheck = selected
+      ? [
+          `aws s3api list-objects-v2 --bucket prod --prefix ${releaseId}/`,
+          `aws s3api list-objects-v2 --bucket private-prod --prefix builds/${releaseId}/`,
+        ]
+      : [];
     const expected = [
+      ...folderCheck,
       ...(args.includes("--skip-build") ? [] : ["npm run build"]),
       derive(target),
+      ...folderCheck,
       `aws s3 sync dist/ ${site}/ --delete --exclude .prerender/* --exclude .DS_Store --exclude */.DS_Store`,
       write(target),
       `aws s3 sync .release/build/ ${data} --delete --exclude release.json --exclude .DS_Store --exclude */.DS_Store`,
@@ -211,6 +228,35 @@ for (const [fail, reached] of [
   });
 }
 
+for (const [existing, args] of [
+  ["prod", ["prod"]],
+  ["private-prod", ["prod"]],
+  ["prod", ["prod", "--skip-build"]],
+]) {
+  test(`production never writes into an existing folder: ${existing} bucket, ${args.join(" ")}`, () => {
+    const { status, stderr, calls } = deploy(args, { existing });
+    assert.equal(status, 1);
+    assert.match(
+      stderr,
+      /already exists\. A production release always goes into a new folder/,
+    );
+    assert.ok(
+      calls.every(
+        (call) => !/^npm |--derive|s3 sync|s3 cp|update-keys/.test(call),
+      ),
+      calls.join("\n"),
+    );
+  });
+}
+
+test("a preview reuses its folder without the production folder check", () => {
+  const { status, stderr, calls } = deploy(["preview", "--skip-build"], {
+    existing: "preview",
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(calls.every((call) => !call.includes("list-objects-v2")));
+});
+
 test("a .DS_Store written after the build neither stops the deploy nor is uploaded", () => {
   const { status, stderr, calls } = deploy(["prod", "--skip-build"], {
     finderFile: true,
@@ -244,7 +290,12 @@ test("a production dry run derives and checks redirects and writes nothing", () 
     "--dry-run",
   ]);
   assert.equal(status, 0, stderr);
-  assert.deepEqual(calls, [derive(releaseId)]);
+  // It reads which folders exist and writes nothing.
+  const check = [
+    `aws s3api list-objects-v2 --bucket prod --prefix ${releaseId}/ --max-keys 1 --query KeyCount --output text`,
+    `aws s3api list-objects-v2 --bucket private-prod --prefix builds/${releaseId}/ --max-keys 1 --query KeyCount --output text`,
+  ];
+  assert.deepEqual(calls, [...check, derive(releaseId), ...check]);
 });
 
 test("named preview deploys reject reserved and oversized labels", () => {

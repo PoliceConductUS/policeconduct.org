@@ -6,7 +6,7 @@ Define how each build reaches its hosts: the production commit folder and the pr
 
 ### Requirement: Builds have a production commit folder or a preview host folder
 
-The system SHALL name public production folders by full commit and public preview folders by host label. Private build artifacts SHALL remain keyed by commit. Builds SHALL write only their build-owned prefixes and record the data version they read.
+The system SHALL name public production folders by full commit and public preview folders by host label. Private build artifacts SHALL remain keyed by commit. Builds SHALL write only their build-owned prefixes and record the data version they read. A production deploy SHALL write only a commit folder that does not exist yet (owner decision, 2026-12-18).
 
 #### Scenario: Folder layout
 
@@ -29,13 +29,11 @@ The system SHALL name public production folders by full commit and public previe
 - **WHEN** a commit is deployed
 - **THEN** its release ID is the full 40-character commit
 
-#### Scenario: Redeploying a commit against newer data
+#### Scenario: Production never writes into an existing folder
 
-- **WHEN** a commit that already has a release folder is deployed again
-- **THEN** the new build uploads into the same `<folder>/` and `builds/<commit>/build/` prefixes
-- **AND** files the new build changed are replaced
-- **AND** files the new build no longer produces are removed from those two prefixes only
-- **AND** `release.json` is uploaded last
+- **WHEN** a `prod` deploy runs for a commit that already has `<commit>/` in the site bucket or `builds/<commit>/` in the release data bucket
+- **THEN** the deploy stops before building, and again before uploading, and writes nothing
+- **AND** a deploy publishes newer data or a fix as a new commit
 
 #### Scenario: PR builds stay in the preview buckets
 
@@ -74,19 +72,13 @@ The system SHALL name public production folders by full commit and public previe
 - **THEN** the host serves the new page
 - **AND** S3 keeps the replaced page as an earlier version of the file
 
-### Requirement: A rebuild replaces the folder
+### Requirement: A preview redeploy replaces its folder
 
-A rebuild of a commit SHALL make `<folder>/` equal to the new build plus its redirects. It MAY drop pages the daily job replaced. It SHALL NOT write, delete or read `builds/<commit>/data/` in the release data bucket.
+A preview deploy SHALL make its `pr-<N>/` folder equal to the new build plus its redirects. No deploy SHALL write, delete or read `builds/<commit>/data/` in a release data bucket.
 
-#### Scenario: Rebuild of a release the daily job changed
+#### Scenario: Redirects after a preview redeploy
 
-- **WHEN** a commit whose folder holds replaced pages is deployed again
-- **THEN** those pages are the newly built ones until the daily job runs again
-- **AND** every object under `builds/<commit>/data/` is unchanged
-
-#### Scenario: Redirects after a rebuild
-
-- **WHEN** the upload of a rebuild removed the folder's redirect files
+- **WHEN** the upload of a preview redeploy removed the folder's redirect files
 - **THEN** the same deploy writes the redirect set again before it publishes
 
 ### Requirement: Promotion moves a pointer
