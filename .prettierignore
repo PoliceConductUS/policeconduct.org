@@ -9,8 +9,6 @@ openspec/schemas/superpowers-bridge
 .claude
 .codex
 .gemini
-.github/prompts
-.github/skills
 
 # A verbatim column extract from a records production, written by a generator.
 # Pretty-printing 3,906 rows would triple the file for no readability gain, and
