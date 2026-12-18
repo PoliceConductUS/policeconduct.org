@@ -1,7 +1,7 @@
 # SEO Content Briefs — State Index Enrichment & Explainers
 
 **Created:** 2026-08-08
-**Context:** Output of the SEO audit (`docs/seo/audit-2026-08.md`). These briefs target the
+**Context:** Output of the August 2026 SEO audit. These briefs target the
 informational / "how-do-I" queries, plus state-level records and civil-settlement topics supported by the site's linked records. Rankings and comparative geographic completeness were not measured.
 
 **How to use:** Each brief is self-contained — hand one to a writer. Difficulty and
