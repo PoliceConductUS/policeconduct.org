@@ -88,7 +88,7 @@ Task 6.4, second production deploy of `f7c64b9` from `main`, 2026-12-18:
 - After: the live folder equals `dist/` (189,360 files) plus the redirect set (25,648 objects): 0 extra, 0 missing. Every page ETag equals its value before the second deploy, and `release.json` is unchanged (`dataVersion` 000021): the database did not change between the builds, so replacing changed files was not exercised. After this run the owner ruled that a production deploy writes only a new folder (2026-12-18); 6.4 now checks that rule.
 - This happens only when a deploy writes into the folder `www` already serves, as 6.4 does. A normal release goes into a new commit folder that `www` does not serve until promotion, so a failure between the page sync and the redirect write leaves `www` unchanged.
 
-Not done: 6.3 (promote an earlier release on production) and 6.7 (after the owner closes the rollback window).
+Not done: 6.3, which runs after the next production release (owner decision, 2026-12-18): `2c594baf…` predates `release.json` and cannot be promoted, so the first promotable earlier release is `f7c64b9…` once a newer release is live. Also not done: 6.7 (after the owner closes the rollback window).
 
 ## Production deploys write only a new folder, 2026-12-18
 
