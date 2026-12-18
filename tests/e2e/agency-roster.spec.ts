@@ -1,8 +1,7 @@
 import { expect, test } from "./page-fixture";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { transform } from "@astrojs/compiler-rs";
 import { experimental_AstroContainer } from "astro/container";
 import ts from "typescript";
@@ -27,7 +26,11 @@ const renderComponent = async (
     compiled.code.replace(/^import "<stdin>\?astro&type=style[^"\n]*";$/gm, ""),
     { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
   );
-  const directory = await mkdtemp(join(tmpdir(), "personnel-post-fixture-"));
+  // The compiled module imports #src paths, which resolve only inside the
+  // repository, so it is written under the git-ignored .cache folder.
+  const cache = fileURLToPath(new URL("../../.cache/", import.meta.url));
+  await mkdir(cache, { recursive: true });
+  const directory = await mkdtemp(join(cache, "agency-roster-fixture-"));
   try {
     const path = join(directory, "component.mjs");
     await writeFile(path, code);
