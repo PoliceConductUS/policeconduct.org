@@ -6,7 +6,7 @@ Define how each build reaches its hosts: the production commit folder and the pr
 
 ### Requirement: Builds have a production commit folder or a preview host folder
 
-The system SHALL name public production folders by full commit and public preview folders by host label. Private build artifacts SHALL remain keyed by commit. Builds SHALL write only their build-owned prefixes and record the data version they read. A production deploy SHALL write only a commit folder that does not exist yet; a production release folder SHALL never be written again (owner decision, 2026-12-18).
+The system SHALL name public production folders by full commit and public preview folders by host label. Private build artifacts SHALL remain keyed by commit. Builds SHALL write only their build-owned prefixes and record the data version they read. A production deploy SHALL write only a commit folder that does not exist yet (owner decision, 2026-12-18).
 
 #### Scenario: Folder layout
 
@@ -33,12 +33,7 @@ The system SHALL name public production folders by full commit and public previe
 
 - **WHEN** a `prod` deploy runs for a commit that already has `<commit>/` in the site bucket or `builds/<commit>/` in the release data bucket
 - **THEN** the deploy stops before building, and again before uploading, and writes nothing
-- **AND** newer data or a fix is published by deploying a new commit
-
-#### Scenario: Complete production release is never written
-
-- **WHEN** a redirect write targets a production folder whose `builds/<commit>/build/release.json` exists
-- **THEN** the redirect build stops and writes nothing
+- **AND** a deploy publishes newer data or a fix as a new commit
 
 #### Scenario: PR builds stay in the preview buckets
 

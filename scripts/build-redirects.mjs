@@ -326,16 +326,6 @@ async function s3Bucket(name) {
         throw error;
       }
     },
-    /** Whether the file exists. */
-    async exists(Key) {
-      try {
-        await client.send(new HeadObjectCommand({ Bucket: name, Key }));
-        return true;
-      } catch (error) {
-        if (error.name === "NotFound") return false;
-        throw error;
-      }
-    },
     /** The commit scripts/upload-release.sh recorded on a file. */
     async commitOf(Key) {
       try {
@@ -442,15 +432,9 @@ export async function run(args, services) {
   const set = JSON.parse(readFileSync(saved, "utf8"));
   if (set.commit !== commit)
     throw new Error(`${saved} is for ${set.commit}, not ${commit}.`);
-  const { bucket, invalidate, released } = await services.site(
+  const { bucket, invalidate } = await services.site(
     preview ? "preview" : "prod",
   );
-  // A production folder is written once, by the deploy that creates it, before
-  // the deploy marks the release complete. A complete release is never written.
-  if (!preview && (await released(commit)))
-    throw new Error(
-      `Release ${commit} is complete. A production release folder is never written again: deploy a new commit.`,
-    );
   // The daily job never replaces the 404 page, so it keeps the upload's commit.
   const uploaded = await bucket.commitOf(`${folder}/404.html`);
   if (uploaded !== commit)
@@ -472,18 +456,12 @@ async function terraformSite(environment) {
   const names =
     environment === "preview"
       ? ["S3_BUCKET_PREVIEW", "CLOUDFRONT_DIST_PREVIEW"]
-      : ["S3_BUCKET", "CLOUDFRONT_DIST_ID", "RELEASE_DATA_BUCKET"];
+      : ["S3_BUCKET", "CLOUDFRONT_DIST_ID"];
   const { resolveTerraformEnv } = await import("./terraform-outputs.mjs");
   const resolved = resolveTerraformEnv(names);
-  const [bucketName, distribution, dataBucketName] = names.map(
-    (name) => resolved[name],
-  );
-  const dataBucket = dataBucketName && (await s3Bucket(dataBucketName));
+  const [bucketName, distribution] = names.map((name) => resolved[name]);
   return {
     bucket: await s3Bucket(bucketName),
-    /** Whether the production release's completion marker is uploaded. */
-    released: (commit) =>
-      dataBucket.exists(`builds/${commit}/build/release.json`),
     invalidate: () =>
       execFileSync("aws", [
         "cloudfront",

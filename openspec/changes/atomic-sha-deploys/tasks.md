@@ -43,7 +43,7 @@ The live checks 6.1, 6.3 and 6.4 run after the Terraform apply and production de
 - [x] 6.1 Production serves the promoted release after promotion; the invalidation removes stale HTML.
 - [x] 6.2 `pr-<N>.preview.policeconduct.org` serves `pr-<N>/`; redirects answer as task 7.11 records; preview pages, redirects and 404s carry `X-Robots-Tag: noindex, nofollow` and the canonical host's do not; the index rewrite works for `/`, `/x/` and `/x`.
 - [ ] 6.3 Promoting an earlier release serves it, restores its 404 page, and serves its own replaced pages.
-- [x] 6.4 A `prod` deploy of a commit that already has `<commit>/` or `builds/<commit>/` stops before building and before uploading, and writes nothing; the redirect build refuses a production folder whose `release.json` exists (owner decision, 2026-12-18, replacing the earlier same-commit redeploy check). Tests: `scripts/deploy-release-guard.test.mjs`, `scripts/build-redirects.test.mjs`.
+- [x] 6.4 A `prod` deploy of a commit that already has `<commit>/` or `builds/<commit>/` stops before building and before uploading, and writes nothing (owner decision, 2026-12-18, replacing the earlier same-commit redeploy check). Tests: `scripts/deploy-release-guard.test.mjs`.
 - [x] 6.5 Closing PR N removes `pr-<N>/`; other previews and every production folder stay.
 - [x] 6.6 Before archiving, confirm `openspec/changes/publish-release-news/specs/release-deployment` does not exist (owner decision Q13: `deploy-hosting` is the one release capability).
 - [ ] 6.7 After the rollback window closes: `aws cloudfront-keyvaluestore list-keys` on the production store returns only `current`, and `<live>/build/` is gone. Record the deleted counts in `verify.md`.
