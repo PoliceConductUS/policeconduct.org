@@ -222,3 +222,32 @@ The agent ran no Terraform apply, no AWS write, no deploy and no cutover. These 
 
 13. Keep `<live>/build/` and the production `r:` keys while rollback remains an option (`atomic-sha-deploys/plan.md`, "Cutover", step 6).
 14. Record the evidence from steps 3-11 in this file.
+
+## Cutover evidence (2026-12-17)
+
+Run from `main` at `f7c64b9`, following the owner steps above.
+
+| Step                                | Result                                                                                                                                                                                                                                 |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Pause cleanup                    | `cleanup-preview.yml` disabled before the cutover and enabled again after it.                                                                                                                                                          |
+| 3-5. Read-only plan, targeted apply | The plan matched design.md Decision 6. Targeted apply: 5 added, 3 changed, 3 destroyed (the approved certificate replacements). The production forms Lambda has `FORMS_API_VERSION=f7c64b9` and `FORMS_ORIGIN_ENVIRONMENT=production`. |
+| 6-8. One-folder copy and redirects  | Live release `2c594baf` copied to the one-folder layout: 188,094 files, 0 missing. 25,649 redirect files written; 17 wildcard rules dropped.                                                                                           |
+| 9. Full apply                       | 2 added, 8 changed, 2 destroyed (`preview_noindex` and the deposed old certificate). Both distributions invalidated.                                                                                                                   |
+| 10. Release                         | `npm run deploy -- prod` published `f7c64b9`: 176,507 pages, 25,647 redirects. KVS `current` = `f7c64b9408afa833bea3b243d34930fd8fbb3e64`.                                                                                             |
+| 11. Redirect check                  | `npm run redirects:check -- https://www.policeconduct.org`: 25,647 redirects checked, 0 failed.                                                                                                                                        |
+
+Live checks, repeated 2026-12-18:
+
+| Check                                                                         | Expected             | Result                                                                                                         |
+| ----------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `https://policeconduct.org/`                                                  | 301 to `www`         | 301 to `https://www.policeconduct.org/`                                                                        |
+| `https://www.policeconduct.org/`                                              | 200, current release | 200, `data-release-id="f7c64b9408afa833bea3b243d34930fd8fbb3e64"`                                              |
+| `https://gfn.preview.policeconduct.org/`                                      | 200                  | 200                                                                                                            |
+| `https://f7c64b9408afa833bea3b243d34930fd8fbb3e64.release.policeconduct.org/` | 200                  | 200                                                                                                            |
+| `https://0000000.release.policeconduct.org/` (missing label)                  | 404                  | 404                                                                                                            |
+| DNS `preview.policeconduct.org`, `release.policeconduct.org`                  | no A or AAAA         | none                                                                                                           |
+| Missing page on `www`                                                         | 404                  | 404                                                                                                            |
+| Forms `OPTIONS`, `Origin: https://www.policeconduct.org`                      | 204                  | 204                                                                                                            |
+| Forms `OPTIONS`, `Origin: https://gfn.preview.policeconduct.org`              | 403                  | **404**: the distribution maps a 403 to `/404.html`. Fixed by PR #61; task 9.3 stays open until it is applied. |
+
+Not yet checked live: no Google tag and no Sentry request on a release host (task 9.3). `tests/e2e/forms-submit.spec.mjs` "feedback › release host has no Sentry" covers it locally.
