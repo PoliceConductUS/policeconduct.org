@@ -36,7 +36,10 @@ function initializeRepository(dir) {
   return git("rev-parse", "HEAD");
 }
 
-function deploy(args, { fail = "", previewName = "", marker = true } = {}) {
+function deploy(
+  args,
+  { fail = "", previewName = "", marker = true, finderFile = false } = {},
+) {
   const dir = mkdtempSync(join(resolve(tmpdir()), "redirect-deploy-"));
   try {
     for (const name of ["scripts", "dist", "bin", ".release", ".release/build"])
@@ -71,6 +74,11 @@ function deploy(args, { fail = "", previewName = "", marker = true } = {}) {
       { cwd: dir },
     );
     assert.equal(seal.status, 0, seal.stderr.toString());
+    if (finderFile) {
+      writeFileSync(join(dir, "dist/.DS_Store"), "finder");
+      mkdirSync(join(dir, ".release/build/data"), { recursive: true });
+      writeFileSync(join(dir, ".release/build/data/.DS_Store"), "finder");
+    }
     const log = join(dir, "calls");
     writeFileSync(log, "");
     // Each fake command logs its call. FAIL names the one call that fails.
@@ -152,9 +160,9 @@ for (const [args, folder, bucket, selected] of [
     const expected = [
       ...(args.includes("--skip-build") ? [] : ["npm run build"]),
       derive(target),
-      `aws s3 sync dist/ ${site}/ --delete --exclude .prerender/*`,
+      `aws s3 sync dist/ ${site}/ --delete --exclude .prerender/* --exclude .DS_Store --exclude */.DS_Store`,
       write(target),
-      `aws s3 sync .release/build/ ${data} --delete --exclude release.json`,
+      `aws s3 sync .release/build/ ${data} --delete --exclude release.json --exclude .DS_Store --exclude */.DS_Store`,
       `aws s3 cp .release/build/release.json ${data}release.json`,
       `aws s3api head-object --bucket private-${bucket}`,
       `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/index.html`,
@@ -202,6 +210,15 @@ for (const [fail, reached] of [
     assert.ok(!calls.some((call) => call.includes("update-keys")));
   });
 }
+
+test("a .DS_Store written after the build neither stops the deploy nor is uploaded", () => {
+  const { status, stderr, calls } = deploy(["prod", "--skip-build"], {
+    finderFile: true,
+  });
+  assert.equal(status, 0, stderr);
+  for (const call of calls.filter((c) => c.startsWith("aws s3 sync ")))
+    assert.ok(call.includes("--exclude .DS_Store --exclude */.DS_Store"), call);
+});
 
 test("a build without its completion record uploads nothing", () => {
   const { status, stderr, calls } = deploy(["preview", "--skip-build"], {

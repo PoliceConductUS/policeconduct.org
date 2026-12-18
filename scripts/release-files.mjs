@@ -23,6 +23,8 @@ function visit(dir) {
   for (const entry of files) {
     const path = join(dir, entry.name);
     if (path === "dist/.prerender") continue;
+    // macOS writes .DS_Store into any folder it shows. It is never release content.
+    if (entry.name === ".DS_Store") continue;
     if (entry.isDirectory()) {
       visit(path);
       continue;
