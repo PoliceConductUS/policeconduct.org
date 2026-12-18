@@ -9,8 +9,6 @@ cd "$ROOT_DIR"
 
 export DO_NOT_TRACK=1
 export SUPABASE_TELEMETRY_DISABLED=1
-export UV_CACHE_DIR="${UV_CACHE_DIR:-$ROOT_DIR/.cache/uv}"
-export UV_TOOL_DIR="${UV_TOOL_DIR:-$ROOT_DIR/.cache/uv-tools}"
 
 INFO_ITEMS=()
 INSTALL_ITEMS=()
@@ -441,8 +439,6 @@ verify_project_tools() {
 
 main() {
   info "Bootstrapping policeconduct.org development environment ($MODE mode)"
-  mkdir -p "$UV_CACHE_DIR" "$UV_TOOL_DIR"
-
   detect_all
   print_summary
 
