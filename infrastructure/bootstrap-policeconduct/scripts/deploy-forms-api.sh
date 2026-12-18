@@ -125,7 +125,7 @@ ZIP="${BUILD_DIR}/forms-api.zip"
 
 log "building deployment package from $SRC_DIR"
 # Install exactly the reviewed lockfile; a mismatch must stop before code writes.
-( cd "$SRC_DIR" && TMPDIR=/tmp npm ci --omit=dev --no-audit --no-fund >/dev/null )
+( cd "$SRC_DIR" && npm ci --omit=dev --no-audit --no-fund >/dev/null )
 ( cd "$SRC_DIR" && zip -r -X -q "$ZIP" index.mjs package.json native-domexception node_modules )
 log "package: $(du -h "$ZIP" | cut -f1)"
 

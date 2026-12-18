@@ -73,9 +73,9 @@ copied byte-for-byte. Push skips symlinks; unsafe remote object paths fail befor
 node scripts/workspace-demo.mjs
 # Open http://127.0.0.1:8154 and run the fixture recovery.
 node --test scripts/intake-workspace-sync.test.mjs
-TMPDIR=/tmp terraform -chdir=infrastructure/intake-workspace init -backend=false
-TMPDIR=/tmp terraform -chdir=infrastructure/intake-workspace validate
-TMPDIR=/tmp terraform -chdir=infrastructure/intake-workspace test -verbose
+terraform -chdir=infrastructure/intake-workspace init -backend=false
+terraform -chdir=infrastructure/intake-workspace validate
+terraform -chdir=infrastructure/intake-workspace test -verbose
 ```
 
 The demo uses synthetic evidence and an in-memory S3 adapter with the real sync
