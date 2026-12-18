@@ -2,11 +2,11 @@
 
 ## Overview
 
-A standalone Terraform root, written as a single `main.tf`, that owns one private
+A standalone Terraform root, written as `main.tf` and `backend.tf`, that owns one private
 S3 bucket for intake workspace data and three IAM operator roles (`dev`,
 `preview`, `production`), each limited to its own top-level prefix in that
-bucket. The file declares no backend block, so Terraform uses local state in
-this directory. The repository's workspace push and pull scripts read the bucket
+bucket. `backend.tf` keeps its state in the S3 state bucket at
+`intake-workspace/terraform.tfstate`. The repository's workspace push and pull scripts read the bucket
 name from this root's outputs. The `tests/` subdirectory holds a Terraform test
 file and is not documented here.
 
@@ -131,7 +131,7 @@ file and is not documented here.
   environment prefixes. `[main.tf:if other != environment]`
 - The environment set is fixed to `dev`, `preview`, `production`.
   `[main.tf:for env in ]`
-- Local state and plan files and `*.local.tf` files are git-ignored.
+- Plan files and `*.local.tf` files are git-ignored.
   `[.gitignore:*.local.tf]`
 
 ## Side Effects
@@ -142,8 +142,8 @@ file and is not documented here.
   `[main.tf:for_each           = local.operator_roles]`
 - Creates IAM roles that the trusted principals can assume; by default that is
   the whole caller account. `[main.tf:Action = "sts:AssumeRole"]`
-- Writes local Terraform state in this directory, because no backend is
-  configured. `[.gitignore:*.tfstate]`
+- Reads and writes its Terraform state in the S3 state bucket, locked with a
+  lock file. `[backend.tf:key                 = "intake-workspace/terraform.tfstate"]`
 - All resources receive the provider default tags.
   `[main.tf:ManagedBy   = "Terraform"]`
 - No file is written by the Terraform configuration itself; it declares no

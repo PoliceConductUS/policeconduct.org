@@ -11,8 +11,9 @@ The bucket uses SSE-S3 encryption, enforced owner ownership, public-access block
 TLS-only access, versioning and deletion protection. The bucket policy denies
 object/version deletion and lifecycle configuration. There is no expiry rule.
 Changing retention requires an explicit board decision and a reviewed Terraform
-change. Keep Terraform state securely backed up; `prevent_destroy` does not
-protect a resource after its configuration is removed.
+change. The stack's state is in the S3 state bucket at
+`intake-workspace/terraform.tfstate`; `prevent_destroy` does not protect a
+resource after its configuration is removed.
 
 ## Commands
 
