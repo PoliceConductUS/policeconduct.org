@@ -6,7 +6,6 @@ uv = "0.13.8"
 [env]
 DO_NOT_TRACK = "1"
 SUPABASE_TELEMETRY_DISABLED = "1"
-TMPDIR = "{{config_root}}/.cache/tmp"
 UV_CACHE_DIR = "{{config_root}}/.cache/uv"
 UV_TOOL_DIR = "{{config_root}}/.cache/uv-tools"
 # One provider download serves every worktree; scripts/terraform-outputs.mjs creates it.
