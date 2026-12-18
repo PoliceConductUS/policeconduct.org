@@ -120,8 +120,8 @@ Caller: operators directly. Covered by repo root
   value aborts with exit 1 through the shell's `${2:?}` error, not through
   `die`, so no `FATAL` line is printed. `[deploy-forms-api.sh:unknown argument: $1]` `[deploy-forms-api.sh:TOPIC_ARN="${2:?}"]`
 - Environment: `AWS_PROFILE` (or other AWS CLI credentials) must resolve to the
-  one AWS account hard-coded in `EXPECTED_ACCOUNT`. `TMPDIR=/tmp` is set for the
-  `npm ci` subprocess only. `[deploy-forms-api.sh:readonly EXPECTED_ACCOUNT]` `[deploy-forms-api.sh:TMPDIR=/tmp npm ci]`
+  one AWS account hard-coded in `EXPECTED_ACCOUNT`.
+  `[deploy-forms-api.sh:readonly EXPECTED_ACCOUNT]`
 - Required tools on `PATH`: `aws`, `jq`, `zip` (checked), plus `npm`, `shasum`,
   `du`, `cut` and `mktemp` (unchecked). `[deploy-forms-api.sh:jq not found]`
 - Exit codes: 0 on success or completed dry run; 1 from `die` (wrong account,

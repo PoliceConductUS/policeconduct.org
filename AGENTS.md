@@ -2,7 +2,7 @@ AGENTS.md
 
 Purpose
 
-- This file captures project-specific standards for Codex agents working in this repo.
+- This file captures project-specific standards for coding agents (Claude Code, Codex) working in this repo.
 
 Project Goal
 
@@ -75,7 +75,7 @@ OpenSpec Usage
 
 - Run `npm run doctor`, `npm run validate:openspec`, `npx openspec schemas`, and `npx openspec status --change <change-name>` before starting behavior-changing work when practical.
 - Brainstorm the outcome before implementation, then turn the result into an OpenSpec change.
-- Use `/opsx:continue <change-name>`, `/opsx:apply <change-name>`, `/opsx:verify <change-name>`, and `/opsx:archive <change-name>` for the normal bridge lifecycle.
+- Use the OpenSpec skills `openspec-continue-change`, `openspec-apply-change`, `openspec-verify-change`, and `openspec-archive-change` with the change name for the normal bridge lifecycle. Claude Code runs a skill as `/openspec-continue-change <change-name>`; Codex runs it as `$openspec-continue-change <change-name>`.
 - Review generated `proposal.md`, `design.md`, `tasks.md`, `plan.md`, `verify.md`, and retrospective artifacts before relying on them.
 
 The Site Is A View Of The Database
@@ -105,7 +105,6 @@ Data + Routing Conventions
 - Public report titles must be clean reader-facing titles. Do not include workflow, provenance, or processing prefixes such as "Processed submitted report:" or "Third-party AI review:" in `reviews.title`; put provenance/disclosure text in the report narrative or a dedicated disclosure field.
 - Agency canonical URLs use the joined location path plus the agency slug.
 - Pagination URLs use /page/{number}/; page 1 is the base path with no /page/1/.
-- `supabase/seed.sql` must insert complete rows directly. Do not add repair, backfill, enrichment, or fix-up blocks that mutate seeded rows after insertion when those values belong in the original `INSERT`. Prohibited seed patterns include `WITH *_seed (...) AS (...) UPDATE public...`, end-of-seed schema enforcement, post-insert required-field population, and split source-of-truth maps for columns already present on the target table. Put required values in the row being inserted and put schema constraints in migrations.
 
 Data Interpretation Standards
 
@@ -119,9 +118,8 @@ Database Expectations
 
 - Agencies, personnel, and reports must have unique, required slug fields in the database.
 - Agencies must have a required `location_path_id`.
-- seed.sql must be fully deterministic: every row must include explicit ids and slugs, with no triggers, generated slugs, or runtime ID generators (e.g., generate_cuid). Rerunning seed.sql must yield identical data and identifiers.
 - When adding federal agencies, keep the hash in the slug for consistency and safety.
-- If a migration adds a required DB field, supply that field through the intake source or data-mutation chain that produces the affected rows. `seed.sql` is retired and is no longer loaded on `db reset`, so updating it does not populate the local database. See "Local Database" in `README.md` for the current load and rebuild path. The `seed.sql` rules above and in "Data + Routing Conventions" still govern that file while it exists as the legacy-data record, but it is not the way to get data into a local database.
+- If a migration adds a required DB field, supply that field through the intake source or data-mutation chain that produces the affected rows. `seed.sql` is retired and is not in this repository. See "Local Database" in `README.md` for the current load and rebuild path.
 - The local database on `127.0.0.1:54322` is a single shared instance used by every policeconduct.org and intake worktree. Do not run `data reset`, `supabase db reset`, or `supabase stop` without confirming no other worktree is mid-verification, and do not load data into a database that already has a rebuild in progress.
 - Missing expected database tables or fields must fail the build. Do not add silent fallbacks, empty results, or missing-schema guards for required data.
 
@@ -132,7 +130,7 @@ Templates (Critical Fields)
 - Do not use silent fallbacks like "Unknown" or "Not listed" for required fields.
 - Templates must not fabricate, explain, or render fallback values for missing data. Required missing data must fail loudly. Optional missing data should be omitted unless the page design explicitly uses an approved neutral empty value such as `--`. Approved visual placeholders are allowed only when they do not claim missing data exists.
 - Prefer non-null assertions (e.g., agency.name!) when the field is required by schema.
-- Personnel profile images use a static mapping by id in src/lib/personnel-images.ts. The visual default portrait may render when no mapped image exists, but templates must not add explanatory placeholder copy or include the default image as structured data.
+- Personnel profile photos are staged at build time from `public.personnel_photo` by `src/lib/personnel-photos.js`. The visual default portrait may render when a person has no photo, but templates must not add explanatory placeholder copy or include the default image as structured data.
 
 Astro + Data Loading
 
@@ -150,7 +148,7 @@ General Code Standards
 Validation Expectations
 
 - Follow the complete [merge checklist in README.md](README.md#pr-merge-checklist); `package.json` is the source of truth for the gate chain. Run the entire `npm run validate` on the final PR head, even for documentation changes. Scoped checks are development feedback only. Rerun after fixes or head changes.
-- Use the repository runtime from `mise.toml` (currently Node 26.13.1), run `npm ci`, and verify installed package versions against the lockfile. Never substitute stale shared `node_modules`.
+- Use the Node version that `mise.toml` pins, run `npm ci`, and verify installed package versions against the lockfile. Never substitute stale shared `node_modules`.
 - Every error and warning on the final PR head must be resolved before merge. Fix findings immediately, including pre-existing ones; do not defer them because they predate the change. Architectural compromises, ambiguous requirements, and risky data changes still need a specific user decision. Exit zero is not merge readiness. Calling a finding harmless, advisory, baseline, or out of scope does not waive it. Inspect diagnostic hints and resolve or explicitly justify each one; tool labels alone are not justification.
 - Do not disable rules, add ignores, weaken assertions, hide diagnostics, skip tests, or alter fixtures merely to get green output. Fix underlying causes. Fixture corrections must preserve the behavior and assertions being tested, including required form fields and qualifying record relationships.
 - Missing configuration, services, data, browsers, or generated assets block verification. Set up the intended environment safely; do not modify production data or publish personnel to satisfy checks. Never commit credentials, absolute home paths, or private data.

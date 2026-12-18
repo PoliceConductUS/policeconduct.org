@@ -9,9 +9,6 @@ cd "$ROOT_DIR"
 
 export DO_NOT_TRACK=1
 export SUPABASE_TELEMETRY_DISABLED=1
-export TMPDIR="${TMPDIR:-$ROOT_DIR/.cache/tmp}"
-export UV_CACHE_DIR="${UV_CACHE_DIR:-$ROOT_DIR/.cache/uv}"
-export UV_TOOL_DIR="${UV_TOOL_DIR:-$ROOT_DIR/.cache/uv-tools}"
 
 INFO_ITEMS=()
 INSTALL_ITEMS=()
@@ -316,7 +313,7 @@ detect_codex_app() {
 detect_superpowers() {
   info "Checking Superpowers agent guidance"
 
-  if [[ -d .codex/skills/openspec-propose ]] && [[ -d openspec/schemas/superpowers-bridge ]]; then
+  if [[ -d .agents/skills/openspec-propose ]] && [[ -d openspec/schemas/superpowers-bridge ]]; then
     append_unique INFO_ITEMS "project-local OpenSpec/Superpowers bridge files are installed"
   else
     append_unique CHECK_ERRORS "project-local OpenSpec/Superpowers bridge files are missing"
@@ -442,8 +439,6 @@ verify_project_tools() {
 
 main() {
   info "Bootstrapping policeconduct.org development environment ($MODE mode)"
-  mkdir -p "$TMPDIR" "$UV_CACHE_DIR" "$UV_TOOL_DIR"
-
   detect_all
   print_summary
 

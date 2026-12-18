@@ -10,7 +10,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { resolveTerraformEnv, TERRAFORM_ENV } from "./terraform-outputs.mjs";
+import {
+  needsInit,
+  resolveTerraformEnv,
+  TERRAFORM_ENV,
+} from "./terraform-outputs.mjs";
 
 const stackOutputs = {
   "bootstrap-policeconduct": {
@@ -186,4 +190,40 @@ test("the command reads nothing when every value is already set", (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "export S3_BUCKET='from-ci'\n");
   assert.equal(calls, "");
+});
+
+test("a stack is initialized only when its backend file and every locked provider exist", (t) => {
+  const stackDir = mkdtempSync(join(resolve(tmpdir()), "tf-stack-"));
+  t.after(() => rmSync(stackDir, { recursive: true, force: true }));
+  writeFileSync(
+    join(stackDir, ".terraform.lock.hcl"),
+    [
+      'provider "registry.terraform.io/hashicorp/aws" {',
+      '  version     = "6.73.0"',
+      "}",
+      'provider "registry.terraform.io/hashicorp/google" {',
+      '  version     = "8.11.0"',
+      "}",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(needsInit(stackDir), true);
+  mkdirSync(join(stackDir, ".terraform"));
+  writeFileSync(join(stackDir, ".terraform", "terraform.tfstate"), "{}");
+  assert.equal(needsInit(stackDir), true, "a failed init leaves no providers");
+  const installed = join(
+    stackDir,
+    ".terraform",
+    "providers",
+    "registry.terraform.io",
+    "hashicorp",
+  );
+  mkdirSync(join(installed, "google", "8.11.0"), { recursive: true });
+  assert.equal(
+    needsInit(stackDir),
+    true,
+    "an interrupted init leaves some providers",
+  );
+  mkdirSync(join(installed, "aws", "6.73.0"), { recursive: true });
+  assert.equal(needsInit(stackDir), false);
 });

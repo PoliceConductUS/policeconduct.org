@@ -41,4 +41,4 @@ These edit `openspec/changes/retire-daily-delivery-probe/tasks.md`, so each shar
 
 ## 4. Archive
 
-- [ ] 4.1 Run `/opsx:archive notify-staff-after-verification` after PR #58 merges and tasks 1.5-1.9, 2.3-2.5 and 3.1-3.3 are done.
+- [ ] 4.1 Run `/openspec-archive-change notify-staff-after-verification` after PR #58 merges and tasks 1.5-1.9, 2.3-2.5 and 3.1-3.3 are done.
