@@ -53,6 +53,11 @@ if (!slug) {
 const data = await loadPersonnelPage(slug);
 const coverageLinks = await loadCoverageLinksForOfficer(data.officer.id);
 const arrestProfiles = await loadArrestProfilesForPersonnel(data.officer.id);
+if (arrestProfiles.length > 1)
+  throw new Error(
+    `Personnel ${data.officer.id} has ${arrestProfiles.length} arrest profiles; the Arrests card shows one profile's count.`,
+  );
+const [arrestProfile] = arrestProfiles;
 const licensing = await loadLicensingForPersonnel(data.officer.id);
 const education = await loadEducationForPersonnel(data.officer.id);
 const agenciesById = mapBy(data.agencies, "id");
@@ -290,9 +295,9 @@ const personnelMetricCards: MetricCardItem[] = [
     value: unavailableValue,
   },
   {
-    ...(arrestProfiles.length
+    ...(arrestProfile
       ? {
-          detail: "Recorded counts by agency assignment",
+          detail: "Recorded arrests",
           action: {
             href: "#arrest-records",
             kind: "link" as const,
@@ -303,7 +308,9 @@ const personnelMetricCards: MetricCardItem[] = [
     accent: metricVisuals.arrests.accent,
     icon: metricVisuals.arrests.icon,
     label: metricVisuals.arrests.label,
-    value: arrestProfiles.length ? "Available" : unavailableValue,
+    value: arrestProfile
+      ? formatCount(arrestProfile.coverage.totalArrests)
+      : unavailableValue,
   },
   {
     ...(reportsTopicPath

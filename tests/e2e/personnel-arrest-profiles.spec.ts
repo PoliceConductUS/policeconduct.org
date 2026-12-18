@@ -245,17 +245,22 @@ test("recorded name and former agency label retain exact license relationship", 
   }
 });
 
-test("Arrests metric links available assignment records and omits action for absent profiles", async ({
+test("Arrests metric shows the recorded arrest count and omits it for absent profiles", async ({
   page,
 }) => {
   await page.goto("/personnel/nicholas-carter-41fa56/");
+  const {
+    rows: [profile],
+  } = await client.query(
+    `select (profile.coverage->>'totalArrests')::int as total from public.arrest_profile profile join public.agency_personnel a on a.id=profile.agency_personnel_id join public.personnel p on p.id=a.personnel_id where p.slug='nicholas-carter-41fa56'`,
+  );
   const metric = page
     .locator(".entity-metric-cell")
     .filter({ has: page.locator(".ledger-label", { hasText: /^Arrests$/ }) });
-  await expect(metric.locator(".ledger-value")).toHaveText("Available");
-  await expect(metric.locator(".ledger-meta")).toHaveText(
-    "Recorded counts by agency assignment",
+  await expect(metric.locator(".ledger-value")).toHaveText(
+    profile.total.toLocaleString("en-US"),
   );
+  await expect(metric.locator(".ledger-meta")).toHaveText("Recorded arrests");
   await expect(
     metric.getByRole("link", { name: "View records", exact: true }),
   ).toHaveAttribute("href", "#arrest-records");
