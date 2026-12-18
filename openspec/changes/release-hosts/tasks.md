@@ -26,7 +26,7 @@
 - [x] 4.2 `aws_route53_record.release_wildcard` (`A` and `AAAA`, `allow_overwrite = false`, alias to `aws_cloudfront_distribution.site`). `release_root` is removed (routing doc line 22). The bare preview's records and alias are removed (routing doc line 47).
 - [x] 4.3 `FORMS_ORIGIN_ENVIRONMENT = "production"` on `aws_lambda_function.forms_api_prod` and `"preview"` on `aws_lambda_function.forms_api_preview` (design.md, Decision 4).
 - [x] 4.4 Run `terraform -chdir=infrastructure/bootstrap-policeconduct fmt -check` and `terraform -chdir=infrastructure/bootstrap-policeconduct validate`.
-- [ ] 4.5 Owner step: the read-only plan from the release checkout, with the git-ignored inputs present (verify.md, "Owner steps"). Pass, for the resources of this change: the plan matches design.md Decision 6. It replaces the two site certificate resources (plus, if shown, the apex and `www` validation records). It adds three DNS records: one ACM validation record (`*.release.<domain>`) and the two `release_wildcard` alias records (`A` and `AAAA`). It removes the bare preview's records. It updates in place the production and preview distributions, both CloudFront functions and both forms API Lambdas.
+- [x] 4.5 Owner step: the read-only plan from the release checkout, with the git-ignored inputs present (verify.md, "Owner steps"). Pass, for the resources of this change: the plan matches design.md Decision 6. It replaces the two site certificate resources (plus, if shown, the apex and `www` validation records). It adds three DNS records: one ACM validation record (`*.release.<domain>`) and the two `release_wildcard` alias records (`A` and `AAAA`). It removes the bare preview's records. It updates in place the production and preview distributions, both CloudFront functions and both forms API Lambdas.
 
 ## 5. Forms API origins
 
@@ -72,8 +72,8 @@
 The routing doc's step 5 (lines 51-57) is the cutover. verify.md, "Owner steps", lists the commands in order.
 
 - [x] 9.1 **Removed.** No `release:` keys to backfill (routing doc line 37).
-- [ ] 9.2 Owner step: stage the cutover and apply Terraform (routing doc lines 52-55).
+- [x] 9.2 Owner step: stage the cutover and apply Terraform (routing doc lines 52-55).
 - [ ] 9.3 Owner step: live checks (routing doc line 55): apex, `www`, `gfn.preview.policeconduct.org`, DNS absence for the bare preview and release names, a redirect, valid and missing release labels; the forms `OPTIONS` checks in design.md, Migration Plan; no Google tag and no Sentry request on the release host of a release built after merge.
 - [x] 9.4 **Removed.** `current:main` stays while rollback remains an option (routing doc line 57).
 - [x] 9.5 **Removed.** The mirror copies stay while rollback remains an option and are retired by the routing doc's retirement step (line 57).
-- [ ] 9.6 Owner step: record the cutover evidence in `verify.md`.
+- [x] 9.6 Owner step: record the cutover evidence in `verify.md`.
