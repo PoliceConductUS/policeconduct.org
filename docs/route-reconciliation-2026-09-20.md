@@ -34,8 +34,9 @@ pending identity review.
   legacy agency assignments. Names alone did not establish identity.
 - The 52 unmatched one-segment paths are state/federal collection URLs, not people.
 
-Local capture and full crosswalk files are in `.cache/route-reconciliation/`
-(ignored working evidence, not production redirect configuration):
+The local capture and full crosswalk files were kept in the git-ignored
+`.cache/route-reconciliation/` folder and were deleted on 2026-12-17. Their
+hashes:
 
 | Evidence                        | SHA-256                                                            |
 | ------------------------------- | ------------------------------------------------------------------ |
