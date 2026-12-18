@@ -69,6 +69,27 @@ Commit `a9fe9599b5476c180a8d84ad0001060f00475008`, PR 58. Data version `000017`.
 - The live checks of task 7.1 gave the same results as for `6bcc15c`, with `x-amz-meta-build-commit` and `data-release-id` naming this commit.
 - CI passes on this head.
 
+## Cutover and production checks, 2026-12-17 and 2026-12-18
+
+The cutover ran from `main` at `f7c64b9` (PR #58 merged); `release-hosts/verify.md`, "Cutover evidence", has the steps and counts.
+
+- Task 7.12: `npm run deploy -- prod` derived and wrote 25,647 redirects (all carried; 0 added, 0 dropped; 149 paths without a page listed in `route-absences.json`; 24 aged out). `npm run redirects:check -- https://www.policeconduct.org` with `--limit 50`: 50 checked, 0 failed; without the limit: 25,647 checked, 0 failed. `https://www.policeconduct.org/` returns 200. A missing path returns 404 with the title "Page Not Found". A query string is kept: `/civil-litigation/mn/?page=2&q=a` returns 301 to `/mn/?q=a&page=2`, and `/civil-litigation/mn/abdullah-v-lepinski-mnd-0-23-cv-00121/?utm_source=x` returns 301 to `/civil-cases/abdullah-v-lepinski-mnd-0-23-cv-00121/?utm_source=x`. The deletion of the `r:` keys and `<live>/build/` is task 6.7.
+- Task 6.1: after promotion, KVS `current` is `f7c64b9408afa833bea3b243d34930fd8fbb3e64`, and `https://www.policeconduct.org/` serves `data-release-id="f7c64b9408afa833bea3b243d34930fd8fbb3e64"`, not the HTML of the previous release.
+- Task 6.5: PR #58 closed on 2026-12-17; `cleanup-preview.yml` ran with success at 03:54 UTC. The preview bucket holds no `pr-58/`, and `https://pr-58.preview.policeconduct.org/` returns 404. `gfn/` and both production folders (`2c594baf…/`, `f7c64b9…/`) remain.
+- Task 6.6: `openspec/changes/publish-release-news/specs/release-deployment` does not exist; that change's only spec is `release-page-updates`.
+- Task 7.1: the preview store is gone. `aws cloudfront list-key-value-stores` lists one store, `policeconduct-site-redirects` (production). The bare `preview.policeconduct.org` has no `A` or `AAAA` record.
+- Task 7.13: done on branch `remove-redirect-question`; every page on `www` carries its identifier in its ld+json (checked on `/tx/` and an agency page).
+
+Task 6.4, second production deploy of `f7c64b9` from `main`, 2026-12-18:
+
+- Before: the live folder held 215,008 objects; `builds/f7c64b9…/` held only `build/release.json` (`dataVersion` 000021); `builds/f7c64b9…/data/` holds no objects under the one-folder-per-release layout, so its ETag comparison covers an empty set.
+- `npm run deploy -- prod` built and derived the set (25,647 carried, 0 added, 0 dropped), and `upload-release.sh` synced the pages with `--delete`, which removed all 25,647 redirect files and `_redirect-map.json`. The redirect write then stopped at `release-files.mjs --verify`, because Finder had written `dist/.DS_Store` after the build (the cause PR #62 removes). Old URLs returned 404 on `www` from 10:12 to 11:39 UTC; current pages were served throughout.
+- Restored by `build-redirects.mjs f7c64b9… --write` from the saved, checked set: wrote 25,647. `npm run redirects:check -- https://www.policeconduct.org .release/redirect-build/f7c64b9….json`: 25,647 checked, 0 failed.
+- After: the live folder equals `dist/` (189,360 files) plus the redirect set (25,648 objects): 0 extra, 0 missing. Every page ETag equals its value before the second deploy, and `release.json` is unchanged (`dataVersion` 000021): the database did not change between the builds, so replacing changed files was not exercised. 6.4 stays open for a second deploy whose build differs.
+- This happens only when a deploy writes into the folder `www` already serves, as 6.4 does. A normal release goes into a new commit folder that `www` does not serve until promotion, so a failure between the page sync and the redirect write leaves `www` unchanged.
+
+Not done: 6.3 (promote an earlier release on production), 6.4 (see above) and 6.7 (after the owner closes the rollback window).
+
 ## Final verification
 
 Not yet run. Record for the final head: commit SHA, the redirect cutover steps, the first redirect build's counts and `r:` key counts (tasks 6.7 and 7.12), the live checks (tasks 7.1 and 7.12), `npm run test:redirects` and `npm run validate` with exit codes and test counts, and `npx openspec validate atomic-sha-deploys`.

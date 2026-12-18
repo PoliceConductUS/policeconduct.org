@@ -151,7 +151,6 @@ Every `www` sitemap path has one of five outcomes in the target build:
    - numbered list page with no match: no page in the target lists its first entry
    - old page returns 404 on `www`
    - record not in the target
-   - owner answered none
 
 `route-absences.json` keeps its entries `{ "path", "reason" }` of exact paths and becomes the list of redirect exclusions (owner decision, 2026-11-22): old URLs that may return 404. The redirect build creates no redirect for a listed path and carries none forward from it. To retire a redirect, add its old path with a reason in a commit. Retiring is permanent once a release without the redirect is promoted: the old path is then in neither the `www` sitemap nor the list `www` serves. The same holds for a redirect dropped because its target aged out.
 
@@ -197,11 +196,8 @@ Steps:
    - **Old video page**: starts with `/videos/` or `/video/`, or ends in `/watch/<id>/`. No target (owner decision, 2026-11-22).
    - **Numbered list page** `<list>page/<n>/`, where `<list>` is a path such as `/civil-cases/`: take the first entry the old page lists. Resolve `<list>` and that entry to their paths in the target by the rules in this step, because either may have moved. The target is the page among `<list>` and its numbered pages whose `ItemList` names the entry. If no page lists it, or the old page has no `ItemList`, there is no target. This is the only rule that reads target HTML.
    - **Other page with an identifier**: the target is the path in `.release/page-path.json` with the old page's identity. When that row is `aged_out`, the page aged out and has no target. An old page that returns 404 on `www`, or whose identity is not in the target, has no target.
-   - **Other page without an identifier**: a page built before this change, or a later page with no `page_path` row.
-     - The target is the one published row with the same last path segment and a fitting `page_type`: `personnel` or `civil_case` when the first segment is `personnel` or `civil-cases`, `location` when the path has at most 3 segments, and `agency` or `federal_agency` otherwise. Slugs never change, so one exact match is the same record. The command prints each match made this way.
-     - With zero or several matches, the command waits until every other path is resolved, the targets of step 4 included. It then opens the old page in the owner's default browser and asks for the current path, or Enter for none (owner decision, 2026-11-22). The answer also settles the numbered list pages and carried redirects that depend on that page.
-     - Task 7.13 deletes the match and the question after a release with identifiers is on `www`. From then on, a missing page without an identifier stops the command unless it is in `route-absences.json`.
-4. Re-point. If the target of a carried redirect is not a page in the target, resolve it by the rules in step 3, also when the `www` sitemap does not list it. If it has no target, drop the redirect and report it. If it stays unresolved because the question was not answered, the check fails and names it.
+   - **Other page without an identifier**: no target. Every page on `www` carries its identifier since release `f7c64b9`, so such a page stops the command, by name, unless it is in `route-absences.json`. (Before then the command matched it by its last segment and page type, and asked the owner about the rest; task 7.13 removed both.)
+4. Re-point. If the target of a carried redirect is not a page in the target, resolve it by the rules in step 3, also when the `www` sitemap does not list it. If it has no target, drop the redirect and report it. If its target is a page without an identifier, the check fails and names both paths.
 5. Check the set (see "Coverage check"). A failure stops the command before it writes. Save the checked set in `.release/redirect-build/<folder>.json` (git-ignored).
 6. Write the saved set, without reading `www` again. Before steps 1 and 6 the command runs `scripts/release-files.mjs --verify`, so only an unchanged build of the current clean commit, from `main` for production, is used. After writing (see "Redirect files"), invalidate `/*` on the target's distribution.
 
@@ -310,7 +306,6 @@ After merge, follow plan.md, "Cutover".
 - Redirect build time: each run puts about 25,600 objects. Task 7.11 records the time.
 - Redirect rewrite on the commit `www` serves: between writing the redirects and the end of the run, `www` can serve a mix. Rebuilding the live commit already has this property (see "Rewriting a served folder is not atomic").
 - Wrong identity on an old page gives a wrong redirect that the coverage check cannot detect, because the target is a real page. The identity comes from `page_path`; fix it in intake, rebuild and rerun.
-- Until a release with page identifiers is promoted, unresolved old pages are asked about again on every run. At the end of input the rest stay unresolved and the check fails.
 - Lost wildcards: `/videos/*`, `/video/*` and the pagination wildcards are dropped. Old URLs they matched that no sitemap listed return 404 from the first release served with this change.
 - Completion marker on a rebuild: `release.json` from the earlier build stays in place until the rebuild's last step. An interrupted rebuild leaves a folder that mixes both builds and still passes the `promote.sh` marker check, so `npm run deploy:promote` would accept it. The marker is not deleted first, because the Forms API release check and `release-hosts` read it while the folder serves. Accepted (the owner accepts breakage that is fixed later). Recovery: rerun `npm run deploy -- <environment> --skip-build` with the same build.
 - A rebuild replaces the earlier build of that commit. Nothing keeps the earlier build. If a rebuild of the live commit uses bad data, rollback means promoting an earlier release (older code) or rebuilding the commit again after the data is fixed.

@@ -9,7 +9,6 @@ export const NO_TARGET_REASONS = {
   numberedList: "numbered list page with no match",
   missingOnWww: "old page returns 404 on www",
   recordGone: "record not in the target",
-  ownerNone: "owner answered none",
 };
 
 /**
