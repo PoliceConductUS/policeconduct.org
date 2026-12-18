@@ -747,12 +747,15 @@ const serializeStructuredData = (value: unknown) =>
     </script>
     <script is:inline define:vars={{ issueMessage }}>
       (function () {
-        const openFeedback = function (message) {
+        // When the dialog cannot open, the link goes to its href.
+        const openFeedback = function (message, href) {
           const feedback = window.__IPC_SENTRY_FEEDBACK__;
           if (!feedback || typeof feedback.open !== "function") {
             return false;
           }
-          void feedback.open({ message });
+          feedback.open({ message }).catch(function () {
+            window.location.assign(href);
+          });
           return true;
         };
 
@@ -767,7 +770,7 @@ const serializeStructuredData = (value: unknown) =>
           const message =
             trigger.getAttribute("data-issue-message") || issueMessage;
 
-          if (!openFeedback(message)) {
+          if (!openFeedback(message, trigger.href)) {
             return;
           }
 
