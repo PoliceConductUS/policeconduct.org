@@ -24,6 +24,11 @@ if [[ "${namespace}" != prod ]]; then
   prefix="${namespace}"
   redirect_target=(--preview "${namespace}")
 fi
+# Checked again right before the upload: a production release always goes into
+# a new folder, and nothing writes into an existing one.
+if [[ "${namespace}" == prod ]]; then
+  bash scripts/require-new-release-folder.sh "${release_id}" "${bucket}" "${private_bucket}"
+fi
 if [[ "${4:-}" == "--dry-run" ]]; then
   echo "Would upload dist/ to s3://${bucket}/${prefix}/ and .release/build/ to s3://${private_bucket}/builds/${release_id}/build/."
   if [[ "${namespace}" == prod ]]; then echo "Would select production release ${release_id}."; fi
@@ -44,8 +49,9 @@ sync_files() {
 }
 # The Astro server bundle is build input, not a public site asset.
 metadata="build-commit=${release_id},build-dirty=0"
-# The folder becomes exactly this build. That also removes its redirects, which
-# are written again below, and any page the daily job replaced.
+# The folder becomes exactly this build. A production folder is always new. A
+# preview folder is reused by its PR: the sync removes its redirects, which are
+# written again below.
 sync_files dist/ "s3://${bucket}/${prefix}/" --delete --exclude '.prerender/*' --exclude '.DS_Store' --exclude '*/.DS_Store' --cache-control no-cache --metadata "${metadata}"
 # Writes the set deploy.sh checked, after the pages it points to.
 node scripts/build-redirects.mjs "${redirect_target[@]}" --write

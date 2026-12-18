@@ -33,14 +33,14 @@ This change starts from the deploy model on `main`. "One folder" below replaces 
 
 Router behavior is tested in `scripts/cloudfront-router.test.mjs`; deploy ordering in `scripts/deploy-release-guard.test.mjs`.
 
-A build folder `<release-id>/build/` changes only when the same commit is rebuilt and uploaded again (see Rebuilding a commit). After promotion, two things change a release outside a deploy: the release API writes `<release-id>/override/` objects and `o:<release-id>:` keys (a per-release overlay), and the daily job writes `builds/<release-id>/data/` in the production release data bucket (through the `intake_news` role in `infrastructure/bootstrap-policeconduct/release.tf`). Promotion invalidates `/*` because the error page and overrides change outside the cache key. Each bucket has one root `404.html`. Production promotion writes the production one; Terraform writes the preview one (`infrastructure/bootstrap-policeconduct/preview-entrypoints.tf`).
+A production release folder is written once, by the deploy that creates it (see "A production folder is written once"). After promotion, two things change a release outside a deploy: the release API writes `<release-id>/override/` objects and `o:<release-id>:` keys (a per-release overlay), and the daily job writes `builds/<release-id>/data/` in the production release data bucket (through the `intake_news` role in `infrastructure/bootstrap-policeconduct/release.tf`). Promotion invalidates `/*` because the error page and overrides change outside the cache key. Each bucket has one root `404.html`. Production promotion writes the production one; Terraform writes the preview one (`infrastructure/bootstrap-policeconduct/preview-entrypoints.tf`).
 
 `openspec/changes/release-hosts/` is in the same PR (#58). Its preview router is already live (the Terraform plan of 2026-12-10 shows no change to it). It adds release-host requirements (exact folder, forms origins, analytics and Sentry off, certificate and DNS) to `deploy-hosting`. Its router and Terraform code is already in this branch. The Terraform applies after merge publish both changes, and this change archives first.
 
 ## Goals
 
 - Record the shipped deploy model as the baseline, in the project's terms.
-- Let a commit be redeployed against newer data into its same release folder, and record the data version the build read.
+- Record the data version the build read. A production release folder is written once; newer data goes out as a new commit (owner decision, 2026-12-18).
 - Keep every release folder. Closing a PR removes exactly its `pr-<N>/` folder.
 - Keep replaced pages with their release.
 - Move the route coverage rule into `shared-redirects`, checked against the redirect build's output.
@@ -78,15 +78,15 @@ A path with no file gets the 404 page. Each request is one S3 read. The router a
 
 Owner requirements this meets (2026-12-10): deleting one folder removes everything a PR or release has; adding one needs uploads only, no infrastructure change; nothing is stored twice; no store records which pages were replaced; no Lambda runs between CloudFront and S3.
 
-## Rebuilding a commit against newer data
+## A production folder is written once
 
-The release ID stays the full 40-character commit. A rebuild of the same commit against newer data goes to the same folder.
+The release ID stays the full 40-character commit. Each commit's production folders, `<commit>/` in the site bucket and `builds/<commit>/` in the release data bucket, are written once, by the deploy that creates them, and never again (owner decision, 2026-12-18). Newer data or a fix is published by deploying a new commit.
 
+- `scripts/require-new-release-folder.sh` stops a `prod` deploy when either folder already holds an object. `scripts/deploy.sh` runs it before building, and `scripts/upload-release.sh` again before the upload. Previews reuse their `pr-<N>/` folder and are not checked.
+- `scripts/build-redirects.mjs` refuses to write a production folder whose `builds/<commit>/build/release.json` exists. The deploy writes the redirects before `release.json`, so a complete release is never written.
+- An interrupted production deploy leaves an unpromoted folder; that commit cannot be deployed again. Deploy a new commit.
 - The build records the data version it read (see "Data version" below). Every page carries it, and `.release/source.json` records it as `dataVersion`, beside `commit`, `branch` and `pr`. `scripts/build-release.mjs` writes the same four values to `.release/build/release.json`, which is uploaded last as the completion marker (see "Build and daily storage").
-- `scripts/upload-release.sh` makes the folder equal to the new build. It syncs `dist/` to `<folder>/` and `.release/build/` to `builds/<commit>/build/` without `--no-overwrite` and with `--delete`, so changed files are replaced and files the new build no longer produces are removed.
-- The sync also removes the folder's redirect files and replaces the pages the daily job wrote. The deploy writes the redirect files again at once. The daily job replaces its pages again on its next run (owner decision, 2026-12-10: a rebuild can drop daily pages). No upload names `builds/<commit>/data/`.
-- `release.json` is uploaded last. The `.release/build/` sync excludes it, so `--delete` does not remove it; the last step replaces it.
-- A rerun with `--skip-build` resumes an interrupted upload: sync uploads only files that differ.
+- A preview deploy makes `pr-<N>/` equal to the new build: `--delete` removes files the build no longer produces, including the folder's redirect files, which the deploy writes again at once.
 - A `prod` deploy writes only the production buckets, and a preview deploy only the preview buckets.
 - `scripts/release-files.mjs --verify` keeps its check that the release ID and `.release/source.json` `commit` equal the current commit. Its completion inventory covers `dist/` and `.release/build/`.
 - `promote.sh` checks `builds/<id>/build/release.json` (task 2.7). The release API routing needs no change.
@@ -270,7 +270,7 @@ After merge, follow plan.md, "Cutover".
 
 - One distribution vs two: two kept. Previews need their own certificate, bucket and `noindex` header.
 - Pointer promotion vs overwriting the bucket root: pointer kept. Rolling back is promoting an earlier release.
-- A new folder per rebuild (a version or data version in the release ID) vs the same folder: same folder chosen (owner decision Q4, corrected 2026-11-20, `.egm-reviews/owner-decisions-round1.md`). A folder per rebuild would give an atomic switch and keep the earlier build for rollback. It would change the release-ID contract in `scripts/build-release.mjs`, `scripts/release-files.mjs`, the Forms API release check and `<commit>.release` hosts. The same folder keeps the release ID equal to the commit, and the build records the data version it read.
+- Rebuilding a commit into its same production folder (owner decision Q4, 2026-11-20) was replaced on 2026-12-18: a production release folder is written once, and newer data goes out as a new commit. A folder per data version (a data version in the release ID) was not chosen; it would change the release-ID contract in `scripts/build-release.mjs`, `scripts/release-files.mjs`, the Forms API release check and `<commit>.release` hosts.
 - Upload to a staging prefix, then switch: not chosen. The switch would need a second pointer per release, or a copy of the whole folder (about 7.6 GB per build), and Q4 keeps one folder per commit.
 - Newest row by `applied_at` vs the chain head: chain head chosen. `applied_at` defaults to the transaction start time (`now()`), so entries applied in one transaction share a timestamp. The chain is the order intake enforces.
 - Preview cleanup by a sweep of every folder no `current*` key names (owner decision, 2026-11-22) vs the exact `pr-<N>/` folder: exact folder. Preview keys stopped naming folders with the routing doc (2026-12-08), so the sweep would delete every open preview.
@@ -293,10 +293,7 @@ After merge, follow plan.md, "Cutover".
 
 - KVS propagation: a pointer change reaches edge locations over time; the `/*` invalidation follows it.
 - Partial deploy: a production deploy can stop after the upload but before promotion. Rerunning with `--skip-build` resumes, because sync uploads only files that differ.
-- Rewriting a served folder is not atomic: when a commit that `www` serves is rebuilt, the upload rewrites the folder `www` is reading. Visitors can see a mix of old and new files during the upload, and cached pages stay old until the `/*` invalidation after promotion. Mitigation: promotion invalidates `/*` once the upload is complete.
-- Daily output on a rebuild: a rebuild replaces the daily job's pages with the newly built ones until its next run. It never touches `builds/<commit>/data/`.
-- A daily page written while its release is being uploaded can be lost or can keep a page the new build dropped. Rebuilding the live commit is rare; the next deploy or daily run corrects it.
-- Concurrent deploys: two deploys of the same commit write the same folder, and it can hold a mix of both builds until the last one finishes. Run one deploy of a commit at a time; rerun the deploy to make the folder equal one build. Pointer updates use the KVS ETag; the second writer fails and must rerun.
+- Concurrent deploys: two production deploys of the same commit that both start before either uploads pass the folder check and write the same folder. Run one deploy of a commit at a time. Pointer updates use the KVS ETag; the second writer fails.
 - Live release missing from the new layout: the new router would answer 404 for it. plan.md checks pages and redirects of the copied release before the apply.
 - Exclusion hides a move: a path in `route-absences.json` gets no redirect even when its record has a page in the target. Delete the entry before the next promotion to get one; after it, the old path is no longer in either source.
 - Exclusions come from the checkout: the command reads `route-absences.json` from the folder it runs in, not from the target commit. Run release redirect builds from the `main` folder; `npm run deploy -- prod` does.
@@ -304,13 +301,11 @@ After merge, follow plan.md, "Cutover".
 - `www` down: the redirect build writes nothing, and `npm run deploy -- prod` stops before promotion. Rerun when `www` answers.
 - Latency: each request is one S3 read, the same as today, with one store read fewer. `no-cache` on every file is why most views reach S3; a longer edge lifetime is a separate change.
 - Redirect build time: each run puts about 25,600 objects. Task 7.11 records the time.
-- Redirect rewrite on the commit `www` serves: between writing the redirects and the end of the run, `www` can serve a mix. Rebuilding the live commit already has this property (see "Rewriting a served folder is not atomic").
 - Wrong identity on an old page gives a wrong redirect that the coverage check cannot detect, because the target is a real page. The identity comes from `page_path`; fix it in intake, rebuild and rerun.
 - Lost wildcards: `/videos/*`, `/video/*` and the pagination wildcards are dropped. Old URLs they matched that no sitemap listed return 404 from the first release served with this change.
-- Completion marker on a rebuild: `release.json` from the earlier build stays in place until the rebuild's last step. An interrupted rebuild leaves a folder that mixes both builds and still passes the `promote.sh` marker check, so `npm run deploy:promote` would accept it. The marker is not deleted first, because the Forms API release check and `release-hosts` read it while the folder serves. Accepted (the owner accepts breakage that is fixed later). Recovery: rerun `npm run deploy -- <environment> --skip-build` with the same build.
-- A rebuild replaces the earlier build of that commit. Nothing keeps the earlier build. If a rebuild of the live commit uses bad data, rollback means promoting an earlier release (older code) or rebuilding the commit again after the data is fixed.
+- Interrupted production deploy: the folder exists without `release.json`, so `promote.sh` refuses it and the folder check refuses another deploy of that commit. Recovery: deploy a new commit.
 - Data changing during a build: the data version is read once, before `npm run build:site`. If intake applies a data mutation to the shared local database while the build runs, some pages reflect newer data than the recorded version. AGENTS.md "Database Expectations" forbids loading data into a database that has a rebuild in progress. Pause intake for the build.
-- Storage: one build is about 7.6 GB of site files (local build, 2026-11-15, 188,094 files in `dist/`). A rebuild re-uploads every file, because a fresh build changes every file's modification time, and that leaves a full set of noncurrent versions in the versioned buckets. In the preview buckets, noncurrent versions expire after 7 days (INS-106; `aws_s3_bucket_lifecycle_configuration.preview` in `main.tf`, and the new rule for the preview release data bucket in task 4.1). The production site and release data buckets have no expiry rule, so each production rebuild adds about 7.6 GB of noncurrent versions that stay billed. This change does not add a production rule.
+- Storage: one build is about 7.6 GB of site files (local build, 2026-11-15, 188,094 files in `dist/`). A preview redeploy re-uploads every file, because a fresh build changes every file's modification time, and that leaves a full set of noncurrent versions in the versioned buckets. In the preview buckets, noncurrent versions expire after 7 days (INS-106; `aws_s3_bucket_lifecycle_configuration.preview` in `main.tf`, and the new rule for the preview release data bucket in task 4.1). Production folders are written once, so they leave no noncurrent versions.
 
 ## Open questions
 

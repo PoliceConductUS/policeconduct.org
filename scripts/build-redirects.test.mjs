@@ -516,7 +516,10 @@ for (const failOn of ["pr-1/old/index.html", "pr-1/stale/index.html"]) {
 
 // --- the command -----------------------------------------------------------
 
-async function command(t, { built = "c1", uploaded = "c1" } = {}) {
+async function command(
+  t,
+  { built = "c1", uploaded = "c1", released = false } = {},
+) {
   const root = await mkdtemp(path.join(tmpdir(), "redirect-command-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "dist/new"), { recursive: true });
@@ -552,6 +555,10 @@ async function command(t, { built = "c1", uploaded = "c1" } = {}) {
         },
       },
       invalidate: () => calls.push(`${environment} invalidate`),
+      released: async (commit) => {
+        calls.push(`${environment} released ${commit}`);
+        return released;
+      },
     }),
   };
   return { calls, root, run: (...args) => run(args, services) };
@@ -578,11 +585,21 @@ test("--derive writes nothing to the site, and --write does not derive again", a
   await run("c1", "--write");
   assert.deepEqual(calls, [
     "verify c1 prod",
+    "prod released c1",
     "prod head c1/404.html",
     "prod put c1/old/index.html",
     "prod put c1/_redirect-map.json",
     "prod invalidate",
   ]);
+});
+
+test("a complete production release is never written again", async (t) => {
+  const { calls, run } = await command(t, { released: true });
+  await assert.rejects(
+    run("c1"),
+    /Release c1 is complete. A production release folder is never written again/,
+  );
+  assert.ok(calls.every((call) => !/ put | invalidate/.test(` ${call} `)));
 });
 
 test("a local build of another commit is refused", async (t) => {

@@ -2,7 +2,7 @@
 
 # Plan
 
-This change records the shipped deploy model and adds five deltas: one folder per PR or release, rebuilding a commit into its same folder, the release lifecycle, the route coverage requirement on `shared-redirects`, and redirect files in place of KVS redirect keys. The route coverage work below is done. Tasks are in `tasks.md`.
+This change records the shipped deploy model and adds five deltas: one folder per PR or release, a production folder written once (owner decision, 2026-12-18, replacing rebuilds into the same folder), the release lifecycle, the route coverage requirement on `shared-redirects`, and redirect files in place of KVS redirect keys. The route coverage work below is done. Tasks are in `tasks.md`.
 
 ## Remaining work
 

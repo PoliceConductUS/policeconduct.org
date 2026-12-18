@@ -70,6 +70,14 @@ else
   site_url="https://${namespace}.${environment}.policeconduct.org"
 fi
 
+# A production release always goes into a new folder: stop before building
+# when this commit already has one.
+if [[ "${environment}" == prod ]]; then
+  if [[ "${skip_build}" == true ]]; then release_commit="$(cat .release/id)"
+  else release_commit="$(git rev-parse HEAD)"; fi
+  bash scripts/require-new-release-folder.sh "${release_commit}" "${bucket}" "${data_bucket}"
+fi
+
 if [[ "${skip_build}" == false ]]; then
   if [[ "${environment}" == prod ]]; then
     if [[ "$(git branch --show-current)" != main ]]; then

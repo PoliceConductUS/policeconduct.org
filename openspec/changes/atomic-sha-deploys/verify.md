@@ -85,10 +85,17 @@ Task 6.4, second production deploy of `f7c64b9` from `main`, 2026-12-18:
 - Before: the live folder held 215,008 objects; `builds/f7c64b9…/` held only `build/release.json` (`dataVersion` 000021); `builds/f7c64b9…/data/` holds no objects under the one-folder-per-release layout, so its ETag comparison covers an empty set.
 - `npm run deploy -- prod` built and derived the set (25,647 carried, 0 added, 0 dropped), and `upload-release.sh` synced the pages with `--delete`, which removed all 25,647 redirect files and `_redirect-map.json`. The redirect write then stopped at `release-files.mjs --verify`, because Finder had written `dist/.DS_Store` after the build (the cause PR #62 removes). Old URLs returned 404 on `www` from 10:12 to 11:39 UTC; current pages were served throughout.
 - Restored by `build-redirects.mjs f7c64b9… --write` from the saved, checked set: wrote 25,647. `npm run redirects:check -- https://www.policeconduct.org .release/redirect-build/f7c64b9….json`: 25,647 checked, 0 failed.
-- After: the live folder equals `dist/` (189,360 files) plus the redirect set (25,648 objects): 0 extra, 0 missing. Every page ETag equals its value before the second deploy, and `release.json` is unchanged (`dataVersion` 000021): the database did not change between the builds, so replacing changed files was not exercised. 6.4 stays open for a second deploy whose build differs.
+- After: the live folder equals `dist/` (189,360 files) plus the redirect set (25,648 objects): 0 extra, 0 missing. Every page ETag equals its value before the second deploy, and `release.json` is unchanged (`dataVersion` 000021): the database did not change between the builds, so replacing changed files was not exercised. After this run the owner ruled that a production folder is written once (2026-12-18); 6.4 now checks that rule.
 - This happens only when a deploy writes into the folder `www` already serves, as 6.4 does. A normal release goes into a new commit folder that `www` does not serve until promotion, so a failure between the page sync and the redirect write leaves `www` unchanged.
 
-Not done: 6.3 (promote an earlier release on production), 6.4 (see above) and 6.7 (after the owner closes the rollback window).
+Not done: 6.3 (promote an earlier release on production) and 6.7 (after the owner closes the rollback window).
+
+## Production folder written once, 2026-12-18
+
+Owner decision: a production deploy never writes into an existing folder. `scripts/require-new-release-folder.sh` runs in `deploy.sh` before the build and in `upload-release.sh` before the upload; `build-redirects.mjs` refuses a production folder whose `release.json` exists.
+
+- Against the production buckets: `require-new-release-folder.sh f7c64b9…` exits 1 ("…/f7c64b9…/ already exists. A production release always goes into a new folder: deploy a new commit."); a commit with no folder exits 0.
+- `scripts/deploy-release-guard.test.mjs`: 26 passed, including an existing site folder, an existing build folder and `--skip-build`, each stopping before any build, derive or upload; previews are not checked. `scripts/build-redirects.test.mjs`: 39 passed, including the refusal of a complete release.
 
 ## Final verification
 
