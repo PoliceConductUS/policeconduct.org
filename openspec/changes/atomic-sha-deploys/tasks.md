@@ -46,7 +46,7 @@ The live checks 6.1, 6.3 and 6.4 run after the Terraform apply and production de
 - [x] 6.4 A `prod` deploy of a commit that already has `<commit>/` or `builds/<commit>/` stops before building and before uploading, and writes nothing (owner decision, 2026-12-18, replacing the earlier same-commit redeploy check). Tests: `scripts/deploy-release-guard.test.mjs`.
 - [x] 6.5 Closing PR N removes `pr-<N>/`; other previews and every production folder stay.
 - [x] 6.6 Before archiving, confirm `openspec/changes/publish-release-news/specs/release-deployment` does not exist (owner decision Q13: `deploy-hosting` is the one release capability).
-- [ ] 6.7 After the rollback window closes: `aws cloudfront-keyvaluestore list-keys` on the production store returns only `current`, and `<live>/build/` is gone. Record the deleted counts in `verify.md`.
+- [x] 6.7 After the rollback window closes: `aws cloudfront-keyvaluestore list-keys` on the production store returns only `current`, and `<live>/build/` is gone. Record the deleted counts in `verify.md`.
 - [x] 6.8 Run `npm run validate` on the final head; record commit, command, exit code and test counts in `verify.md`.
 
 ## 7. Redirect build

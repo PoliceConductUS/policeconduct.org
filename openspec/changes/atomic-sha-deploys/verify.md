@@ -88,7 +88,7 @@ Task 6.4, second production deploy of `f7c64b9` from `main`, 2026-12-18:
 - After: the live folder equals `dist/` (189,360 files) plus the redirect set (25,648 objects): 0 extra, 0 missing. Every page ETag equals its value before the second deploy, and `release.json` is unchanged (`dataVersion` 000021): the database did not change between the builds, so replacing changed files was not exercised. After this run the owner ruled that a production deploy writes only a new folder (2026-12-18); 6.4 now checks that rule.
 - This happens only when a deploy writes into the folder `www` already serves, as 6.4 does. A normal release goes into a new commit folder that `www` does not serve until promotion, so a failure between the page sync and the redirect write leaves `www` unchanged.
 
-Not done: 6.3, which runs after the next production release (owner decision, 2026-12-18): `2c594baf…` predates `release.json` and cannot be promoted, so the first promotable earlier release is `f7c64b9…` once a newer release is live. Also not done: 6.7 (after the owner closes the rollback window).
+Not done: 6.3, which runs after the next production release (owner decision, 2026-12-18): `2c594baf…` predates `release.json` and cannot be promoted, so the first promotable earlier release is `f7c64b9…` once a newer release is live.
 
 ## Production deploys write only a new folder, 2026-12-18
 
@@ -96,6 +96,14 @@ Owner decision: `npm run deploy -- prod` never writes into an existing folder. `
 
 - Against the production buckets: `require-new-release-folder.sh f7c64b9…` exits 1 ("…/f7c64b9…/ already exists. A production release always goes into a new folder: deploy a new commit."); a commit with no folder exits 0.
 - `scripts/deploy-release-guard.test.mjs`: 26 passed, including an existing site folder, an existing build folder and `--skip-build`, each stopping before any build, derive or upload; previews are not checked.
+
+## Rollback window closed, 2026-12-18
+
+Owner decision: no return to the old router.
+
+- Production key store: deleted the 32,426 `r:2c594baf…:` keys in batches of 50 with the store ETag. `aws cloudfront-keyvaluestore list-keys` now returns one key, `current` = `f7c64b9408afa833bea3b243d34930fd8fbb3e64`.
+- `s3://policeconduct-site-942370948729/2c594baf…/build/`: `aws s3 rm --recursive`, then `scripts/delete-noncurrent-s3-versions.sh --folder 2c594baf…/build --execute` deleted 188,094 noncurrent entries. The prefix lists 0 objects and 0 versions. The release's own folder stays: `2c594baf…/index.html` exists and `https://2c594baf….release.policeconduct.org/` returns 200.
+- After both: `https://www.policeconduct.org/` 200; a missing page 404; `/civil-litigation/mn/?page=2&q=a` 301 to `/mn/?q=a&page=2`.
 
 ## Final verification
 
