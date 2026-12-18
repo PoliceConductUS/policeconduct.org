@@ -80,7 +80,15 @@ The cutover ran from `main` at `f7c64b9` (PR #58 merged); `release-hosts/verify.
 - Task 7.1: the preview store is gone. `aws cloudfront list-key-value-stores` lists one store, `policeconduct-site-redirects` (production). The bare `preview.policeconduct.org` has no `A` or `AAAA` record.
 - Task 7.13: done on branch `remove-redirect-question`; every page on `www` carries its identifier in its ld+json (checked on `/tx/` and an agency page).
 
-Not done: 6.3 (promote an earlier release on production), 6.4 (deploy the same commit to `prod` twice) and 6.7 (after the owner closes the rollback window).
+Task 6.4, second production deploy of `f7c64b9` from `main`, 2026-12-18:
+
+- Before: the live folder held 215,008 objects; `builds/f7c64b9…/` held only `build/release.json` (`dataVersion` 000021); `builds/f7c64b9…/data/` holds no objects under the one-folder-per-release layout, so its ETag comparison covers an empty set.
+- `npm run deploy -- prod` built and derived the set (25,647 carried, 0 added, 0 dropped), and `upload-release.sh` synced the pages with `--delete`, which removed all 25,647 redirect files and `_redirect-map.json`. The redirect write then stopped at `release-files.mjs --verify`, because Finder had written `dist/.DS_Store` after the build (the cause PR #62 removes). Old URLs returned 404 on `www` from 10:12 to 11:39 UTC; current pages were served throughout.
+- Restored by `build-redirects.mjs f7c64b9… --write` from the saved, checked set: wrote 25,647. `npm run redirects:check -- https://www.policeconduct.org .release/redirect-build/f7c64b9….json`: 25,647 checked, 0 failed.
+- After: the live folder equals `dist/` (189,360 files) plus the redirect set (25,648 objects): 0 extra, 0 missing. Every page ETag equals its value before the second deploy, and `release.json` is unchanged (`dataVersion` 000021): the database did not change between the builds, so replacing changed files was not exercised. 6.4 stays open for a second deploy whose build differs.
+- The deploy order leaves `www` without redirects if any step fails between the page sync and the redirect write.
+
+Not done: 6.3 (promote an earlier release on production), 6.4 (see above) and 6.7 (after the owner closes the rollback window).
 
 ## Final verification
 
