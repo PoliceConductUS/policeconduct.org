@@ -21,12 +21,13 @@ The website MUST expose a recorded state's single licensing authority at its exa
 
 ### Requirement: Attributed authority records
 
-The page MUST show license counts and action summaries through authority_license and directly attributed discipline through discipline.licensing_authority_id. Discipline MUST link to its personnel when that person's `page_path` row is `published`, show the name as text otherwise, and link available source documents. Empty sections MUST be omitted. Education MUST NOT be attributed to an authority without an explicit stored relationship. Counts and labels MUST describe recorded facts without causal or evaluative claims.
+The page MUST show license counts and action summaries through authority_license and directly attributed discipline through discipline.licensing_authority_id. Empty sections MUST be omitted. Education MUST NOT be attributed to an authority without an explicit stored relationship. Counts and labels MUST describe recorded facts without causal or evaluative claims.
 
 #### Scenario: Discipline records
 
 - **WHEN** directly attributed discipline exists
-- **THEN** the page displays the recorded action, supplied dates/case/source and a personnel profile link when that profile is published
+- **THEN** the page displays the recorded action and supplied dates/case, and links available source documents
+- **AND** it links to the person's profile when that person's `page_path` row is `published`, and shows the name as text otherwise
 
 #### Scenario: Identity-only authority
 

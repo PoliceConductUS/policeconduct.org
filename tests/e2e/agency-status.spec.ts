@@ -66,17 +66,17 @@ test("inactive agency status agrees across its header and search metadata", asyn
   ).not.toContain(stored);
 });
 
-test("active agency preserves its stored 1899 calendar date", async ({
+test("active agency shows its stored calendar date from before 1970", async ({
   page,
 }) => {
-  const stored = await storedStatus("irving-police-department-049f9a");
-  await page.goto("/tx/dallas-county/irving/irving-police-department-049f9a/");
+  const stored = await storedStatus("dallas-police-department-d32dea");
+  await page.goto("/tx/dallas-county/dallas/dallas-police-department-d32dea/");
   const status = page.locator(".agency-status");
   await expect(status).toContainText(`Status: ${stored}`);
-  await expect(status).toContainText("Status date: December 31, 1899");
+  await expect(status).toContainText("Status date: August 6, 1940");
   await expect(status.locator("time")).toHaveAttribute(
     "datetime",
-    "1899-12-31",
+    "1940-08-06",
   );
   await expect(page).not.toHaveTitle(new RegExp(stored));
 });
