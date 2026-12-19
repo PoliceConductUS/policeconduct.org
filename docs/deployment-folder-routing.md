@@ -6,7 +6,7 @@ The preview router originally required a stored selection for each hostname. Upl
 
 ## Scope
 
-Make preview and release URLs predictable from the S3 layout. Keep production promotion and rollback. Forms authorization is a separate concern. Redirects are designed in `openspec/changes/atomic-sha-deploys/design.md` ("Redirect build").
+Make preview and release URLs predictable from the S3 layout. Keep production promotion and rollback. Forms authorization is a separate concern. Redirects are designed in `openspec/changes/archive/2026-12-18-atomic-sha-deploys/design.md` ("Redirect build").
 
 ## Host contract
 
@@ -47,7 +47,7 @@ Adding a PR or release only uploads files. Removing one deletes its folder. The 
 2. [Upload](../scripts/upload-release.sh) keeps the production site's commit folder and publishes preview content into the label's folder. It makes the folder equal to the build, then writes the redirect files. Private form and build records stay addressed by commit so shared preview records remain usable. Each deploy uploads to the buckets for its target environment.
 3. [Publication](../scripts/promote.sh) updates the production bucket's shared `404.html` from the deployed folder and requests a `/*` invalidation. It writes the ETag-guarded `current` key for production only. A preview upload updates a live folder in place, so readers can see a partial update during a failed or ongoing upload. Retry the same completed build to finish an interrupted update. Production retains separate commit folders for promotion and rollback.
 4. [PR close cleanup](../scripts/cleanup-preview.mjs) removes current objects under the exact public `pr-<number>/` prefix in the versioned preview bucket and invalidates the preview distribution. Shared private commit records and other preview folders are preserved. Retry the cleanup after a partial failure.
-5. The cutover steps are in `openspec/changes/atomic-sha-deploys/plan.md` ("Cutover").
+5. The cutover steps are in `openspec/changes/archive/2026-12-18-atomic-sha-deploys/plan.md` ("Cutover").
 6. The [routing tests](../scripts/cloudfront-router.test.mjs) cover exact folder selection and that only production reads the store. The [deploy and cleanup tests](../scripts/deploy-release-guard.test.mjs) assert upload destinations, that only production writes a selection key, and exact PR scope.
 
 ## Files and verification

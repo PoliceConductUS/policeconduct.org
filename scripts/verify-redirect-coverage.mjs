@@ -1,5 +1,5 @@
 // Checks a redirect set before the redirect build writes it. See "Coverage
-// check" in openspec/changes/atomic-sha-deploys/design.md.
+// check" in openspec/changes/archive/2026-12-18-atomic-sha-deploys/design.md.
 
 // Every reason a www sitemap path may return 404 without a redirect.
 export const NO_TARGET_REASONS = {
