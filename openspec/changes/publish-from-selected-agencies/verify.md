@@ -2,7 +2,7 @@
 
 ## Head
 
-- Validated head: `00c7382` on branch `ddl-openspec`. Worktree clean when the build and `npm run validate` ran. The only later commit records this file and `openspec/changes/release-hosts/verify.md`.
+- Validated head: `00c7382` on branch `ddl-openspec`. Worktree clean when the build and `npm run validate` ran. The only later commit records this file and `openspec/changes/archive/2026-12-18-release-hosts/verify.md`.
 - Runtime: Node 26.13.1 (`mise.toml`). `npm ci` ran in this worktree before the build; `npm ls` reports no missing, invalid or extraneous packages.
 - Environment: `SITE_AS_OF=2026-12-03`, `DATABASE_URL` pointing at the shared local database (127.0.0.1:54322).
 

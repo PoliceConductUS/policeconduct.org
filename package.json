@@ -18,10 +18,10 @@
     "format": "npm run format:prettier && npm run format:sql",
     "format:check": "prettier --check .",
     "format:prettier": "prettier --write .",
-    "format:sql": "mise exec -- uvx sqlfluff==4.5.0 format --dialect postgres --processes 1 --disable-progress-bar .",
+    "format:sql": "mise exec -- uvx sqlfluff==4.6.1 format --dialect postgres --processes 1 --disable-progress-bar .",
     "lint": "npm run lint:es && npm run lint:sql",
     "lint:es": "eslint .",
-    "lint:sql": "mise exec -- uvx sqlfluff==4.5.0 lint --dialect postgres --processes 1 --disable-progress-bar .",
+    "lint:sql": "mise exec -- uvx sqlfluff==4.6.1 lint --dialect postgres --processes 1 --disable-progress-bar .",
     "ocr": "ocr",
     "openspec": "openspec",
     "openspec:status": "node scripts/openspec-status.mjs",
@@ -69,53 +69,54 @@
     "deploy:promote": "node --env-file-if-exists=.env scripts/manage-release.mjs promote"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.5",
-    "@fontsource/public-sans": "^5.3.0",
-    "@sentry/astro": "^11.13.0",
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource/public-sans": "^5.3.1",
+    "@sentry/astro": "^11.28.0",
     "aos": "^2.3.4",
-    "astro": "^7.4.12",
+    "astro": "^7.5.2",
     "bootstrap": "^5.3.9",
     "dotenv": "^18.0.10",
     "leaflet": "^1.9.4",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@alibaba-group/open-code-review": "^1.13.10",
+    "@alibaba-group/open-code-review": "^1.14.16",
     "@astrojs/check": "^0.9.12",
-    "@aws-sdk/client-s3": "^3.1188.0",
-    "@axe-core/playwright": "^4.14.0",
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
-    "@fission-ai/openspec": "2.1.0",
+    "@fission-ai/openspec": "2.4.1",
     "@fullhuman/postcss-purgecss": "^9.1.0",
-    "@playwright/test": "^1.65.1",
-    "@types/leaflet": "^1.9.22",
+    "@playwright/test": "^1.66.1",
+    "@types/leaflet": "^1.9.23",
     "@types/pg": "^8.23.1",
     "c8": "^12.0.0",
-    "eslint": "^10.15.0",
-    "eslint-plugin-astro": "^3.2.1",
-    "globals": "^17.14.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "globals": "^17.15.0",
     "pagefind": "^1.6.0",
-    "postcss": "^8.5.33",
-    "prettier": "^3.10.1",
+    "postcss": "^8.5.35",
+    "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
-    "supabase": "3.2.0",
-    "typescript-eslint": "^8.73.0"
+    "supabase": "3.7.0",
+    "typescript-eslint": "^8.76.0"
   },
   "overrides": {
     "purgecss": {
       "postcss-selector-parser": "7.2.1"
     },
-    "glob": "14.0.6",
-    "minimatch": "11.0.12",
+    "glob": "14.0.9",
+    "minimatch": "11.0.19",
     "cross-spawn": "7.1.2",
+    "skills": "1.11.0",
     "css-what": "8.1.0",
-    "tar": "8.1.7"
+    "tar": "8.1.10"
   },
   "allowScripts": {
     "fsevents@2.3.3": true,
-    "@alibaba-group/open-code-review@1.13.10": true
+    "@alibaba-group/open-code-review@1.14.16": true
   },
   "engines": {
-    "node": "26.13.1"
+    "node": "26.15.1"
   }
 }

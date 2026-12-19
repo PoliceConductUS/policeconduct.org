@@ -238,16 +238,32 @@ Run from `main` at `f7c64b9`, following the owner steps above.
 
 Live checks, repeated 2026-12-18:
 
-| Check                                                                         | Expected             | Result                                                                                                         |
-| ----------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `https://policeconduct.org/`                                                  | 301 to `www`         | 301 to `https://www.policeconduct.org/`                                                                        |
-| `https://www.policeconduct.org/`                                              | 200, current release | 200, `data-release-id="f7c64b9408afa833bea3b243d34930fd8fbb3e64"`                                              |
-| `https://gfn.preview.policeconduct.org/`                                      | 200                  | 200                                                                                                            |
-| `https://f7c64b9408afa833bea3b243d34930fd8fbb3e64.release.policeconduct.org/` | 200                  | 200                                                                                                            |
-| `https://0000000.release.policeconduct.org/` (missing label)                  | 404                  | 404                                                                                                            |
-| DNS `preview.policeconduct.org`, `release.policeconduct.org`                  | no A or AAAA         | none                                                                                                           |
-| Missing page on `www`                                                         | 404                  | 404                                                                                                            |
-| Forms `OPTIONS`, `Origin: https://www.policeconduct.org`                      | 204                  | 204                                                                                                            |
-| Forms `OPTIONS`, `Origin: https://gfn.preview.policeconduct.org`              | 403                  | **404**: the distribution maps a 403 to `/404.html`. Fixed by PR #61; task 9.3 stays open until it is applied. |
+| Check                                                                         | Expected             | Result                                                                                                                     |
+| ----------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `https://policeconduct.org/`                                                  | 301 to `www`         | 301 to `https://www.policeconduct.org/`                                                                                    |
+| `https://www.policeconduct.org/`                                              | 200, current release | 200, `data-release-id="f7c64b9408afa833bea3b243d34930fd8fbb3e64"`                                                          |
+| `https://gfn.preview.policeconduct.org/`                                      | 200                  | 200                                                                                                                        |
+| `https://f7c64b9408afa833bea3b243d34930fd8fbb3e64.release.policeconduct.org/` | 200                  | 200                                                                                                                        |
+| `https://0000000.release.policeconduct.org/` (missing label)                  | 404                  | 404                                                                                                                        |
+| DNS `preview.policeconduct.org`, `release.policeconduct.org`                  | no A or AAAA         | none                                                                                                                       |
+| Missing page on `www`                                                         | 404                  | 404                                                                                                                        |
+| Forms `OPTIONS`, `Origin: https://www.policeconduct.org`                      | 204                  | 204                                                                                                                        |
+| Forms `OPTIONS`, `Origin: https://gfn.preview.policeconduct.org`              | 403                  | **404** at cutover: the distribution mapped a 403 to `/404.html`. PR #61 removed the mapping; 403 after its apply (below). |
 
-No Google tag and no Sentry request on a release host, checked 2026-12-18 with headless Chromium (8 s after `load`, then a scroll): `https://f7c64b9408afa833bea3b243d34930fd8fbb3e64.release.policeconduct.org/` made no request to `googletagmanager.com`, `google-analytics.com` or `*.sentry.io`, and `window.gtag` and `window.__IPC_SENTRY_FEEDBACK__` are undefined. The same check on `https://www.policeconduct.org/` requested `gtag/js`, a Google Analytics `collect` and a Sentry `envelope`. Task 9.3 stays open only for the forms `OPTIONS` 403.
+No Google tag and no Sentry request on a release host, checked 2026-12-18 with headless Chromium (8 s after `load`, then a scroll): `https://f7c64b9408afa833bea3b243d34930fd8fbb3e64.release.policeconduct.org/` made no request to `googletagmanager.com`, `google-analytics.com` or `*.sentry.io`, and `window.gtag` and `window.__IPC_SENTRY_FEEDBACK__` are undefined. The same check on `https://www.policeconduct.org/` requested `gtag/js`, a Google Analytics `collect` and a Sentry `envelope`.
+
+## Forms 403 after PR #61, 2026-12-18
+
+`main` at `e79d54c`; `PHASE=full bash infrastructure/bootstrap-policeconduct/scripts/apply.sh`: plan 0 to add, 8 to change, 0 to destroy; applied, and a second plan reports no changes.
+
+| Check                                                                                    | Expected              | Observed                                  |
+| ---------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------- |
+| `OPTIONS www…/api/forms/submit`, `Origin: https://www.policeconduct.org`                 | 204                   | 204                                       |
+| `OPTIONS www…/api/forms/submit`, `Origin: https://gfn.preview.policeconduct.org`         | 403                   | 403                                       |
+| `OPTIONS www…/api/forms/submit`, `Origin: https://f7c64b9….release.policeconduct.org`    | 204                   | 204                                       |
+| `OPTIONS www…/api/forms/submit`, `Origin: https://evil.example`                          | 403                   | 403                                       |
+| `OPTIONS gfn.preview…/api/forms/submit`, `Origin: https://gfn.preview.policeconduct.org` | 204                   | 204                                       |
+| `OPTIONS gfn.preview…/api/forms/submit`, `Origin: https://www.policeconduct.org`         | 403                   | 403                                       |
+| Missing page on `www`, `gfn.preview` and the release host                                | 404 with the 404 page | 404, "Page Not Found" / "Page not found." |
+
+Task 9.3 is complete: every check above and in "Cutover evidence" passes.

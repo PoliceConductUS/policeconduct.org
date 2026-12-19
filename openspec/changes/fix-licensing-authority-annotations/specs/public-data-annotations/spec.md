@@ -103,24 +103,25 @@ Each licensing-authority page SHALL link to a paginated annotations subpage list
 
 ### Requirement: Annotations attach to one licensing authority
 
-An annotation is attached to a licensing authority when its record is that authority (`subject_kind` `LicensingAuthority` and `subject_id` that authority's ID), or when intake stores that authority's ID in `data_annotation.licensing_authority_id`. Intake stores it for every annotation about a person (intake change `supply-site-display-data`, requirement "Annotations about a person attach to the licensing authority"). Data sources are not separate records yet, so the licensing authority stands for the source. An authority's subpage SHALL list every annotation attached to it and no other annotation. The site SHALL read only those two stored facts. It SHALL NOT pick an authority from a source namespace, an employment, a license or any other fact. Listings and CSV downloads SHALL show the annotation's source namespace as the source provider. An annotation attached to no authority SHALL stay in the central index and its CSV.
+An annotation is attached to a licensing authority when its record is that authority (`subject_kind` `LicensingAuthority` and `subject_id` that authority's ID), or when intake stores that authority's ID in `data_annotation.licensing_authority_id`. An authority's subpage SHALL list every annotation attached to it and no other annotation. The site SHALL read only those two stored facts.
 
 #### Scenario: Authority data spans record types
 
 - **WHEN** annotations whose record is an authority, and annotations about people whose `licensing_authority_id` names that authority, are active
 - **THEN** the authority's subpage SHALL include all of them
 - **AND** annotations attached to another authority SHALL NOT appear on it
+- **AND** listings and CSV downloads SHALL show each annotation's source namespace as the source provider, because data sources are not separate records yet
 
 #### Scenario: Annotation about a person
 
-- **WHEN** an annotation's record is a person, or a record one person owns such as a `LicenseAction`, and `licensing_authority_id` names an authority
+- **WHEN** an annotation's record is a person, or a record one person owns such as a `LicenseAction`, and `licensing_authority_id` names an authority, which intake stores for every annotation about a person (intake change `supply-site-display-data`, requirement "Annotations about a person attach to the licensing authority")
 - **THEN** that authority's subpage SHALL list the annotation
 - **AND** the annotation's `record_url` SHALL be the person's page when that page is built, and empty when it is not
 
 #### Scenario: Attachment is not inferred
 
 - **WHEN** an annotation names a source namespace, or its record is a person employed by an agency or holding a license from an authority
-- **THEN** none of those facts SHALL decide which authority's subpage lists the annotation
+- **THEN** none of those facts, nor any other, SHALL decide which authority's subpage lists the annotation
 
 #### Scenario: Agency annotation without an authority
 
