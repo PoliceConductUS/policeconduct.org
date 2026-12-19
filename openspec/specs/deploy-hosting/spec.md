@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change release-hosts. Update Purpose after archive.
+How each build is stored and served: every production commit and every pull-request preview gets its own S3 folder holding its pages and redirects, each host serves exactly one folder, `www` is switched between releases by moving a pointer, and each forms API accepts only its own environment's origins.
 
 ## Requirements
 
