@@ -53,7 +53,8 @@ of this directory.
   to `/news/`, `/donate/`, `/report/new/` and `/volunteer/`.
   `[SiteLayout.astro:masthead-nav]`
 - Footer: organization social links, five link columns (About, Data and
-  methods, Partner, Support, Legal notices), a "Your privacy choices" button
+  methods, Partner, Support, Legal notices; in Support, "Court documents" to
+  `/help-center/court-documents/` is the next item after "Help center"), a "Your privacy choices" button
   (`data-privacy-settings`, rendered `hidden`), a data-removal request link,
   a "Do Not Sell or Share My Personal Information" link to
   `/legal-notice/data-subject-access-request/?action=opt-out`,

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Static Astro page for the route `/help-center/`. It renders fixed guidance on writing reports in five numbered sections inside the shared page shell. It loads no data.
+Static Astro page for the route `/help-center/`. It renders fixed guidance on writing reports in five numbered sections inside the shared page shell. It loads no data. The child route `court-documents/` is documented in [court-documents/_EGM.md](./court-documents/_EGM.md).
 
 ## Interface
 
@@ -13,7 +13,7 @@ Static Astro page for the route `/help-center/`. It renders fixed guidance on wr
 - Structured data: one object from `buildWebPage({ siteUrl, pageUrl, name, description })`, with `siteUrl` from `getSiteUrl(Astro.site)` (both from `#src/lib/structured-data.js`). `[index.astro:const structuredData = buildWebPage({]`
 - Breadcrumbs: `Home` (`/`) then `Help Center` (current). `[index.astro:{ label: "Help Center", href: pagePath, current: true },]`
 - Body: an audience card, then six `section.py-vh-2` blocks: the first holds only an alert, and the other five are numbered and use `ipc-section-title` (`h2`) and `ipc-subsection-title` (`h3`) headings. `[index.astro:<div class="alert alert-light border-dark rounded-0 mb-0">]`
-- The last section is a two-column quick-links table (`Goal`, `Recommended action`) with three rows (`Preserve evidence`, `Fix a mistake`, `Report doxing`); it contains no links. `[index.astro:<th scope="col">Recommended action</th>]`
+- The last section is a two-column quick-links table (`Goal`, `Recommended action`) with four rows (`Preserve evidence`, `Fix a mistake`, `Report doxing`, `Help get court documents`); only the last row has a link, "Learn how to get a missing complaint" to `/help-center/court-documents/`. `[index.astro:<th scope="col">Recommended action</th>]`
 - The layout and the structured-data helpers are the only imports: no components from `src/components/`, no loaders, no forms, no client scripts and no page-local styles. `[index.astro:import { buildWebPage, getSiteUrl } from "#src/lib/structured-data.js";]`
 
 ## Invariants

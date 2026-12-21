@@ -115,10 +115,16 @@ test("missing-copy and processing states give honest copy and a donation link", 
         },
       });
       assert.match(html, /href="\/donate\/"/);
-      if (reason === "missing_copy")
+      if (reason === "missing_copy") {
         assert.match(html, /don’t have a copy of the complaint/);
-      else
+        assert.match(
+          html,
+          /<a href="\/help-center\/court-documents\/">Learn how you can help us get this complaint<\/a>[\s\S]*href="\/donate\/"/,
+        );
+      } else {
         assert.doesNotMatch(html, /don’t have a copy|complaint is unavailable/);
+        assert.doesNotMatch(html, /\/help-center\/court-documents\//);
+      }
       if (reason === "available_unsummarized") {
         assert.match(
           html,

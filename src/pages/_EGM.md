@@ -50,7 +50,7 @@
 - `federal`: [./federal/EGM.md](./federal/_EGM.md)
 - `find-records`: [./find-records/EGM.md](./find-records/_EGM.md) - record finder page and its JSON data endpoint.
 - `frequently-asked-questions`: [./frequently-asked-questions/EGM.md](./frequently-asked-questions/_EGM.md) - FAQ accordions and `FAQPage` structured data.
-- `help-center`: [./help-center/EGM.md](./help-center/_EGM.md) - static report-writing guidance.
+- `help-center`: [./help-center/EGM.md](./help-center/_EGM.md) - static report-writing guidance, and `court-documents/` with how to get a missing complaint.
 - `legal-notice`: [./legal-notice/EGM.md](./legal-notice/_EGM.md)
 - `news`: [./news/EGM.md](./news/_EGM.md)
 - `partner`: [./partner/EGM.md](./partner/_EGM.md)

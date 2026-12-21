@@ -363,7 +363,9 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   and links to `summary.source.sourcePage`.
   `[AiComplaintSummary.astro:summary.source.sourcePage]`
 - `ComplaintSummaryUnavailable` links to `unavailability.sourceUrl` only for
-  `available_unsummarized`, and always links to `/donate/`.
+  `available_unsummarized`, links to `/help-center/court-documents/` only for
+  `missing_copy` (before the donation sentence), and always links to
+  `/donate/`.
   `[ComplaintSummaryUnavailable.astro:unavailability.sourceUrl]`
 - `CoverageLinks` renders a `data-page-part="news"` section with one list item
   per link (title, `source_name`, `published_at`, `summary`, `notes`, officers)

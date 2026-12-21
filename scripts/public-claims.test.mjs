@@ -17,6 +17,7 @@ const pages = [
   "civil-cases/suggest-edit",
   "report/new",
   "frequently-asked-questions",
+  "help-center/court-documents",
   "donate",
   "volunteer",
   "news/2025/01/19/institute-for-police-conduct-begins-soft-launch",
