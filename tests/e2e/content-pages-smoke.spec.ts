@@ -94,6 +94,19 @@ test.describe("content pages smoke", () => {
     await expect(donate).not.toHaveAttribute("target", /.*/);
     await expect(main.locator('a[href="/civil-cases/"]')).toHaveCount(1);
 
+    for (const name of [
+      "What is a complaint?",
+      "Why some complaints are missing",
+      "Share what you buy: install RECAP",
+      "Get a missing complaint",
+      "What it costs",
+      "Prefer to give money?",
+    ]) {
+      await expect(
+        main.getByRole("heading", { level: 2, name, exact: true }),
+      ).toHaveCount(1);
+    }
+
     const text = await main.innerText();
     expect(text).not.toContain("$");
     expect(text).not.toContain("cents");

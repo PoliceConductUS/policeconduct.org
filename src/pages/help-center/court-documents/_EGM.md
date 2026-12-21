@@ -2,7 +2,7 @@
 
 ## Overview
 
-Static Astro page for the route `/help-center/court-documents/`. It tells visitors how to get a missing complaint from PACER and share it on CourtListener with RECAP. The text is fixed; the page reads no database rows.
+Static Astro page for the route `/help-center/court-documents/`. It tells visitors how to get a missing complaint from PACER and share it on CourtListener with RECAP. The text is fixed; the page reads no database rows of its own (the shared layout reads the page's identity).
 
 ## Interface
 
