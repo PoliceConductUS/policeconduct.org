@@ -63,7 +63,7 @@ test.describe("content pages smoke", () => {
     await expect(link).toHaveAttribute("href", "/help-center/court-documents/");
   });
 
-  test("opens the court documents page's external links in a new tab", async ({
+  test("shows the court documents page's sections, links and no fee amounts", async ({
     page,
   }) => {
     await page.goto("/help-center/court-documents/");
