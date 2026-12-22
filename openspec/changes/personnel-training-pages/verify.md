@@ -19,16 +19,16 @@ Read with `psql` after the build's refresh:
 
 Exit code 0, run on 2026-12-22 (UTC) with no other test or build running.
 
-| Stage                                                                                               | Result                                                                                                                              |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `format:check`, `lint`                                                                              | passed                                                                                                                              |
-| `validate:types` (`astro check`)                                                                    | 0 errors, 0 warnings, 0 hints                                                                                                       |
-| `validate:shell`                                                                                    | passed                                                                                                                              |
-| `validate:schema`                                                                                   | passed, 37 public tables                                                                                                            |
-| `validate:openspec`                                                                                 | passed                                                                                                                              |
-| `scan:personal-data`                                                                                | 0 findings                                                                                                                          |
-| Node test suites (`test:contacts` through `test:data`, `test:coverage`, `test:infra`, `test:audit`) | every suite: fail 0, skipped 0; totals per suite 2, 17, 19, 62, 141, 3, 55, 8, 16, 46, 59, 166, 8, and 52 checks in `test:coverage` |
-| `test:e2e` (Playwright, built and served Pagefind search included)                                  | 292 passed, 0 failed, 0 skipped                                                                                                     |
+| Stage                                                                                               | Result                                                                                            |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `format:check`, `lint`                                                                              | passed                                                                                            |
+| `validate:types` (`astro check`)                                                                    | 0 errors, 0 warnings, 0 hints                                                                     |
+| `validate:shell`                                                                                    | passed                                                                                            |
+| `validate:schema`                                                                                   | passed, 37 public tables                                                                          |
+| `validate:openspec`                                                                                 | 52 passed, 0 failed                                                                               |
+| `scan:personal-data`                                                                                | 0 findings                                                                                        |
+| Node test suites (`test:contacts` through `test:data`, `test:coverage`, `test:infra`, `test:audit`) | every suite: fail 0, skipped 0; totals per suite 2, 17, 19, 62, 141, 3, 55, 8, 16, 46, 59, 166, 8 |
+| `test:e2e` (Playwright, built and served Pagefind search included)                                  | 292 passed, 0 failed, 0 skipped                                                                   |
 
 Warnings: 63 `router` warnings from the dev server, one per requested path that has no static path, for example `/this-page-does-not-exist/` and federal agency `reports/`, `civil-cases/` and `personnel/` topics that have no published row. Each comes from an e2e check that requests a page the database does not publish and asserts that it is absent. No other warning or hint.
 
