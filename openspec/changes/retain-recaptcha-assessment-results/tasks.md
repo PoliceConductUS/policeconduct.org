@@ -29,4 +29,4 @@ Test notes: `getRecaptchaClient` caches the client promise in the module (`recap
 
 ## 4. Verification
 
-- [ ] 4.1 Run `npm run validate` and the forms Lambda tests; record results in `verify.md`.
+- [x] 4.1 Run `npm run validate` and the forms Lambda tests; record results in `verify.md`.
