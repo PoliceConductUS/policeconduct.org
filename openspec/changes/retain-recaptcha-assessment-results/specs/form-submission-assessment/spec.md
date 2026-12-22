@@ -16,7 +16,7 @@ Every submission object the forms Lambda writes to S3 after this change MUST con
 
 ### Requirement: Assessment key sources
 
-The `recaptcha` keys MUST come from the assessment as the code used it: `score` and `action` are the values the checks compared, `minimumScore` the threshold they compared against, and `success` is `true` because every check passed. `challengeTimestamp` is `tokenProperties.createTime` as an ISO 8601 string. A value the checks compared MUST be stored as compared. Other empty strings and zero timestamps from the provider MUST be left out; arrays MUST be stored as returned, including `extendedVerdictReasons`, and `challenge` MUST be stored when present. `accountDefenderAssessment` and `fraudPreventionAssessment` MUST NOT be stored.
+The `recaptcha` keys MUST come from the assessment as the code used it: `score`, `action` and `minimumScore` are stored as the checks compared them, and `success` is `true` because every check passed. `challengeTimestamp` is `tokenProperties.createTime` as an ISO 8601 string. Other empty strings and zero timestamps MUST be left out; arrays MUST be stored as returned. `accountDefenderAssessment` and `fraudPreventionAssessment` MUST NOT be stored.
 
 #### Scenario: Challenge time
 
@@ -27,6 +27,11 @@ The `recaptcha` keys MUST come from the assessment as the code used it: `score` 
 
 - **WHEN** `tokenProperties.createTime` is null, or its `seconds` is missing or `0`
 - **THEN** the submission is stored without `challengeTimestamp` and the request does not fail
+
+#### Scenario: Verdict reasons and challenge
+
+- **WHEN** the assessment has `riskAnalysis.extendedVerdictReasons` and `riskAnalysis.challenge`
+- **THEN** both are stored as returned
 
 #### Scenario: Missing score
 
