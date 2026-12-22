@@ -1,13 +1,6 @@
 ---
-import DataPanel from "#src/components/DataPanel.astro";
-import HelpCollectDataButton from "#src/components/HelpCollectDataButton.astro";
-import MetricGrid from "#src/components/MetricGrid.astro";
-import PageShell from "#src/layouts/PageShell.astro";
-import { formatShortDate } from "#src/lib/format.js";
-import {
-  loadPersonnelTopicPage,
-  loadPersonnelTopicStaticPaths,
-} from "#src/lib/data/personnel.js";
+import PersonnelTopicPage from "#src/components/PersonnelTopicPage.astro";
+import { loadPersonnelTopicStaticPaths } from "#src/lib/data/personnel.js";
 import {
   personnelTopics,
   type PersonnelTopic,
@@ -21,104 +14,10 @@ const { slug, topic } = Astro.params;
 if (!slug || !topic || !(topic in personnelTopics)) {
   throw new Error(`Invalid personnel topic route ${slug || ""}/${topic || ""}`);
 }
-const topicKey = topic as PersonnelTopic;
-const topicConfig = personnelTopics[topicKey];
-const data = await loadPersonnelTopicPage(slug, topicKey);
-
-const officerName = [data.officer.first_name, data.officer.last_name]
-  .filter(Boolean)
-  .join(" ");
-const pagePath = `/personnel/${slug}/${topicKey}/`;
-const pageTitle = `${officerName} ${topicConfig.label}`;
-const countValue = data.recordCount;
-const metricCards = [
-  {
-    ...topicConfig.metric,
-    detail: topicConfig.description,
-    value: countValue.toLocaleString("en-US"),
-  },
-];
 ---
 
-<PageShell
-  title={`${pageTitle} | PoliceConduct.org`}
-  description={topicConfig.description}
-  pagePath={pagePath}
-  canonicalUrl={pagePath}
-  searchable={false}
-  breadcrumbs={[
-    { label: "Home", href: "/" },
-    { label: "Personnel", href: "/personnel/" },
-    { label: officerName, href: data.personPath },
-    { label: topicConfig.label, href: pagePath, current: true },
-  ]}
-  heading={pageTitle}
-  lede={topicConfig.description}
->
-  <Fragment slot="actions">
-    <HelpCollectDataButton
-      context={officerName}
-      sourcePage={pagePath}
-      topic={topicConfig.label}
-    />
-  </Fragment>
-  <section class="civic-section civic-section--last">
-    <MetricGrid metrics={metricCards} columns="four" />
-
-    <div class="entity-chart-grid">
-      {topicKey === "reports" ? (
-        <DataPanel title={topicConfig.label} className="entity-table-panel">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Report</th>
-                <th scope="col">Incident Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.reports.map((report) => (
-                <tr>
-                  <th scope="row">
-                    {report.path ? (
-                      <a href={report.path}>{report.title}</a>
-                    ) : (
-                      report.title
-                    )}
-                  </th>
-                  <td>{formatShortDate(report.incident_date)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DataPanel>
-      ) : (
-        <DataPanel title={topicConfig.label} className="entity-table-panel">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Case</th>
-                <th scope="col">Filed</th>
-                <th scope="col">Court</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.civilCases.map((civilCase) => (
-                <tr>
-                  <th scope="row">
-                    {civilCase.path ? (
-                      <a href={civilCase.path}>{civilCase.title}</a>
-                    ) : (
-                      civilCase.title
-                    )}
-                  </th>
-                  <td>{formatShortDate(civilCase.filed_date)}</td>
-                  <td>{civilCase.court || ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DataPanel>
-      )}
-    </div>
-  </section>
-</PageShell>
+<PersonnelTopicPage
+  slug={slug}
+  topic={topic as PersonnelTopic}
+  currentPage={1}
+/>

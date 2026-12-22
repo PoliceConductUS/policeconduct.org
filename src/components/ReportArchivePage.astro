@@ -4,7 +4,7 @@ import HelpCollectDataButton from "#src/components/HelpCollectDataButton.astro";
 import MetricGrid from "#src/components/MetricGrid.astro";
 import SampleMeasurementChart from "#src/components/SampleMeasurementChart.astro";
 import PageShell from "#src/layouts/PageShell.astro";
-import { formatShortDate } from "#src/lib/format.js";
+import { formatIncidentDate } from "#src/lib/format.js";
 import type { ReportSummary } from "#src/lib/data/types.js";
 import { metricLabels, metricVisuals } from "#src/lib/metric-vocabulary.js";
 import { buildCollectionPage, getSiteUrl } from "#src/lib/structured-data.js";
@@ -104,7 +104,7 @@ const structuredData = buildCollectionPage({
         {reports.map((report) => (
           <a href={report.canonicalPath}>
             <span>{report.title}</span>
-            <small>{formatShortDate(report.incidentDate)}</small>
+            <small>{formatIncidentDate(report.incidentDate)}</small>
             {report.address ? <em>{report.address}</em> : null}
           </a>
         ))}

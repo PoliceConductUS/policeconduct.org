@@ -178,6 +178,9 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[PersonnelLicenseCards.astro:license.authority.href ? (]`
 - `PersonnelEducation`: prop `records: EducationRecord[]`.
   `[PersonnelEducation.astro:EducationRecord]`
+- `PersonnelTopicPage`: props `slug`, `topic`, `currentPage`; the page of a
+  person's reports, civil cases or training.
+  `[PersonnelTopicPage.astro:currentPage: number;]`
 - `UsaChoroplethMap`: props `stats` (`code`, `count`, optional `href`,
   `hoverLabel`), optional `title`, `subtitle`, `emptyLabel`,
   `interactionLabel`, `federalPanel`, `headerAction`.
@@ -285,7 +288,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[AgencyStaffOtherJobCases.astro:{" — while at "}]`
   `[AgencyStaffOtherJobCases.astro:agency.href ? (]`
 - `AgencyReportsPage` wraps `AgencyTopicPage` with `topicSlug="reports"`, lists
-  `pageReports` with a `formatShortDate` incident date when the report has
+  `pageReports` with a `formatIncidentDate` (UTC day) incident date when the report has
   one, and adds `Pagination`
   when `lastPage > 1`. `[AgencyReportsPage.astro:topicSlug="reports"]`
 - `AgencyTopicPage` passes a six-item breadcrumb trail (Home, category,
@@ -409,8 +412,8 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[LicenseActionDetails.astro:Details]`
   `[LicenseActionDetails.astro:{details.documentUrl && (]`
 - `PersonnelEducation` renders one card per record (name, completion date,
-  credits, sponsor, instructor) under controls that start `hidden`.
-  `[PersonnelEducation.astro:data-education-controls hidden]`
+  credits, sponsor, instructor), in the order given.
+  `[PersonnelEducation.astro:data-education-id={record.id}]`
 - `PersonnelAssignments` renders columns Agency, Role, License, Start Date and
   End Date; a null date shows an empty cell; the Start Date cell shows the
   assignment's labels with `RecordLabels`; `DataAnnotations` is
@@ -558,8 +561,6 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[AgencyPersonnelList.astro:data-roster-input]`
 - `LicensingAuthorityRecords` filters and pages license action details in the
   browser, 10 per page. `[LicensingAuthorityRecords.astro:data-action-detail-browser]`
-- `PersonnelEducation` filters and pages education records in the browser, 10
-  per page. `[PersonnelEducation.astro:data-education-browser]`
 - `CivicAgencyHierarchyPage` hides hierarchy items that do not match the
   filter input in the browser.
   `[CivicAgencyHierarchyPage.astro:data-civic-hierarchy-filter-input]`

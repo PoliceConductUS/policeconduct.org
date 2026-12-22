@@ -267,11 +267,11 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### personnel-education.ts
 
 - Type `EducationRecord`: `id`, `name`, `completionDate`, `credits`, `sponsorName`, `sponsorInstructor`. [personnel-education.ts:export type EducationRecord]
-- `loadEducationForPersonnel(personnelId)` returns the person's rows from `public.personnel_education`, newest completion date first. [personnel-education.ts:order by completion_date desc nulls last, id]
+- `loadEducationForPersonnel(personnelId, { limit, offset })` returns one page of the person's rows from `public.personnel_education`, newest completion date first. [personnel-education.ts:order by completion_date desc nulls last, id]
 
 ### personnel-topic-config.ts
 
-- Constant `personnelTopics` has the keys `civil-cases` and `reports`, each with `description`, `label` and `metric`. Labels and metrics come from `metric-vocabulary`. [personnel-topic-config.ts:export const personnelTopics]
+- Constant `personnelTopics` has the keys `civil-cases`, `reports` and `training`, each with `description`, `label` and `metric`. Labels and metrics come from `metric-vocabulary`. [personnel-topic-config.ts:export const personnelTopics]
 - Type `PersonnelTopic`: the keys of `personnelTopics`. [personnel-topic-config.ts:export type PersonnelTopic]
 
 ### personnel.ts
@@ -280,11 +280,12 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadPersonnelCountsByStatePath()` returns a map from `state_path` to `listed_personnel_count`, read from the intake view `public.site_personnel_state_count`. The view counts each listed person once, under the state `location_path` row that is the parent of the agency place's `administrative_area` parent; it uses the same rule as `loadPersonnelSummaries`, so the per-state counts add up to that list. [personnel.ts:export const loadPersonnelCountsByStatePath] [personnel.ts:from public.site_personnel_state_count]
 - `loadPersonnelStaticPaths()` returns one `{ params: { slug } }` per `public.page_path` row with page type `personnel` and status `published`, taking the slug from the stored path. [personnel.ts:export const loadPersonnelStaticPaths]
 - `loadPersonnelTopicStaticPaths()` returns one `{ params: { slug, topic } }` per `public.site_topic_page` row of scope kind `personnel` whose person page is published. [personnel.ts:export const loadPersonnelTopicStaticPaths]
+- `loadPersonnelTrainingPageStaticPaths()` returns `{ params: { slug, page } }` for pages 2 and up of each published person whose `training` row in `public.site_topic_page` has more than `PAGE_SIZE` records. [personnel.ts:export const loadPersonnelTrainingPageStaticPaths]
 - `loadPersonnelPage(slug)` and `loadPersonnelTopicPage(slug, topic)` reload the person by the path `/personnel/{slug}/` from `public.site_personnel_page`, `public.site_assignment`, `public.site_report_personnel`, `public.site_civil_case_scope` and `public.site_topic_page`; a report, civil case or agency is a link when its own `public.page_path` row, joined on `entity_kind`, `entity_id` and its `page_type`, is `published`. [personnel.ts:export const loadPersonnelPage]
 - `loadPersonnelPage` also reads the `public.personnel` row, the person's `public.agency_personnel` rows, their agencies from `public.agency`, and the active `AgencyPersonnel` rows of `public.data_annotation`. [personnel.ts:select * from public.personnel where id = $1]
-- `loadPersonnelPage` returns `topicPaths`, a map from topic to the path of the person's published `topic` row in `public.page_path` (`entity_kind = 'Personnel'`). [personnel.ts:and topic_path.entity_kind = 'Personnel']
-- `loadPersonnelTopicPage` returns `officer`, `personPath` (the person's published page path), `recordCount` (the `site_topic_page.record_count`), and the `reports` or `civilCases` rows of that topic. [personnel.ts:recordCount: Number(topicPage.record_count)]
-- Types `PersonnelTopicKind` (`reports` or `civil-cases`), `PersonnelReportRow` and `PersonnelCivilCaseRow`; each row's `path` is its published page path or `null`. [personnel.ts:export type PersonnelTopicKind]
+- `loadPersonnelPage` returns `topics`, a map from topic (`reports`, `civil-cases` or `training`) to the path of the person's published `topic` row in `public.page_path` (`entity_kind = 'Personnel'`) and its `site_topic_page.record_count`. [personnel.ts:and topic_path.entity_kind = 'Personnel']
+- `loadPersonnelTopicPage` returns `officer` (with its `id`), `topicPath` (the topic row's stored `path`), `personPath` (the person's published page path), `recordCount` (the `site_topic_page.record_count`), and the `reports` or `civilCases` rows of that topic; for `training` both are empty and the page loads its courses with `loadEducationForPersonnel`. [personnel.ts:recordCount: Number(topicPage.record_count)]
+- Types `PersonnelTopicKind` (`reports`, `civil-cases` or `training`), `PersonnelReportRow` and `PersonnelCivilCaseRow`; each row's `path` is its published page path or `null`. [personnel.ts:export type PersonnelTopicKind]
 
 ### release-news.ts
 
@@ -527,9 +528,9 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### personnel.ts
 
 - Summaries are sorted by last name, first name, suffix, then `id` with `Intl.Collator("en", { sensitivity: "base" })`. [personnel.ts:const nameCollator]
-- `loadPersonnelStaticPaths` and `loadPersonnelTopicStaticPaths` throw `Personnel page path {path} is malformed.` unless the path is `/personnel/{slug}/`; `loadPersonnelTopicStaticPaths` throws `Personnel topic {topic} is not a known topic.` for a topic other than `reports` and `civil-cases`. [personnel.ts:is malformed.] [personnel.ts:is not a known topic.]
+- `loadPersonnelStaticPaths`, `loadPersonnelTopicStaticPaths` and `loadPersonnelTrainingPageStaticPaths` throw `Personnel page path {path} is malformed.` unless the path is `/personnel/{slug}/`; `loadPersonnelTopicStaticPaths` throws `Personnel topic {topic} is not a known topic.` for a topic other than `reports`, `civil-cases` and `training`. [personnel.ts:is malformed.] [personnel.ts:is not a known topic.]
 - `loadPersonnelPage` throws `Personnel {slug} has no published site_personnel_page row.` and `Personnel {slug} not found.` when the `public.personnel` row is missing or has another slug. [personnel.ts:has no published site_personnel_page row.] [personnel.ts:not found.]
-- `loadPersonnelTopicPage` throws `Personnel {slug} has no published {topic} row in site_topic_page.` and `Personnel {slug} has no site_personnel_page row.` [personnel.ts:row in site_topic_page.] [personnel.ts:has no site_personnel_page row.]
+- `loadPersonnelTopicPage` throws `Personnel {slug} has no published {topic} row in site_topic_page.`, `Personnel topic route {path} does not match stored site_topic_page path {stored}.` and `Personnel {slug} has no site_personnel_page row.` [personnel.ts:row in site_topic_page.] [personnel.ts:does not match stored site_topic_page path] [personnel.ts:has no site_personnel_page row.]
 - Reports are ordered by incident date descending, title, then id; civil cases by filed date descending, title, then cause number. [personnel.ts:order by r.incident_date desc, r.title asc, r.id]
 
 ### release-news.ts

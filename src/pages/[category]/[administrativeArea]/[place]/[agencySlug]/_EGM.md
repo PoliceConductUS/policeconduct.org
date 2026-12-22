@@ -44,6 +44,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/[agenc
 - Agency, city and contact names are shown as stored. Prefill payloads use the upper-cased agency name. `[index.astro:agencyName.toLocaleUpperCase("en-US")]`
 - Every phone renders as a `tel:` link, labelled with its stored `description` when one exists. ``[index.astro:href={`tel:${phone.phone_number}`}]``
 - Dates are formatted with `en-US`, short month, in UTC. `[index.astro:timeZone: "UTC",]`
+- A report's incident date is formatted with `formatIncidentDate` from `src/lib/format.js` (owner, 2026-12-22). ``[index.astro:meta: `Report · Incident ${formatIncidentDate(report.incidentDate)}`,]``
 - The `PostalAddress` node is built only when at least one of address, city, state or zip code exists, and always has `addressCountry: "US"`. `[index.astro:addressCountry: "US",]`
 - The civil case prefill `links` field holds the agency path plus at most the first three report URLs. `[index.astro:.slice(0, 3)]`
 

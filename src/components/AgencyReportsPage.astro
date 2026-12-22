@@ -2,7 +2,7 @@
 import type { ComponentProps } from "astro/types";
 import AgencyTopicPage from "#src/components/AgencyTopicPage.astro";
 import Pagination from "#src/components/Pagination.astro";
-import { formatShortDate } from "#src/lib/format.js";
+import { formatIncidentDate } from "#src/lib/format.js";
 
 type AgencyReportSummary = {
   incidentDate?: string | null;
@@ -36,7 +36,7 @@ const reportHref = (report: AgencyReportSummary) => report.url ?? null;
   <div class="recent-list">
     {pageReports.map((report) => {
       const href = reportHref(report);
-      const meta = `Report${report.incidentDate ? ` · Incident ${formatShortDate(report.incidentDate)}` : ""}`;
+      const meta = `Report${report.incidentDate ? ` · Incident ${formatIncidentDate(report.incidentDate)}` : ""}`;
       return href ? (
         <a href={href}>
           <span class="recent-list-title">{report.title}</span>

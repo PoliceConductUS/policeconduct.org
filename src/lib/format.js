@@ -19,3 +19,13 @@ export const formatShortDate = (value) =>
 
 export const formatLongDate = (value) =>
   formatDate(value, { month: "long", day: "numeric", year: "numeric" });
+
+// An incident date is shown as its UTC calendar day (owner, 2026-12-22):
+// intake stores a date-only incident as UTC midnight.
+export const formatIncidentDate = (value) =>
+  formatDate(value, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });

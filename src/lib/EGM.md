@@ -43,6 +43,8 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 - `formatShortDate(value)` returns a short `en-US` date (for example `Jan 5, 2024`). `[format.js:formatShortDate]`
 - `formatLongDate(value)` returns a long `en-US` date (for example `January 5, 2024`). `[format.js:formatLongDate]`
+- `formatIncidentDate(value)` returns a short `en-US` date in UTC, so an incident date stored as midnight UTC keeps its day west of UTC. `[format.js:formatIncidentDate]`
+- `personnel-training.js:requireTrainingPage(personnelId, courses, topics)` throws when the person has courses but no published `training` topic. `[personnel-training.js:requireTrainingPage]`
 
 ### `icons.ts`
 

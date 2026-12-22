@@ -10,7 +10,7 @@ import ReportDisclaimer from "#src/components/ReportDisclaimer.astro";
 import { getVideoEmbedUrl } from "#src/lib/video.js";
 import PageShell from "#src/layouts/PageShell.astro";
 import { loadReportPageRoutes } from "#src/lib/data/build-payloads.js";
-import { formatLongDate } from "#src/lib/format.js";
+import { formatIncidentDate, formatLongDate } from "#src/lib/format.js";
 import { loadReportDetail } from "#src/lib/report-detail.js";
 import {
   buildContentPageNode,
@@ -54,16 +54,7 @@ const formatIncidentTime = (value: string | null) => {
   const hour12 = hour24 % 12 || 12;
   return `${hour12}:${match[2]} ${period}`;
 };
-const incidentDate =
-  data.report.incident_date instanceof Date
-    ? data.report.incident_date
-    : new Date(String(data.report.incident_date));
-const incidentDateDisplay = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-}).format(incidentDate);
+const incidentDateDisplay = formatIncidentDate(data.report.incident_date);
 const incidentTimeDisplay = formatIncidentTime(facts.incidentTime);
 const pagePath = data.canonicalPath;
 const officers = data.officers;
