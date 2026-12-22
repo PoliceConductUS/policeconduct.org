@@ -15,16 +15,17 @@ Test notes: `getRecaptchaClient` caches the client promise in the module (`recap
 - [ ] 2.2 Each policy rejection and each operational failure logs the right `category`.
 - [ ] 2.3 No token, secret or rejected `data` value appears in the stored object or any log line.
 - [ ] 2.4 Email confirmation leaves the submission object untouched.
-- [ ] 2.5 Status codes and bodies match the current ones for every rejection except missing configuration, which returns 500 and calls `captureLambdaException`; set or stub `SENTRY_DSN` so Sentry is enabled and the report can be observed.
+- [ ] 2.5 Status codes and bodies match the current ones for every rejection except missing `RECAPTCHA_PROJECT_ID`, missing `RECAPTCHA_SITE_KEY` and a non-numeric `RECAPTCHA_MIN_SCORE`, which return 500 and call `captureLambdaException`, and log `forms.request.error` but no `forms.submit.recaptcha_failed`; set or stub `SENTRY_DSN` so Sentry is enabled and the report can be observed.
 - [ ] 2.5.1 Client-build failure logs `forms.submit.recaptcha_failed` (`operational`) and `forms.request.error`, and returns 500.
-- [ ] 2.5.2 Through `handler`, `RECAPTCHA_MIN_SCORE=high` returns 500, logs `forms.request.error`, reports to Sentry, and stores nothing.
+- [ ] 2.5.2 Through `handler`, `RECAPTCHA_MIN_SCORE=high` returns 500, logs `forms.request.error` and no `forms.submit.recaptcha_failed`, reports to Sentry, and stores nothing, also when the token is missing. An unset or empty `RECAPTCHA_MIN_SCORE` applies `0.5`.
 - [ ] 2.5.3 Stored `recaptcha` has only the twelve keys; `challengeTimestamp` is left out for null `createTime` or `seconds` `0`, and `nanos` missing does not throw; empty `hostname` and `name` are left out; a missing score is stored as `0`.
-- [ ] 2.5.4 A missing token logs `category: "policy"`.
+- [ ] 2.5.4 A missing token logs `category: "policy"` and returns 400 `Missing reCAPTCHA token.`.
+- [ ] 2.5.5 `extendedVerdictReasons` and `challenge` are stored when the assessment has them; reason enum numbers are stored as names.
 - [ ] 2.6 A record without `recaptcha` still passes through the verification and notification paths.
 
 ## 3. Docs
 
-- [ ] 3.1 Update `infrastructure/bootstrap-policeconduct/lambdas/forms-api/EGM.md` with the submission object shape, log fields, and the 500 for missing `RECAPTCHA_PROJECT_ID` / `RECAPTCHA_SITE_KEY`.
+- [ ] 3.1 Update `infrastructure/bootstrap-policeconduct/lambdas/forms-api/EGM.md` with the submission object shape, log fields, the 500 for missing `RECAPTCHA_PROJECT_ID` or `RECAPTCHA_SITE_KEY`, the 500 for a non-numeric `RECAPTCHA_MIN_SCORE`, the rule that an unset or empty `RECAPTCHA_MIN_SCORE` means `0.5`, and the second log line on a client-build failure.
 
 ## 4. Verification
 

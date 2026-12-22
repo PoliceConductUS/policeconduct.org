@@ -7,7 +7,7 @@ Every submission object the forms Lambda writes to S3 after this change MUST con
 #### Scenario: Accepted submission
 
 - **WHEN** a submission passes the reCAPTCHA check and is written to S3
-- **THEN** the object holds `recaptcha` with the assessment's score, action, hostname and challenge time, and `minimumScore` equal to the `RECAPTCHA_MIN_SCORE` in effect
+- **THEN** the object holds `recaptcha` with the assessment's score and action, its hostname and challenge time when present, and `minimumScore` equal to the `RECAPTCHA_MIN_SCORE` in effect
 
 #### Scenario: Every form
 
@@ -16,7 +16,7 @@ Every submission object the forms Lambda writes to S3 after this change MUST con
 
 ### Requirement: Assessment key sources
 
-The `recaptcha` keys MUST come from the assessment as the code used it: `score` and `action` are the values the checks compared, `minimumScore` the threshold they compared against, and `success` is `true` because every check passed. `challengeTimestamp` is `tokenProperties.createTime` as an ISO 8601 string. Empty strings and zero timestamps from the provider MUST be left out; arrays MUST be stored as returned. `accountDefenderAssessment` and `fraudPreventionAssessment` MUST NOT be stored.
+The `recaptcha` keys MUST come from the assessment as the code used it: `score` and `action` are the values the checks compared, `minimumScore` the threshold they compared against, and `success` is `true` because every check passed. `challengeTimestamp` is `tokenProperties.createTime` as an ISO 8601 string. A value the checks compared MUST be stored as compared. Other empty strings and zero timestamps from the provider MUST be left out; arrays MUST be stored as returned, including `extendedVerdictReasons`, and `challenge` MUST be stored when present. `accountDefenderAssessment` and `fraudPreventionAssessment` MUST NOT be stored.
 
 #### Scenario: Challenge time
 
@@ -46,6 +46,11 @@ Email confirmation MUST NOT remove or change the `recaptcha` property of a submi
 
 Each rejected reCAPTCHA check MUST log one `forms.submit.recaptcha_failed` line through the existing structured console logging, with `category` `policy` for a missing token, an invalid token, a wrong action or a low score, and `operational` for a client build failure or a provider or network error. The line MUST include the score, threshold and rejection reason when known. A client build failure MUST also log the existing `forms.request.error` line.
 
+#### Scenario: Missing token
+
+- **WHEN** a submission has no `recaptchaToken`
+- **THEN** the response is 400 `Missing reCAPTCHA token.` and the log line has `category: "policy"`
+
 #### Scenario: Low score
 
 - **WHEN** the score is below the threshold
@@ -72,7 +77,7 @@ The forms Lambda MUST NOT write a reCAPTCHA token, site key, credential setting 
 
 ### Requirement: Missing reCAPTCHA configuration fails loudly
 
-When `RECAPTCHA_PROJECT_ID` or `RECAPTCHA_SITE_KEY` is missing, the forms Lambda MUST throw, so the handler returns 500 `Internal server error`, logs `forms.request.error` at error, and reports the error to Sentry (owner, 2026-12-22).
+When `RECAPTCHA_PROJECT_ID` or `RECAPTCHA_SITE_KEY` is missing, the forms Lambda MUST throw, so the handler returns 500 `Internal server error`, logs `forms.request.error` at error, and reports the error to Sentry. It MUST NOT log `forms.submit.recaptcha_failed`. This is an approved security-behavior change (owner, 2026-12-22).
 
 #### Scenario: Misdeployed Lambda
 
@@ -81,12 +86,17 @@ When `RECAPTCHA_PROJECT_ID` or `RECAPTCHA_SITE_KEY` is missing, the forms Lambda
 
 ### Requirement: Non-numeric minimum score fails loudly
 
-When `RECAPTCHA_MIN_SCORE` is set to a value that is not a finite number, the forms Lambda MUST throw, so the handler returns 500 `Internal server error`, logs `forms.request.error` at error, and reports the error to Sentry. This is an approved security-behavior change (owner, 2026-12-22).
+When `RECAPTCHA_MIN_SCORE` is set to a value that is not a finite number, the forms Lambda MUST throw, so the handler returns 500 `Internal server error`, logs `forms.request.error` at error, and reports the error to Sentry. It MUST NOT log `forms.submit.recaptcha_failed`. The settings are checked before the token, so a missing token does not change this. An unset or empty `RECAPTCHA_MIN_SCORE` means `0.5`. This is an approved security-behavior change (owner, 2026-12-22).
 
 #### Scenario: Bad threshold
 
 - **WHEN** a submission arrives and `RECAPTCHA_MIN_SCORE` is `high`
 - **THEN** the response is 500, `forms.request.error` is logged, the error is sent to Sentry, and nothing is stored
+
+#### Scenario: Unset threshold
+
+- **WHEN** `RECAPTCHA_MIN_SCORE` is unset or empty
+- **THEN** the threshold applied and stored as `minimumScore` is `0.5`
 
 ### Requirement: Security behavior is unchanged
 
