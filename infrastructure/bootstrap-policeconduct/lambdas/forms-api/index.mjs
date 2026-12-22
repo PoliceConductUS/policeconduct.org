@@ -7,7 +7,10 @@ import {
 } from "@aws-sdk/client-s3";
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { ExternalAccountClient, GoogleAuth } from "google-auth-library";
-import { RecaptchaEnterpriseServiceClient } from "@google-cloud/recaptcha-enterprise";
+import {
+  RecaptchaEnterpriseServiceClient,
+  protos as recaptchaProtos,
+} from "@google-cloud/recaptcha-enterprise";
 import { createId } from "@paralleldrive/cuid2";
 import crypto from "crypto";
 
@@ -1218,6 +1221,7 @@ export const __testables = {
   sendVerificationEmail,
   submissionNotificationBody,
   submissionNotificationRecipients,
+  sanitizeAssessment,
   submissionNotificationSubject,
   submitForm,
   verificationConfig,
@@ -1313,31 +1317,106 @@ async function getRecaptchaClient() {
   return recaptchaClientPromise;
 }
 
+const RiskAnalysis =
+  recaptchaProtos.google.cloud.recaptchaenterprise.v1.RiskAnalysis;
+
+// The settings are a deploy fact, not a property of the request: a missing or
+// non-numeric one is a bug and throws, so the handler answers 500 and reports
+// it to Sentry. They are read before the token is looked at.
+function recaptchaConfig() {
+  const projectId = process.env.RECAPTCHA_PROJECT_ID;
+  const siteKey = process.env.RECAPTCHA_SITE_KEY;
+  if (!projectId) {
+    throw new Error("Missing RECAPTCHA_PROJECT_ID");
+  }
+  if (!siteKey) {
+    throw new Error("Missing RECAPTCHA_SITE_KEY");
+  }
+  const minimumScore = Number(process.env.RECAPTCHA_MIN_SCORE || "0.5");
+  if (!Number.isFinite(minimumScore)) {
+    throw new Error("RECAPTCHA_MIN_SCORE is not a number");
+  }
+  return { projectId, siteKey, minimumScore };
+}
+
+function enumName(values, value) {
+  if (typeof value === "string") return value;
+  return values[value] ?? String(value);
+}
+
+function protobufTimestamp(timestamp) {
+  const seconds = Number(timestamp?.seconds ?? 0);
+  if (!Number.isFinite(seconds) || seconds === 0) return undefined;
+  const date = new Date(
+    seconds * 1000 + Math.floor(Number(timestamp.nanos ?? 0) / 1e6),
+  );
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+// Copies only named fields of an accepted assessment. The token, site key,
+// event block and every other field are never copied. Never throws.
+function sanitizeAssessment(
+  result,
+  { minimumScore, expectedAction, verifiedAt },
+) {
+  const tokenProperties = result?.tokenProperties ?? {};
+  const riskAnalysis = result?.riskAnalysis ?? {};
+  const stored = {
+    success: true,
+    score: Number(riskAnalysis.score ?? 0),
+    minimumScore,
+    action: tokenProperties.action,
+    expectedAction,
+  };
+  if (tokenProperties.hostname) stored.hostname = tokenProperties.hostname;
+  const challengeTimestamp = protobufTimestamp(tokenProperties.createTime);
+  if (challengeTimestamp) stored.challengeTimestamp = challengeTimestamp;
+  stored.verifiedAt = verifiedAt;
+  if (Array.isArray(riskAnalysis.reasons)) {
+    stored.reasons = riskAnalysis.reasons.map((reason) =>
+      enumName(RiskAnalysis.ClassificationReason, reason),
+    );
+  }
+  if (Array.isArray(riskAnalysis.extendedVerdictReasons)) {
+    stored.extendedVerdictReasons = [...riskAnalysis.extendedVerdictReasons];
+  }
+  if (riskAnalysis.challenge !== undefined && riskAnalysis.challenge !== null) {
+    stored.challenge = enumName(RiskAnalysis.Challenge, riskAnalysis.challenge);
+  }
+  if (result?.name) stored.name = result.name;
+  return stored;
+}
+
+class RecaptchaClientError extends Error {}
+
 async function verifyRecaptchaEnterprise(
+  config,
   token,
   sourceIp,
   userAgent,
   expectedAction,
 ) {
-  const projectId = process.env.RECAPTCHA_PROJECT_ID;
-  const siteKey = process.env.RECAPTCHA_SITE_KEY;
-  const minScore = Number(process.env.RECAPTCHA_MIN_SCORE || "0.5");
+  const { projectId, siteKey, minimumScore } = config;
 
-  if (!projectId) {
-    return { ok: false, error: "Missing RECAPTCHA_PROJECT_ID" };
-  }
-  if (!siteKey) {
-    return { ok: false, error: "Missing RECAPTCHA_SITE_KEY" };
-  }
   if (!token) {
-    return { ok: false, error: "Missing reCAPTCHA token." };
+    return {
+      ok: false,
+      category: "policy",
+      error: "Missing reCAPTCHA token.",
+    };
   }
 
-  const client = await getRecaptchaClient();
+  let client;
+  try {
+    client = await getRecaptchaClient();
+  } catch (error) {
+    throw new RecaptchaClientError(errorInfo(error).message, { cause: error });
+  }
   const parent = `projects/${projectId}`;
 
+  let result;
   try {
-    const [result] = await client.createAssessment({
+    [result] = await client.createAssessment({
       parent,
       assessment: {
         event: {
@@ -1349,48 +1428,62 @@ async function verifyRecaptchaEnterprise(
         },
       },
     });
-
-    if (!result?.tokenProperties?.valid) {
-      return {
-        ok: false,
-        error: "Invalid reCAPTCHA token.",
-        details: {
-          invalidReason: result?.tokenProperties?.invalidReason ?? null,
-        },
-      };
-    }
-
-    if (result.tokenProperties.action !== expectedAction) {
-      return {
-        ok: false,
-        error: "Invalid reCAPTCHA action.",
-        details: {
-          action: result?.tokenProperties?.action ?? null,
-          expectedAction,
-        },
-      };
-    }
-
-    const score = Number(result?.riskAnalysis?.score ?? 0);
-    if (!Number.isFinite(score) || score < minScore) {
-      return {
-        ok: false,
-        error: "reCAPTCHA risk score too low.",
-        details: { score, minScore },
-      };
-    }
-
-    return { ok: true, score, details: { score, minScore } };
   } catch (error) {
     const info = errorInfo(error);
     return {
       ok: false,
+      category: "operational",
       error: "Failed to verify reCAPTCHA Enterprise.",
       details: {
         providerError: info.message,
+        ...(error?.code !== undefined ? { code: error.code } : {}),
       },
     };
   }
+  const verifiedAt = new Date().toISOString();
+
+  if (!result?.tokenProperties?.valid) {
+    return {
+      ok: false,
+      category: "policy",
+      error: "Invalid reCAPTCHA token.",
+      details: {
+        invalidReason: result?.tokenProperties?.invalidReason ?? null,
+      },
+    };
+  }
+
+  if (result.tokenProperties.action !== expectedAction) {
+    return {
+      ok: false,
+      category: "policy",
+      error: "Invalid reCAPTCHA action.",
+      details: {
+        action: result?.tokenProperties?.action ?? null,
+        expectedAction,
+      },
+    };
+  }
+
+  const score = Number(result?.riskAnalysis?.score ?? 0);
+  if (!Number.isFinite(score) || score < minimumScore) {
+    return {
+      ok: false,
+      category: "policy",
+      error: "reCAPTCHA risk score too low.",
+      details: { score, minimumScore },
+    };
+  }
+
+  return {
+    ok: true,
+    score,
+    assessment: sanitizeAssessment(result, {
+      minimumScore,
+      expectedAction,
+      verifiedAt,
+    }),
+  };
 }
 
 async function saveDraft(event) {
@@ -2041,19 +2134,43 @@ async function submitForm(event, requestId) {
     (error) => ({ error }),
   );
 
-  const recaptcha = await verifyRecaptchaEnterprise(
-    recaptchaToken,
-    sourceIp,
-    userAgent,
-    expectedAction,
-  );
+  const recaptchaSettings = recaptchaConfig();
+  let recaptcha;
+  try {
+    recaptcha = await verifyRecaptchaEnterprise(
+      recaptchaSettings,
+      recaptchaToken,
+      sourceIp,
+      userAgent,
+      expectedAction,
+    );
+  } catch (error) {
+    if (error instanceof RecaptchaClientError) {
+      console.error(
+        JSON.stringify({
+          msg: "forms.submit.recaptcha_failed",
+          requestId,
+          formName,
+          expectedAction,
+          category: "operational",
+          error: "Failed to build the reCAPTCHA Enterprise client.",
+          details: { providerError: error.message },
+        }),
+      );
+      throw error.cause;
+    }
+    throw error;
+  }
   if (!recaptcha.ok) {
-    console.info(
+    const log =
+      recaptcha.category === "operational" ? console.error : console.info;
+    log(
       JSON.stringify({
         msg: "forms.submit.recaptcha_failed",
         requestId,
         formName,
         expectedAction,
+        category: recaptcha.category,
         error: recaptcha.error,
         details: recaptcha.details || null,
       }),
@@ -2132,6 +2249,7 @@ async function submitForm(event, requestId) {
       dataVersion,
       data,
     },
+    recaptcha: recaptcha.assessment,
   };
 
   await s3.send(

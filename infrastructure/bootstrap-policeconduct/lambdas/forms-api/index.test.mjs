@@ -438,7 +438,9 @@ test("origin header casing does not change the verdict", async () => {
   }
 });
 
-test("personnel suggestions and edits reach normal reCAPTCHA validation", async () => {
+test("personnel suggestions and edits reach normal reCAPTCHA validation", async (t) => {
+  setEnv(t, { RECAPTCHA_SITE_KEY: "fixture", RECAPTCHA_PROJECT_ID: "test" });
+  t.mock.method(console, "info", () => {});
   for (const formName of ["personnelNew", "officerEdit"]) {
     const response = await __testables.submitForm(
       {
@@ -1907,4 +1909,361 @@ test("every error-level forms.notify line has a CloudWatch alarm, and no alarm r
     (match) => match[1],
   );
   assert.deepEqual([...new Set(logged)].sort(), alarmed.sort());
+});
+
+// reCAPTCHA assessment retention (openspec change
+// retain-recaptcha-assessment-results).
+
+const SECRET_TOKEN = "token-value-never-stored";
+const SECRET_FIELD = "rejected-field-value-never-logged";
+
+function captureLogs(t) {
+  const lines = [];
+  for (const level of ["info", "warn", "error"]) {
+    t.mock.method(console, level, (line) =>
+      lines.push({ level, text: String(line) }),
+    );
+  }
+  return {
+    lines,
+    entries: (msg) =>
+      lines
+        .filter(({ text }) => text.includes(`"msg":"${msg}"`))
+        .map(({ level, text }) => ({ level, ...JSON.parse(text) })),
+  };
+}
+
+function captureSubmissionPuts(t) {
+  const puts = [];
+  t.mock.method(S3Client.prototype, "send", async (command) => {
+    if (command.constructor.name === "PutObjectCommand") {
+      puts.push({ key: command.input.Key, body: command.input.Body });
+    }
+    return {};
+  });
+  return puts;
+}
+
+function mockAssessment(t, result) {
+  t.mock.method(
+    RecaptchaEnterpriseServiceClient.prototype,
+    "createAssessment",
+    async () => {
+      if (result instanceof Error) throw result;
+      return [result];
+    },
+  );
+}
+
+function assessmentSubmitEvent({ token = SECRET_TOKEN } = {}) {
+  return apiEvent({
+    method: "POST",
+    path: "/api/forms/submit",
+    origin: "https://www.policeconduct.org",
+    body: {
+      formName: "contact",
+      releaseId: "prod-temp",
+      dataVersion: "000014",
+      ...(token === undefined ? {} : { recaptchaToken: token }),
+      data: { email: "person@example.org", message: SECRET_FIELD },
+    },
+  });
+}
+
+const FULL_ASSESSMENT = {
+  name: "projects/test/assessments/abc123",
+  event: {
+    token: SECRET_TOKEN,
+    siteKey: "fixture",
+    userIpAddress: "203.0.113.10",
+  },
+  tokenProperties: {
+    valid: true,
+    invalidReason: "INVALID_REASON_UNSPECIFIED",
+    action: "contactSubmit",
+    hostname: "policeconduct.org",
+    createTime: { seconds: "1797267791", nanos: 500000000 },
+  },
+  riskAnalysis: {
+    score: 0.9,
+    reasons: [2, "LOW_CONFIDENCE_SCORE"],
+    extendedVerdictReasons: ["EXTENDED_A"],
+    challenge: "PASSED",
+  },
+  accountDefenderAssessment: { labels: ["PROFILE_MATCH"] },
+  fraudPreventionAssessment: { transactionRisk: 0.1 },
+};
+
+test("an accepted submission stores the sanitized assessment and the threshold applied", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    RECAPTCHA_MIN_SCORE: "0.3",
+  });
+  mockAssessment(t, FULL_ASSESSMENT);
+  const logs = captureLogs(t);
+  const puts = captureSubmissionPuts(t);
+  const response = await handler(assessmentSubmitEvent());
+  assert.equal(response.statusCode, 200, response.body);
+
+  const submission = puts.find(({ key }) =>
+    /^submissions\/\d{4}-\d{2}-\d{2}\/contact\//.test(key),
+  );
+  const record = JSON.parse(submission.body);
+  const { verifiedAt, ...rest } = record.recaptcha;
+  assert.ok(!Number.isNaN(Date.parse(verifiedAt)));
+  assert.deepEqual(rest, {
+    success: true,
+    score: 0.9,
+    minimumScore: 0.3,
+    action: "contactSubmit",
+    expectedAction: "contactSubmit",
+    hostname: "policeconduct.org",
+    challengeTimestamp: "2026-12-14T17:03:11.500Z",
+    reasons: ["UNEXPECTED_ENVIRONMENT", "LOW_CONFIDENCE_SCORE"],
+    extendedVerdictReasons: ["EXTENDED_A"],
+    challenge: "PASSED",
+    name: "projects/test/assessments/abc123",
+  });
+  for (const { body } of puts) {
+    assert.ok(!body.includes(SECRET_TOKEN), "no token in S3");
+  }
+  for (const { text } of logs.lines) {
+    assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
+    assert.ok(!text.includes("fixture"), `no site key in ${text}`);
+  }
+});
+
+for (const value of [undefined, ""]) {
+  test(`an ${value === undefined ? "unset" : "empty"} RECAPTCHA_MIN_SCORE applies 0.5`, async (t) => {
+    setEnv(t, {
+      ...RECAPTCHA_TEST_CONFIG,
+      RESEND_API_KEY: "re_test_123",
+      RECAPTCHA_MIN_SCORE: value,
+    });
+    mockAssessment(t, {
+      tokenProperties: { valid: true, action: "contactSubmit" },
+      riskAnalysis: { score: 0.5 },
+    });
+    captureLogs(t);
+    const puts = captureSubmissionPuts(t);
+    const response = await handler(assessmentSubmitEvent());
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(JSON.parse(puts[0].body).recaptcha.minimumScore, 0.5);
+  });
+}
+
+test("sanitizeAssessment leaves out empty provider defaults and never throws", () => {
+  const { sanitizeAssessment } = __testables;
+  const context = {
+    minimumScore: 0,
+    expectedAction: "contactSubmit",
+    verifiedAt: "2026-12-22T17:03:12.412Z",
+  };
+  const base = {
+    tokenProperties: { valid: true, action: "contactSubmit", hostname: "" },
+    riskAnalysis: {},
+    name: "",
+  };
+  const keys = new Set([
+    "success",
+    "score",
+    "minimumScore",
+    "action",
+    "expectedAction",
+    "hostname",
+    "challengeTimestamp",
+    "verifiedAt",
+    "reasons",
+    "extendedVerdictReasons",
+    "challenge",
+    "name",
+  ]);
+  for (const createTime of [
+    null,
+    undefined,
+    {},
+    { seconds: 0 },
+    { seconds: "0" },
+    { seconds: "not a number" },
+  ]) {
+    const stored = sanitizeAssessment(
+      { ...base, tokenProperties: { ...base.tokenProperties, createTime } },
+      context,
+    );
+    assert.deepEqual(
+      stored,
+      {
+        success: true,
+        score: 0,
+        minimumScore: 0,
+        action: "contactSubmit",
+        expectedAction: "contactSubmit",
+        verifiedAt: "2026-12-22T17:03:12.412Z",
+      },
+      JSON.stringify(createTime),
+    );
+  }
+  const withTime = sanitizeAssessment(
+    {
+      ...base,
+      tokenProperties: {
+        ...base.tokenProperties,
+        createTime: { seconds: 1797267791 },
+      },
+      riskAnalysis: {
+        reasons: [],
+        extendedVerdictReasons: [],
+        challenge: 0,
+        score: 0.7,
+      },
+    },
+    context,
+  );
+  assert.equal(withTime.challengeTimestamp, "2026-12-14T17:03:11.000Z");
+  assert.deepEqual(withTime.reasons, []);
+  assert.deepEqual(withTime.extendedVerdictReasons, []);
+  assert.equal(withTime.challenge, "CHALLENGE_UNSPECIFIED");
+  assert.equal(withTime.score, 0.7);
+  const unknown = sanitizeAssessment(
+    { ...base, riskAnalysis: { reasons: [999], challenge: 999 } },
+    context,
+  );
+  assert.deepEqual(unknown.reasons, ["999"]);
+  assert.equal(unknown.challenge, "999");
+  for (const stored of [withTime, unknown]) {
+    for (const key of Object.keys(stored)) assert.ok(keys.has(key), key);
+  }
+  const full = sanitizeAssessment(FULL_ASSESSMENT, {
+    ...context,
+    minimumScore: 0.5,
+  });
+  assert.deepEqual(new Set(Object.keys(full)), keys);
+  assert.doesNotThrow(() => sanitizeAssessment({}, context));
+  assert.doesNotThrow(() => sanitizeAssessment(null, context));
+});
+
+test("a missing score is stored as the 0 the check compared", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    RECAPTCHA_MIN_SCORE: "0",
+  });
+  mockAssessment(t, {
+    tokenProperties: { valid: true, action: "contactSubmit" },
+  });
+  captureLogs(t);
+  const puts = captureSubmissionPuts(t);
+  const response = await handler(assessmentSubmitEvent());
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(JSON.parse(puts[0].body).recaptcha.score, 0);
+});
+
+for (const [label, assessment, token, expected] of [
+  [
+    "a missing token",
+    null,
+    "",
+    {
+      level: "info",
+      category: "policy",
+      error: "Missing reCAPTCHA token.",
+    },
+  ],
+  [
+    "an invalid token",
+    { tokenProperties: { valid: false, invalidReason: "MALFORMED" } },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "Invalid reCAPTCHA token.",
+      details: { invalidReason: "MALFORMED" },
+    },
+  ],
+  [
+    "a wrong action",
+    { tokenProperties: { valid: true, action: "otherSubmit" } },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "Invalid reCAPTCHA action.",
+      details: { action: "otherSubmit", expectedAction: "contactSubmit" },
+    },
+  ],
+  [
+    "a low score",
+    {
+      tokenProperties: { valid: true, action: "contactSubmit" },
+      riskAnalysis: { score: 0.1 },
+    },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "reCAPTCHA risk score too low.",
+      details: { score: 0.1, minimumScore: 0.5 },
+    },
+  ],
+  [
+    "a provider error",
+    Object.assign(new Error("deadline exceeded"), { code: 4 }),
+    SECRET_TOKEN,
+    {
+      level: "error",
+      category: "operational",
+      error: "Failed to verify reCAPTCHA Enterprise.",
+      details: { providerError: "deadline exceeded", code: 4 },
+    },
+  ],
+]) {
+  test(`${label} logs one categorized rejection and keeps its response`, async (t) => {
+    setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RECAPTCHA_MIN_SCORE: undefined });
+    if (assessment) mockAssessment(t, assessment);
+    const logs = captureLogs(t);
+    const puts = captureSubmissionPuts(t);
+    const response = await handler(assessmentSubmitEvent({ token }));
+    assert.equal(response.statusCode, 400, response.body);
+    assert.deepEqual(JSON.parse(response.body), { error: expected.error });
+    assert.deepEqual(puts, []);
+    const failed = logs.entries("forms.submit.recaptcha_failed");
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0].level, expected.level);
+    assert.equal(failed[0].category, expected.category);
+    assert.equal(failed[0].error, expected.error);
+    if (expected.details) {
+      assert.deepEqual(failed[0].details, expected.details);
+    }
+    for (const { text } of logs.lines) {
+      assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
+      assert.ok(!text.includes(SECRET_FIELD), `no form value in ${text}`);
+    }
+  });
+}
+
+test("email confirmation leaves the stored assessment untouched", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN: undefined,
+  });
+  mockAssessment(t, FULL_ASSESSMENT);
+  captureLogs(t);
+  await withVerificationStore(null, async ({ store, sent }) => {
+    const submit = await handler(assessmentSubmitEvent());
+    assert.equal(submit.statusCode, 200, submit.body);
+    const submissionKey = [...store.keys()].find((key) =>
+      /^submissions\/\d{4}-\d{2}-\d{2}\/contact\/[^/]+\.json$/.test(key),
+    );
+    const before = JSON.stringify(store.get(submissionKey));
+    assert.ok(store.get(submissionKey).recaptcha);
+    const token = decodeURIComponent(
+      /\/verify\/\?token=([^\s]+)/.exec(sent[0].text)[1],
+    );
+    const verify = await handler(verifyEvent("/forms/verify-link", token));
+    assert.equal(verify.statusCode, 200, verify.body);
+    assert.equal(JSON.stringify(store.get(submissionKey)), before);
+  });
 });
