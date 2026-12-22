@@ -2,7 +2,7 @@
 
 ## Environment
 
-- Head: `78ceb0f`, branch `personnel-section-order`, PR #70. The commit that records this file changes only `verify.md`.
+- Validated head: `78ceb0f`, branch `personnel-section-order`, PR #70. The commits after it (`c92d1fb`, `bbbf9d7` and the one that adds this line) change only `verify.md`; the owner accepted a validated head plus `verify.md`-only commits as the final head (2026-12-22).
 - Node `v26.15.1` through `mise exec`, as `mise.toml` pins. `npm ci` exit 0; `npm ls --depth=0` exit 0 (installed packages match `package-lock.json`).
 - Database: the shared local database at `127.0.0.1:54322`, `DATABASE_URL` from the repo `.env`. Loaded on 2026-12-22 (UTC) by `mise exec -- npm run cli -- data reset --no-acquire` in intake (it rebuilds every source from the acquisitions already in the workspace, with no new download), then intake migration `20261222000000_site_topic_page_course_count.sql` applied with `supabase migration up`. Intake branch `publish-training-topic`, PR #106 (open), head `dda2dfa`.
 
@@ -30,6 +30,6 @@ Exit code 0, run on 2026-12-22 (UTC) with no other test or build running.
 | Node test suites (`test:contacts` through `test:data`, `test:coverage`, `test:infra`, `test:audit`) | every suite: fail 0, skipped 0; totals per suite 2, 17, 19, 62, 141, 3, 55, 8, 16, 46, 59, 166, 8 |
 | `test:e2e` (Playwright, built and served Pagefind search included)                                  | 292 passed, 0 failed, 0 skipped                                                                   |
 
-Warnings: 63 `router` warnings from the dev server, one per requested path that has no static path, for example `/this-page-does-not-exist/` and federal agency `reports/`, `civil-cases/` and `personnel/` topics that have no published row. Each comes from an e2e check that requests a page the database does not publish and asserts that it is absent. No other warning or hint.
+Warnings: 63 `router` warnings from the dev server, "A `getStaticPaths()` route pattern was matched, but no matching static path was found", one per requested path with no static path. The paths are e2e requests for pages the database does not publish: federal, agency, area and place topic pages (`reports/`, `civil-cases/`, `personnel/`) with no published row, list pages past the last page (`/civil-cases/page/110/`, `/tx/counties/page/7/`), an agency and a personnel profile that are not published, and `/this-page-does-not-exist/`. The owner accepted these as expected (2026-12-22). The log also has two `vite` error lines from tests that mock a failure on purpose, and Playwright's "Slow test file" notice for `civil-cases.spec.ts`. No other warning or hint.
 
-CI: `gh pr checks 70` reports no checks for the branch.
+CI: `gh pr checks 70` on `bbbf9d7` reports no checks for the branch.
