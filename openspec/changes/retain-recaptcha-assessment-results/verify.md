@@ -2,7 +2,7 @@
 
 ## Head and runtime
 
-- Validated head: `bc1c57aaf35a335f0d3c03e2532032acfcf7e8e6` (branch `personnel-section-order`). The commit after it touches only this file (owner ruling 2026-12-22: validated head plus `verify.md`-only commits is the final head).
+- Validated head: `94e5336f65b196fc02caf9538fba9875b8c0cea0` (branch `personnel-section-order`). The commit after it touches only this file (owner ruling 2026-12-22: validated head plus `verify.md`-only commits is the final head).
 - Runtime: `mise exec -- node --version` = v26.15.1 (`mise.toml`). `npm ls --depth=0` exit 0 against `package-lock.json`. `test:lambda` runs `npm ci --omit=dev` in the nested forms-api package from its lockfile.
 
 ## Command
@@ -24,7 +24,7 @@
 | `test:client`                  | 62 pass, 0 fail, 0 skipped                                                                                |
 | `test:redirects`               | 141 pass, 0 fail, 0 skipped                                                                               |
 | `test:media`                   | 3 pass, 0 fail, 0 skipped                                                                                 |
-| `test:lambda`                  | 76 pass, 0 fail, 0 skipped (`index.test.mjs`, `recaptcha-config.test.mjs`, `dependency-runtime.test.mjs`) |
+| `test:lambda`                  | 77 pass, 0 fail, 0 skipped (`index.test.mjs`, `recaptcha-config.test.mjs`, `dependency-runtime.test.mjs`) |
 | `test:css`                     | 8 pass, 0 fail, 0 skipped                                                                                 |
 | `test:personal-data`           | 16 pass, 0 fail, 0 skipped                                                                                |
 | `test:data`                    | 46 pass, 0 fail, 0 skipped                                                                                |
@@ -51,4 +51,4 @@
 
 ## CI
 
-PR #70 (base `release-e79d54c-evidence`) at `bc1c57a`: no checks reported. `gh pr checks 70` prints "no checks reported", and the commit has no check runs. Every workflow that checks an open PR's code (`codeql.yml`, `github-coverage.yml`, `personal-data-scan.yml`) is limited to `branches: [main]`, so it does not run for a PR whose base is a stacked branch. `cleanup-preview.yml` runs only when a PR closes, and `copilot-setup-steps.yml` only when its own file changes. CI runs when the stack reaches a PR into `main`.
+PR #70 (base `release-e79d54c-evidence`) at `94e5336`: no checks reported. `gh pr checks 70` prints "no checks reported", and the commit has no check runs. Every workflow that checks an open PR's code (`codeql.yml`, `github-coverage.yml`, `personal-data-scan.yml`) is limited to `branches: [main]`, so it does not run for a PR whose base is a stacked branch. `cleanup-preview.yml` runs only when a PR closes, and `copilot-setup-steps.yml` only when its own file changes. CI runs when the stack reaches a PR into `main`.
