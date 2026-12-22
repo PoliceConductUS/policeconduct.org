@@ -22,6 +22,7 @@ Test notes: `getRecaptchaClient` caches the client promise in the module (`recap
 - [x] 2.5.4 A missing token logs `category: "policy"` and returns 400 `Missing reCAPTCHA token.`.
 - [x] 2.5.5 `extendedVerdictReasons` and `challenge` are stored when the assessment has them; reason enum numbers are stored as names.
 - [x] 2.6 Email confirmation and staff notification read only the verification record, never the submission object, so an object without `recaptcha` cannot affect them; the existing test "a verification record written before submissionKey existed notifies staff without guessing a key" confirms a link with no submission object in the store. The other reader, intake's `EnvelopeSchema`, is `.passthrough()` (intake repo); this repo has no test for it.
+- [x] 2.8 A low-score rejection logs Google's `reasons` as enum names when present (owner, 2026-12-22).
 - [x] 2.7 Every form in `ALLOWED_FORM_NAMES` stores `recaptcha` with its own `expectedAction`; a `Long` challenge time is stored; a provider error message is logged with the token redacted.
 
 ## 3. Docs

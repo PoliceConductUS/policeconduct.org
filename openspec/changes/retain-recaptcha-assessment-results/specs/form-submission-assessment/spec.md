@@ -64,7 +64,7 @@ Each rejected reCAPTCHA check MUST log one `forms.submit.recaptcha_failed` line 
 #### Scenario: Low score
 
 - **WHEN** the score is below the threshold
-- **THEN** the log line has `category: "policy"`, the score and the threshold
+- **THEN** the log line has `category: "policy"`, the score, the threshold, and Google's `reasons` as enum names when the assessment has them
 
 #### Scenario: Client build failure
 

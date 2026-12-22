@@ -1361,6 +1361,14 @@ function protobufTimestamp(timestamp) {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+// Google's reasons as enum names; undefined when the assessment has none.
+function reasonNames(riskAnalysis) {
+  if (!Array.isArray(riskAnalysis?.reasons)) return undefined;
+  return riskAnalysis.reasons.map((reason) =>
+    enumName(RiskAnalysis.ClassificationReason, reason),
+  );
+}
+
 // Copies only named fields of an accepted assessment. The token, site key,
 // event block and every other field are never copied. Never throws.
 function sanitizeAssessment(
@@ -1381,11 +1389,8 @@ function sanitizeAssessment(
   const challengeTimestamp = protobufTimestamp(tokenProperties.createTime);
   if (challengeTimestamp) stored.challengeTimestamp = challengeTimestamp;
   stored.verifiedAt = verifiedAt;
-  if (Array.isArray(riskAnalysis.reasons)) {
-    stored.reasons = riskAnalysis.reasons.map((reason) =>
-      enumName(RiskAnalysis.ClassificationReason, reason),
-    );
-  }
+  const reasons = reasonNames(riskAnalysis);
+  if (reasons) stored.reasons = reasons;
   if (Array.isArray(riskAnalysis.extendedVerdictReasons)) {
     stored.extendedVerdictReasons = [...riskAnalysis.extendedVerdictReasons];
   }
@@ -1483,7 +1488,13 @@ async function verifyRecaptchaEnterprise(
       ok: false,
       category: "policy",
       error: "reCAPTCHA risk score too low.",
-      details: { score, minimumScore },
+      details: {
+        score,
+        minimumScore,
+        ...(reasonNames(result.riskAnalysis)
+          ? { reasons: reasonNames(result.riskAnalysis) }
+          : {}),
+      },
     };
   }
 

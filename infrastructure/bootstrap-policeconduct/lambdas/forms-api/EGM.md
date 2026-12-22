@@ -437,7 +437,8 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   - `forms.submit.recaptcha_failed` carries `category`: `policy` at info for a
     missing token, invalid token (`details.invalidReason`), wrong action
     (`details.action`, `details.expectedAction`) or low score (`details.score`,
-    `details.minimumScore`); `operational` at error for a `createAssessment`
+    `details.minimumScore`, and `details.reasons` as enum names when Google
+    returned them); `operational` at error for a `createAssessment`
     error (`details.providerError` with the token replaced by `[redacted]`, and
     `details.code` when present) or a
     client-build failure. It never holds the token or `data` values. `[index.mjs:category: "operational"]` `[index.mjs:category: recaptcha.category]`

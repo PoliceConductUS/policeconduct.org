@@ -2209,6 +2209,24 @@ for (const [label, assessment, token, expected] of [
     },
   ],
   [
+    "a low score with Google's reasons",
+    {
+      tokenProperties: { valid: true, action: "contactSubmit" },
+      riskAnalysis: { score: 0.1, reasons: [2, "LOW_CONFIDENCE_SCORE"] },
+    },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "reCAPTCHA risk score too low.",
+      details: {
+        score: 0.1,
+        minimumScore: 0.5,
+        reasons: ["UNEXPECTED_ENVIRONMENT", "LOW_CONFIDENCE_SCORE"],
+      },
+    },
+  ],
+  [
     "a provider error",
     Object.assign(new Error("deadline exceeded"), { code: 4 }),
     SECRET_TOKEN,
