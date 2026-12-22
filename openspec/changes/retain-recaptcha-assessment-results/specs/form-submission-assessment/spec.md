@@ -16,7 +16,7 @@ Every submission object the forms Lambda writes to S3 after this change MUST con
 
 ### Requirement: Assessment key sources
 
-The `recaptcha` keys MUST come from the assessment as the code used it: `score`, `action` and `minimumScore` are stored as the checks compared them, and `success` is `true` because every check passed. `challengeTimestamp` is `tokenProperties.createTime` as an ISO 8601 string. Other empty strings and zero timestamps MUST be left out; arrays MUST be stored as returned. `accountDefenderAssessment` and `fraudPreventionAssessment` MUST NOT be stored.
+The `recaptcha` keys MUST come from the assessment as the code used it: `score`, `action` and `minimumScore` are stored as the checks compared them, and `success` is `true` because every check passed. `challengeTimestamp` is `tokenProperties.createTime` as an ISO 8601 string. Other empty strings and zero timestamps MUST be left out; `reasons` is stored as enum names; other arrays MUST be stored as returned. `accountDefenderAssessment` and `fraudPreventionAssessment` MUST NOT be stored.
 
 #### Scenario: Challenge time
 

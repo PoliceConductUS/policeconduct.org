@@ -1450,9 +1450,11 @@ async function verifyRecaptchaEnterprise(
       category: "operational",
       error: "Failed to verify reCAPTCHA Enterprise.",
       details: {
-        // The provider message is logged for diagnosis; the token is the only
-        // request value it could echo, so it is redacted.
-        providerError: info.message.split(token).join("[redacted]"),
+        // The provider message is logged for diagnosis. An exact echo of the
+        // token is redacted; a partial or re-encoded echo is not.
+        providerError: String(info.message ?? "")
+          .split(token)
+          .join("[redacted]"),
         ...(error?.code !== undefined ? { code: error.code } : {}),
       },
     };

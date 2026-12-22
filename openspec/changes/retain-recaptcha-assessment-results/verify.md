@@ -41,7 +41,8 @@
 
 ## Task checks
 
-- TDD: the 11 first-round tests in `index.test.mjs` and the 5 in `recaptcha-config.test.mjs` failed before `index.mjs` changed. In the review fixes, the `Long` challenge time and token-redaction tests failed before the code changed. The every-form test and the site-key and no-token config cases passed on first run, because they cover behavior the first round already built.
+- TDD: each test of new behavior failed before `index.mjs` changed: the 11 assessment tests in `index.test.mjs`, the 5 Sentry tests in `recaptcha-config.test.mjs`, the `Long` challenge time test, the token-redaction test and the low-score reasons test. The every-form test and the site-key and no-token config cases passed on their first run, because they cover behavior already built.
+- A low-score rejection logs Google's `reasons` as enum names when the assessment has them (asserted).
 - Every form in `ALLOWED_FORM_NAMES` stores `recaptcha` with `expectedAction` `${formName}Submit` (asserted).
 - `recaptcha-config.test.mjs` runs with Sentry enabled (fake DSN; an event processor drops every event, so nothing is sent). It shows that missing `RECAPTCHA_PROJECT_ID` or `RECAPTCHA_SITE_KEY` and `RECAPTCHA_MIN_SCORE=high` (with or without a token) return 500, log `forms.request.error`, report once to Sentry, log no `forms.submit.recaptcha_failed`, and store nothing. A client-build failure logs `forms.submit.recaptcha_failed` (`operational`, error), then `forms.request.error`, then returns 500.
 - Asserted: the token is absent from every stored body and every log line in the accepted, rejection, provider-error and client-build tests; the site key (`fixture`) and `siteKey` are absent from the stored body; the site key is absent from log lines in the accepted, rejection and client-build tests; rejected `data` values are absent from log lines in the rejection and config tests. A provider error message has the token replaced with `[redacted]`.
@@ -50,4 +51,4 @@
 
 ## CI
 
-PR #70 (base `release-e79d54c-evidence`) at `bc1c57a`: no checks reported. `gh pr checks 70` prints "no checks reported", and the commit has no check runs. Every workflow that runs on pull requests (`codeql.yml`, `github-coverage.yml`, `personal-data-scan.yml`) is limited to `branches: [main]`, so it does not run for a PR whose base is a stacked branch. CI runs when the stack reaches a PR into `main`.
+PR #70 (base `release-e79d54c-evidence`) at `bc1c57a`: no checks reported. `gh pr checks 70` prints "no checks reported", and the commit has no check runs. Every workflow that checks an open PR's code (`codeql.yml`, `github-coverage.yml`, `personal-data-scan.yml`) is limited to `branches: [main]`, so it does not run for a PR whose base is a stacked branch. `cleanup-preview.yml` runs only when a PR closes, and `copilot-setup-steps.yml` only when its own file changes. CI runs when the stack reaches a PR into `main`.
