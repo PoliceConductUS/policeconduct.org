@@ -438,7 +438,8 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
     missing token, invalid token (`details.invalidReason`), wrong action
     (`details.action`, `details.expectedAction`) or low score (`details.score`,
     `details.minimumScore`); `operational` at error for a `createAssessment`
-    error (`details.providerError`, and `details.code` when present) or a
+    error (`details.providerError` with the token replaced by `[redacted]`, and
+    `details.code` when present) or a
     client-build failure. It never holds the token or `data` values. `[index.mjs:category: "operational"]` `[index.mjs:category: recaptcha.category]`
   - Verify and status: `forms.verify.success`, `forms.verify.resend_sent`,
     `forms.verify.resend_failed`, `forms.status.pending_fallback`. `[index.mjs:forms.verify.resend_sent]` `[index.mjs:forms.verify.resend_failed]`

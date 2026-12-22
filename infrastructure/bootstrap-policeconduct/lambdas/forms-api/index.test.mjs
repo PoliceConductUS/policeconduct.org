@@ -2027,6 +2027,8 @@ test("an accepted submission stores the sanitized assessment and the threshold a
   });
   for (const { body } of puts) {
     assert.ok(!body.includes(SECRET_TOKEN), "no token in S3");
+    assert.ok(!body.includes('"fixture"'), "no site key in S3");
+    assert.ok(!body.includes("siteKey"), "no event block in S3");
   }
   for (const { text } of logs.lines) {
     assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
@@ -2238,6 +2240,7 @@ for (const [label, assessment, token, expected] of [
     for (const { text } of logs.lines) {
       assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
       assert.ok(!text.includes(SECRET_FIELD), `no form value in ${text}`);
+      assert.ok(!text.includes("fixture"), `no site key in ${text}`);
     }
   });
 }
@@ -2266,4 +2269,99 @@ test("email confirmation leaves the stored assessment untouched", async (t) => {
     assert.equal(verify.statusCode, 200, verify.body);
     assert.equal(JSON.stringify(store.get(submissionKey)), before);
   });
+});
+
+test("every allowed form stores the assessment with its own expected action", async (t) => {
+  setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RESEND_API_KEY: "re_test_123" });
+  t.mock.method(
+    RecaptchaEnterpriseServiceClient.prototype,
+    "createAssessment",
+    async (request) => [
+      {
+        tokenProperties: {
+          valid: true,
+          action: request.assessment.event.expectedAction,
+        },
+        riskAnalysis: { score: 0.9 },
+      },
+    ],
+  );
+  captureLogs(t);
+  for (const formName of __testables.ALLOWED_FORM_NAMES) {
+    const puts = captureSubmissionPuts(t);
+    const response = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/api/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName,
+          releaseId: "prod-temp",
+          dataVersion: "000014",
+          recaptchaToken: SECRET_TOKEN,
+          data: {},
+        },
+      }),
+    );
+    assert.equal(response.statusCode, 200, `${formName}: ${response.body}`);
+    const submission = puts.find(
+      ({ key }) =>
+        key.startsWith(`submissions/`) && key.includes(`/${formName}/`),
+    );
+    const { recaptcha } = JSON.parse(submission.body);
+    assert.equal(recaptcha.success, true, formName);
+    assert.equal(recaptcha.expectedAction, `${formName}Submit`, formName);
+    assert.equal(recaptcha.action, `${formName}Submit`, formName);
+  }
+});
+
+test("a Long challenge time is stored, and non-string hostname or name is left out", () => {
+  const longSeconds = {
+    low: 1797267791,
+    high: 0,
+    unsigned: false,
+    toNumber: () => 1797267791,
+    toString: () => "1797267791",
+  };
+  const stored = __testables.sanitizeAssessment(
+    {
+      name: 42,
+      tokenProperties: {
+        valid: true,
+        action: "contactSubmit",
+        hostname: { host: "x" },
+        createTime: { seconds: longSeconds, nanos: 0 },
+      },
+    },
+    {
+      minimumScore: 0.5,
+      expectedAction: "contactSubmit",
+      verifiedAt: "2026-12-22T17:03:12.412Z",
+    },
+  );
+  assert.equal(stored.challengeTimestamp, "2026-12-14T17:03:11.000Z");
+  assert.equal("hostname" in stored, false);
+  assert.equal("name" in stored, false);
+});
+
+test("a provider error message is logged with the token redacted", async (t) => {
+  setEnv(t, RECAPTCHA_TEST_CONFIG);
+  mockAssessment(
+    t,
+    Object.assign(new Error(`3 INVALID_ARGUMENT: bad token ${SECRET_TOKEN}`), {
+      code: 3,
+    }),
+  );
+  const logs = captureLogs(t);
+  captureSubmissionPuts(t);
+  const response = await handler(assessmentSubmitEvent());
+  assert.equal(response.statusCode, 400, response.body);
+  const [failed] = logs.entries("forms.submit.recaptcha_failed");
+  assert.equal(
+    failed.details.providerError,
+    "3 INVALID_ARGUMENT: bad token [redacted]",
+  );
+  for (const { text } of logs.lines) {
+    assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
+  }
 });

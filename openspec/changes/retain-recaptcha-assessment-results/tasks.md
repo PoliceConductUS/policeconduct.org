@@ -21,7 +21,8 @@ Test notes: `getRecaptchaClient` caches the client promise in the module (`recap
 - [x] 2.5.3 Stored `recaptcha` has only the twelve keys; `challengeTimestamp` is left out for null `createTime` or `seconds` `0`, and `nanos` missing does not throw; empty `hostname` and `name` are left out; a missing score is stored as `0`.
 - [x] 2.5.4 A missing token logs `category: "policy"` and returns 400 `Missing reCAPTCHA token.`.
 - [x] 2.5.5 `extendedVerdictReasons` and `challenge` are stored when the assessment has them; reason enum numbers are stored as names.
-- [x] 2.6 A record without `recaptcha` still passes through the verification and notification paths.
+- [x] 2.6 Email confirmation and staff notification read only the verification record, never the submission object, so an object without `recaptcha` cannot affect them; the existing test "a verification record written before submissionKey existed notifies staff without guessing a key" confirms a link with no submission object in the store. The other reader, intake's `EnvelopeSchema`, is `.passthrough()` (intake repo); this repo has no test for it.
+- [x] 2.7 Every form in `ALLOWED_FORM_NAMES` stores `recaptcha` with its own `expectedAction`; a `Long` challenge time is stored; a provider error message is logged with the token redacted.
 
 ## 3. Docs
 

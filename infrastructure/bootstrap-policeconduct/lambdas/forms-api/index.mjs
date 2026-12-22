@@ -1344,11 +1344,19 @@ function enumName(values, value) {
   return values[value] ?? String(value);
 }
 
+// gax may return int64 fields as a number, a string or a Long; Number(Long)
+// is NaN, so a Long is converted with its own toNumber().
+function int64Number(value) {
+  return typeof value?.toNumber === "function"
+    ? value.toNumber()
+    : Number(value);
+}
+
 function protobufTimestamp(timestamp) {
-  const seconds = Number(timestamp?.seconds ?? 0);
+  const seconds = int64Number(timestamp?.seconds ?? 0);
   if (!Number.isFinite(seconds) || seconds === 0) return undefined;
   const date = new Date(
-    seconds * 1000 + Math.floor(Number(timestamp.nanos ?? 0) / 1e6),
+    seconds * 1000 + Math.floor(int64Number(timestamp.nanos ?? 0) / 1e6),
   );
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
@@ -1368,7 +1376,8 @@ function sanitizeAssessment(
     action: tokenProperties.action,
     expectedAction,
   };
-  if (tokenProperties.hostname) stored.hostname = tokenProperties.hostname;
+  if (typeof tokenProperties.hostname === "string" && tokenProperties.hostname)
+    stored.hostname = tokenProperties.hostname;
   const challengeTimestamp = protobufTimestamp(tokenProperties.createTime);
   if (challengeTimestamp) stored.challengeTimestamp = challengeTimestamp;
   stored.verifiedAt = verifiedAt;
@@ -1383,7 +1392,8 @@ function sanitizeAssessment(
   if (riskAnalysis.challenge !== undefined && riskAnalysis.challenge !== null) {
     stored.challenge = enumName(RiskAnalysis.Challenge, riskAnalysis.challenge);
   }
-  if (result?.name) stored.name = result.name;
+  if (typeof result?.name === "string" && result.name)
+    stored.name = result.name;
   return stored;
 }
 
@@ -1435,7 +1445,9 @@ async function verifyRecaptchaEnterprise(
       category: "operational",
       error: "Failed to verify reCAPTCHA Enterprise.",
       details: {
-        providerError: info.message,
+        // The provider message is logged for diagnosis; the token is the only
+        // request value it could echo, so it is redacted.
+        providerError: info.message.split(token).join("[redacted]"),
         ...(error?.code !== undefined ? { code: error.code } : {}),
       },
     };

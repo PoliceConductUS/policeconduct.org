@@ -155,12 +155,22 @@ test("a client-build failure logs an operational rejection, then the request err
   ]);
   assert.equal(captured.length, 1);
   assert.deepEqual(result.puts, []);
+  for (const { text } of result.lines) {
+    assert.ok(!text.includes("test-token"), `no token in ${text}`);
+    assert.ok(!text.includes("rejected-field-value"), `no data in ${text}`);
+    assert.ok(!text.includes("fixture"), `no site key in ${text}`);
+  }
 });
 
-for (const name of ["RECAPTCHA_PROJECT_ID", "RECAPTCHA_SITE_KEY"]) {
-  test(`a missing ${name} returns 500, reports to Sentry and logs no reCAPTCHA rejection`, async (t) => {
+for (const [name, token] of [
+  ["RECAPTCHA_PROJECT_ID", "test-token"],
+  ["RECAPTCHA_PROJECT_ID", undefined],
+  ["RECAPTCHA_SITE_KEY", "test-token"],
+  ["RECAPTCHA_SITE_KEY", undefined],
+]) {
+  test(`a missing ${name} returns 500 ${token ? "with" : "without"} a token, reports to Sentry and logs no reCAPTCHA rejection`, async (t) => {
     setEnv(t, { ...RECAPTCHA_CONFIG, [name]: undefined });
-    const result = await run(t);
+    const result = await run(t, submitEvent({ token }));
     assertLoudFailure(result, new RegExp(`Missing ${name}`));
     assert.deepEqual(result.entries("forms.submit.recaptcha_failed"), []);
   });
