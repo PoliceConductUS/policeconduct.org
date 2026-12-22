@@ -115,7 +115,7 @@ export const loadPersonnelStaticPaths = async (): Promise<
 export type PersonnelTopicKind = "reports" | "civil-cases" | "training";
 
 // Topic routes come from intake's site_topic_page, which lists only published
-// topic page_path rows (migration 20261220000000_personnel_training_topic);
+// topic page_path rows (intake migration 20261222000000_site_topic_page_course_count);
 // the join keeps topics of published persons.
 export const loadPersonnelTopicStaticPaths = async (): Promise<
   { params: { slug: string; topic: PersonnelTopicKind } }[]
