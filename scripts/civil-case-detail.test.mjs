@@ -42,7 +42,10 @@ const caseRow = {
   complaint_summary_unavailability: null,
 };
 
-function serveCase(t, { row = caseRow, officers = [], agencies = [] } = {}) {
+function serveCase(
+  t,
+  { row = caseRow, officers = [], agencies = [], locationPathIds = [] } = {},
+) {
   t.mock.method(Pool.prototype, "connect", async () => ({
     release() {},
     async query(sql, parameters) {
@@ -63,6 +66,22 @@ function serveCase(t, { row = caseRow, officers = [], agencies = [] } = {}) {
       }
       if (sql.includes("from public.civil_case_links")) {
         return { rows: [] };
+      }
+      if (sql.includes("from public.civil_case_personnel")) {
+        assert.deepEqual(parameters, ["case"]);
+        assert.match(sql, /join public\.agency_personnel/);
+        assert.match(sql, /join public\.agency agency/);
+        assert.match(sql, /agency\.location_path_id/);
+        assert.doesNotMatch(
+          sql,
+          /page_path|civil_cases/,
+          "linked agencies count whether or not they have a page, and the case's own location is not used",
+        );
+        return {
+          rows: locationPathIds.map((location_path_id) => ({
+            location_path_id,
+          })),
+        };
       }
       if (sql.includes("from public.site_civil_case_personnel")) {
         assert.deepEqual(parameters, ["case"]);
@@ -125,6 +144,15 @@ test("people and agencies keep their published paths or get null", async (t) => 
   );
   assert.equal(detail.civilCase.location_path, null);
   assert.equal(detail.civilCase.location_name, "Texas");
+});
+
+test("the case carries the location_path_id of every linked agency", async (t) => {
+  serveCase(t, { locationPathIds: ["place-in-one-state", "place-in-another"] });
+  const detail = await loadCivilCaseDetail(casePath);
+  assert.deepEqual(detail.agencyLocationPathIds, [
+    "place-in-one-state",
+    "place-in-another",
+  ]);
 });
 
 test("a case without claims_summary fails loudly", async (t) => {

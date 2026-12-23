@@ -11,12 +11,15 @@ import { buildCollectionPage, getSiteUrl } from "#src/lib/structured-data.js";
 
 type Props = {
   breadcrumbs: { label: string; href?: string }[];
+  /** The location_path_id of the archive's own scope location. */
+  locationPathId: string;
   pagePath: string;
   reports: ReportSummary[];
   title: string;
 };
 
-const { breadcrumbs, pagePath, reports, title } = Astro.props as Props;
+const { breadcrumbs, locationPathId, pagePath, reports, title } =
+  Astro.props as Props;
 // `title` is already "Reports for <location>"; derive the location for a
 // description that adds context instead of restating the heading.
 const locationLabel = title.replace(/^Reports for /, "");
@@ -73,6 +76,7 @@ const structuredData = buildCollectionPage({
   structuredData={structuredData}
   breadcrumbs={breadcrumbs}
   heading={title}
+  searchLocationPathIds={[locationPathId]}
   lede={pageDescription}
 >
   <HelpCollectDataButton

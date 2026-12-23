@@ -141,6 +141,8 @@ export type CivicIndexModel = {
   jumpCell: CivicJumpCell;
   jurisdictionLabel: string;
   level: CivicIndexLevel;
+  /** The location row's own location_path_id; a federal index has none. */
+  locationPathId?: string;
   map: {
     bounds: LocationPagePayload["mapBounds"];
     description: string;
@@ -500,6 +502,7 @@ export const buildStateCivicIndex = async (
     }),
     jurisdictionLabel: "Police conduct",
     level: "state",
+    locationPathId: state.locationPathId,
     map: {
       bounds: state.mapBounds,
       description: `${areaPlural} with available records.`,
@@ -552,6 +555,7 @@ export const buildAdministrativeAreaCivicIndex = async (
     }),
     jurisdictionLabel: "Police conduct",
     level: "administrative_area",
+    locationPathId: area.locationPathId,
     map: {
       bounds: area.mapBounds,
       description: "Places with available records.",
@@ -610,6 +614,7 @@ export const buildPlaceCivicIndex = async (
     }),
     jurisdictionLabel: "Police conduct",
     level: "place",
+    locationPathId: place.locationPathId,
     map: {
       bounds: place.mapBounds,
       description: "Agencies with available records.",

@@ -78,6 +78,9 @@ const structuredData = buildCollectionPage({
   eyebrow={model.jurisdictionLabel}
   heading={pageTitle}
   lede={description}
+  searchLocationPathIds={
+    model.locationPathId === undefined ? [] : [model.locationPathId]
+  }
 >
   <section class="civic-section civic-section--last">
     <div class="alpha-nav">

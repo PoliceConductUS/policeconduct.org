@@ -90,7 +90,17 @@ of this directory.
   `{ label, href }`); default slot between the prop-driven actions and the
   "More actions" menu. `[EntityActionBar.astro:ActionItem]`
 - `MastheadSearch`: no props; a `role="search"` form that submits `q` by GET to
-  `/find-records/`. `[MastheadSearch.astro:data-site-search-input]`
+  `/find-records/`. After the input it renders the State control
+  (`[data-site-search-state]`): a visible `<label>` "State" and a native
+  `<select name="state">` whose only built option is "All states" (empty
+  value). The control is rendered `hidden`, and the component stylesheet keeps
+  it `display: none` while hidden; `src/lib/client/site.js` fills and shows
+  it. The results panel is positioned against the form, so it opens below the
+  input and the State control: one row on desktop, a column below 768px.
+  `[MastheadSearch.astro:data-site-search-input]`
+  `[MastheadSearch.astro:<div class="masthead-search-state" data-site-search-state hidden>]`
+  `[MastheadSearch.astro:<option value="">All states</option>]`
+  `[MastheadSearch.astro:.masthead-search-state[hidden] {]`
 - `PageHeader`: props `title`, optional `eyebrow`, optional `description`;
   default slot and a named `actions` slot. `[PageHeader.astro:hasActions]`
 - `Pagination`: props `basePath`, `currentPage`, `lastPage`; shows a window of
@@ -588,3 +598,24 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - Run: `npm run test:e2e` (specs under `tests/e2e/` exercise the rendered
   components in the browser).
 - Run: `npm test` for the full chain.
+
+## Search state filter values
+
+- `CivicIndexPage`, `CivicScopedOverviewPage` (and `CivicScopedIndexPage`
+  through it) and `CivicChildIndexPage` pass `model.locationPathId` to
+  `PageShell` as `searchLocationPathIds`, or an empty list when the model has
+  none (the federal index). `[CivicIndexPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+  `[CivicScopedOverviewPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+  `[CivicChildIndexPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+- `AgencyTopicPage` requires `data.locationPathId` (the agency's own
+  `location_path_id`) and passes it; `AgencyCivilCasesPage` and
+  `AgencyReportsPage` pass their `data` through unchanged.
+  `[AgencyTopicPage.astro:searchLocationPathIds={[data.locationPathId]}]`
+- `ReportArchivePage` requires the prop `locationPathId` (the archive's own
+  scope location) and passes it.
+  `[ReportArchivePage.astro:searchLocationPathIds={[locationPathId]}]`
+- `WatchPage` requires the prop `searchLocationPathIds` (its parent record's
+  ids) and passes it through.
+  `[WatchPage.astro:searchLocationPathIds={searchLocationPathIds}]`
+- `CivicAgencyHierarchyPage` and `PersonnelTopicPage` pass none: a federal
+  agency has no state, and personnel pages are not searchable.

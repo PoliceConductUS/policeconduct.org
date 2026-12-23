@@ -26,6 +26,7 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 - The `LegalCase` node gets `sameAs` only when the case has a primary source URL. `[index.astro:? { sameAs: [data.civilCase.primary_source_url] }]`
 - The `LegalCase` node gets `about` references only when there is at least one linked officer or agency. `[index.astro:if (officerEntities.length || agencyEntities.length) {]`
 - `PageShell` (`src/layouts/PageShell.astro`) receives `title`, `description`, `pagePath`, `canonicalUrl`, `structuredData`, `breadcrumbs`, `eyebrow` and `heading`. `[index.astro:canonicalUrl={casePagePath}]`
+- `PageShell` prop `searchLocationPathIds` is `data.agencyLocationPathIds`: the `location_path_id` of every agency linked to the case through its personnel, whether or not the agency has a page. The case's own `civil_cases.location_path_id` is not used. `[index.astro:searchLocationPathIds={data.agencyLocationPathIds}]`
 - `PageShell` prop `title` is the case title followed by `| PoliceConduct.org`. ``[index.astro:title={`${caseTitle} | PoliceConduct.org`}]``
 - `PageShell` prop `breadcrumbs` is Home, Civil cases (`/civil-cases/`), then the case title. `[index.astro:{ label: caseTitle, href: casePagePath },]`
 - `PageShell` prop `eyebrow` is "Civil case". `[index.astro:eyebrow="Civil case"]`

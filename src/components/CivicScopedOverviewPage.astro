@@ -76,6 +76,9 @@ const hasRows = records ? records.rows.length > 0 : false;
   eyebrow={heading}
   heading={pageConfig.title}
   lede={pageConfig.description}
+  searchLocationPathIds={
+    model.locationPathId === undefined ? [] : [model.locationPathId]
+  }
 >
   {hasRows ? (
     <section class="civic-section civic-section--last">

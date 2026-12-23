@@ -291,14 +291,32 @@ test("finder reports settled outcomes and bounded selections without query text"
   expect(analytics.events("search_result_selected")[0][2]).toMatchObject({
     search_source: "record_finder",
     result_category: "agency",
+    result_count: 1,
   });
   await input.fill("private-no-match");
   await expect
     .poll(() => analytics.events("coverage_search_no_results").length)
     .toBe(1);
-  expect(analytics.events("search_results").at(-1)[2]).toMatchObject({
+  expect(analytics.events("coverage_search_no_results")[0][2]).toMatchObject({
+    search_source: "record_finder",
+    page_path: "/find-records/",
+    query_length: "private-no-match".length,
     result_count: 0,
   });
+  expect(analytics.events("search_results").at(-1)[2]).toMatchObject({
+    search_source: "record_finder",
+    result_count: 0,
+  });
+  // The finder has no state filter, so none of its events names a state.
+  for (const name of [
+    "search_results",
+    "search_result_selected",
+    "coverage_search_no_results",
+  ]) {
+    for (const event of analytics.events(name)) {
+      expect(event[2]).not.toHaveProperty("search_state");
+    }
+  }
   expect(JSON.stringify(analytics.commands)).not.toContain("private-");
 });
 
@@ -332,63 +350,57 @@ for (const failure of ["http", "json"]) {
   });
 }
 
-for (const [destination, category] of [
-  ["/tx/dallas-county/irving/irving-police-department-049f9a/", "agency"],
-  ["/tx/dallas-county/irving/", "place"],
-  ["/tx/dallas-county/irving/agencies/", "other"],
-  ["/tx/civil-cases/", "other"],
-  ["/personnel/", "other"],
-  ["/civil-cases/", "other"],
-  ["/tx/reports/", "other"],
-  ["/federal/reports/", "other"],
-  ["/personnel/fixture/", "personnel"],
-  ["/civil-cases/fixture/", "civil_case"],
-  ["/report/fixture/", "report"],
-  ["/tx/dallas-county/irving/reports/2023/12/04/fixture/", "report"],
-]) {
-  test(`masthead classifies ${destination} as ${category}`, async ({
+// A stub index: its `filters` lists one state and its `search` finds nothing.
+test("masthead reports a search with no results once per term and state", async ({
+  page,
+  baseURL,
+}) => {
+  const analytics = await visitSite(
     page,
     baseURL,
-  }) => {
-    const analytics = await visitSite(
-      page,
-      baseURL,
-      "https://policeconduct.org/about/contact/",
-    );
-    await page.route("**/pagefind/**", async (route) => {
-      if (
-        new URL(route.request().url()).pathname ===
-        "/pagefind/fixture-result.json"
-      ) {
-        await route.fulfill({
-          json: { url: destination, meta: { title: "Fixture result" } },
-        });
-        return;
-      }
-      await route.fulfill({
-        contentType: "text/javascript",
-        body: 'export const search = async () => ({ results: [{ data: async () => (await fetch("/pagefind/fixture-result.json")).json() }] });',
-      });
-    });
-    await page.route(`https://policeconduct.org${destination}`, (route) =>
-      route.fulfill({ contentType: "text/html", body: "Selected fixture" }),
-    );
-    await page
-      .getByRole("combobox", { name: "Search records" })
-      .fill("fixture");
-    await page
-      .getByRole("listbox", { name: "Search results" })
-      .getByRole("option")
-      .click();
-    await expect
-      .poll(() => analytics.events("search_result_selected").length)
-      .toBe(1);
-    expect(analytics.events("search_result_selected")[0][2]).toMatchObject({
-      search_source: "masthead",
-      result_category: category,
-    });
+    "https://policeconduct.org/about/contact/",
+  );
+  await page.route("**/pagefind/**", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "export const filters = async () => ({ state: { Texas: 1 } }); export const search = async () => ({ results: [] });",
+    }),
+  );
+  const input = page.getByRole("combobox", { name: "Search records" });
+  await input.pressSequentially("private-no-match", { delay: 80 });
+  await expect
+    .poll(() => analytics.events("coverage_search_no_results").length)
+    .toBe(1);
+  expect(analytics.events("search_results")[0][2]).toMatchObject({
+    search_source: "masthead",
+    result_count: 0,
+    search_state: "all",
   });
-}
+  expect(analytics.events("coverage_search_no_results")[0][2]).toMatchObject({
+    search_source: "masthead",
+    page_path: "/about/contact/",
+    query_length: "private-no-match".length,
+    result_count: 0,
+    search_state: "all",
+  });
+  await page.getByLabel("State", { exact: true }).selectOption("Texas");
+  await expect
+    .poll(() => analytics.events("coverage_search_no_results").length)
+    .toBe(2);
+  expect(analytics.events("coverage_search_no_results")[1][2]).toMatchObject({
+    search_source: "masthead",
+    page_path: "/about/contact/",
+    query_length: "private-no-match".length,
+    result_count: 0,
+    search_state: "Texas",
+  });
+  // The same term and state again is not a new search.
+  await input.dispatchEvent("input");
+  await page.waitForTimeout(850);
+  expect(analytics.events("search_results")).toHaveLength(2);
+  expect(analytics.events("coverage_search_no_results")).toHaveLength(2);
+  expect(JSON.stringify(analytics.commands)).not.toContain("private-");
+});
 
 for (const selection of ["keyboard", "mouse"]) {
   test(`masthead counts one settled search and one ${selection} selection`, async ({
@@ -400,10 +412,12 @@ for (const selection of ["keyboard", "mouse"]) {
     if (!index) throw new Error("Pagefind did not create an index");
     let files;
     try {
+      // Ten agency pages: six in Texas and four in Oklahoma.
       for (let number = 0; number < 10; number += 1) {
+        const state = number < 6 ? "Texas" : "Oklahoma";
         const added = await index.addHTMLFile({
-          url: `/personnel/fixture-${number}/?q=private-search`,
-          content: `<html lang="en"><head><title>private-result-label ${number}</title></head><body data-pagefind-body>private-search</body></html>`,
+          url: `/tx/fixture-county/fixture-place/fixture-agency-${number}/?q=private-search`,
+          content: `<html lang="en"><head><title>private-result-label ${number}</title></head><body data-pagefind-body>private-search<span data-pagefind-filter="state:${state}"></span></body></html>`,
         });
         expect(added.errors).toEqual([]);
       }
@@ -443,6 +457,7 @@ for (const selection of ["keyboard", "mouse"]) {
     expect(analytics.events("search_results")[0][2]).toMatchObject({
       search_source: "masthead",
       result_count: 10,
+      search_state: "all",
     });
     // A normal pause longer than the UI's 150ms render debounce is still
     // typing, not a second settled search. The engine is already warm here.
@@ -453,9 +468,22 @@ for (const selection of ["keyboard", "mouse"]) {
     await input.dispatchEvent("input");
     await page.waitForTimeout(850);
     expect(analytics.events("search_results")).toHaveLength(1);
+    // The same term with a new state is a new search: exactly one new event.
+    await page.getByLabel("State", { exact: true }).selectOption("Texas");
+    await expect(results).toHaveCount(6);
+    await expect.poll(() => analytics.events("search_results").length).toBe(2);
+    expect(analytics.events("search_results")[1][2]).toMatchObject({
+      search_source: "masthead",
+      result_count: 6,
+      search_state: "Texas",
+    });
+    // The same term and state again is not a new search.
+    await input.dispatchEvent("input");
+    await page.waitForTimeout(850);
+    expect(analytics.events("search_results")).toHaveLength(2);
     // Capture the real navigation without asking the local corpus for this
     // generated search fixture's page.
-    await page.route("**/personnel/fixture-*/**", (route) =>
+    await page.route("**/fixture-agency-*/**", (route) =>
       route.fulfill({ contentType: "text/html", body: "Selected fixture" }),
     );
     if (selection === "keyboard") {
@@ -469,8 +497,15 @@ for (const selection of ["keyboard", "mouse"]) {
       .toBe(1);
     expect(analytics.events("search_result_selected")[0][2]).toMatchObject({
       search_source: "masthead",
-      result_category: "personnel",
+      result_count: 6,
+      search_state: "Texas",
     });
+    // The masthead sorts no result into a category.
+    for (const name of ["search_results", "search_result_selected"]) {
+      for (const event of analytics.events(name)) {
+        expect(event[2]).not.toHaveProperty("result_category");
+      }
+    }
     expect(JSON.stringify(analytics.commands)).not.toContain("private-");
   });
 }

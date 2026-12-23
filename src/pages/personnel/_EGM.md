@@ -21,6 +21,7 @@ Static Astro page for the route `/personnel/`. It shows a count of listed person
 - Each `Person` item gets `worksFor`: a `GovernmentOrganization` with the row's `agencyName`. `[index.astro:"@type": "GovernmentOrganization",]`
 - The item list from `buildItemList` is attached as `mainEntity` only when it is not empty. `[index.astro:structuredData.mainEntity = personnelItemList;]`
 - `PageShell` (`src/layouts/PageShell.astro`) receives `title`, `description`, `pagePath`, `canonicalUrl`, `structuredData`, `breadcrumbs`, `heading` and `lede`. `[index.astro:canonicalUrl={pagePath}]`
+- `PageShell` prop `searchable` is `false`: the page is about people, so it is not in the site search index. `[index.astro:searchable={false}]`
 - `PageShell` prop `title` is "Personnel". `[index.astro:title="Personnel"]`
 - `PageShell` prop `description` is "Personnel profiles currently listed on PoliceConduct.org." `[index.astro:description="Personnel profiles currently listed on PoliceConduct.org."]`
 - `PageShell` prop `breadcrumbs` is Home, then the current page "Personnel". `[index.astro:{ label: "Personnel", href: pagePath, current: true },]`

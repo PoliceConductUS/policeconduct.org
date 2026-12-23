@@ -19,7 +19,10 @@ of this directory.
   `[PageShell.astro:// SiteLayout passthrough]`
 - `Props` for the shell and header: `breadcrumbs` (required; items of `label`,
   optional `href`, optional `current`), `heading`, `eyebrow`, `lede`,
-  `searchable` (default `true`). `[PageShell.astro:searchable = true]`
+  `searchable` (default `true`), `searchLocationPathIds` (default empty; the
+  `location_path_id` values of the page's own record).
+  `[PageShell.astro:searchable = true]`
+  `[PageShell.astro:searchLocationPathIds = [],]`
 - Slots: default (page body), `header` (rich content under the heading),
   `actions` (header actions), `aside` (right-hand rail), `hero` (replaces the
   default header). `[PageShell.astro:<slot name="hero" />]`
@@ -85,6 +88,14 @@ of this directory.
 - `PageShell` marks `<main>` with `data-pagefind-body` when `searchable` is
   true, and with `data-pagefind-ignore="all"` when it is false.
   `[PageShell.astro:data-pagefind-ignore={searchable ? undefined : "all"}]`
+- When `searchable` is true and `searchLocationPathIds` is not empty,
+  `PageShell` calls `loadSearchStateNames` (`src/lib/data/search-states.ts`)
+  and renders, inside `<main>` after the body, one empty
+  `<span data-pagefind-filter="state:<name>">` per distinct state name. The
+  masthead search's State control filters on these values. A page that passes
+  no id, or is not searchable, renders none and makes no query.
+  `[PageShell.astro:searchable && searchLocationPathIds.length > 0]`
+  ``[PageShell.astro:<span data-pagefind-filter={`state:${name}`} />]``
 - `PageShell` passes an empty string as the header title when `heading` is not
   set. `[PageShell.astro:title={heading ?? ""}]`
 - `SiteLayout` resolves the page path as `pagePath`, else the request
@@ -127,7 +138,9 @@ of this directory.
 - Through `GoogleAnalytics` and `AnalyticsConsent`, every page using
   `SiteLayout` starts the analytics and consent client code.
   `[SiteLayout.astro:<GoogleAnalytics />]`
-- `PageShell.astro` has no side effects of its own.
+- `PageShell.astro` reads the database only through `loadSearchStateNames`, and
+  only for a searchable page that passes `searchLocationPathIds`; it has no
+  other side effect of its own.
   `[PageShell.astro:Astro.slots.has("aside")]`
 
 ## Verification

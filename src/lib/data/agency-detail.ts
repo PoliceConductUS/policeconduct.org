@@ -206,8 +206,10 @@ const loadAgencyRows = async (agencyId: string) =>
             ap.personnel_count,
             ap.current_personnel_count,
             ap.former_personnel_count,
-            ap.unknown_personnel_count
+            ap.unknown_personnel_count,
+            agency.location_path_id
           from public.site_agency_page ap
+          join public.agency agency on agency.id = ap.agency_id
           left join public.page_path place_page
             on place_page.path = ap.place_path
            and place_page.page_type = 'location'
@@ -695,6 +697,11 @@ const buildAgencyDetail = async (agencyId: string) => {
     administrativeAreaPath,
     placeLabel,
     placePath,
+    locationPathId: requireAgencyText(
+      data.agency.location_path_id,
+      "location_path_id",
+      agencyRequiredId,
+    ),
     topicPaths: {
       personnel: topicPaths.get("personnel"),
       reports: topicPaths.get("reports"),

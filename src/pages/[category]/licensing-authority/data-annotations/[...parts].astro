@@ -40,6 +40,7 @@ const base = `${authority.statePath}licensing-authority/data-annotations/`;
   heading={`${authority.name}: data annotations`}
   pagePath={annotationHref(base, view.parts)}
   canonicalUrl={annotationHref(base, view.parts)}
+  searchLocationPathIds={[authority.locationPathId]}
   breadcrumbs={[
     {
       label: authority.stateName,

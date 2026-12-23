@@ -9,7 +9,10 @@ import ReportNarrative from "#src/components/ReportNarrative.astro";
 import ReportDisclaimer from "#src/components/ReportDisclaimer.astro";
 import { getVideoEmbedUrl } from "#src/lib/video.js";
 import PageShell from "#src/layouts/PageShell.astro";
-import { loadReportPageRoutes } from "#src/lib/data/build-payloads.js";
+import {
+  loadReportPageRoutes,
+  loadReportSummaryByPath,
+} from "#src/lib/data/build-payloads.js";
 import { formatIncidentDate, formatLongDate } from "#src/lib/format.js";
 import { loadReportDetail } from "#src/lib/report-detail.js";
 import {
@@ -33,6 +36,7 @@ const data = await loadReportDetail(routePath);
 if (!data) {
   throw new Error(`Report ${routePath} has no published page_path row.`);
 }
+const { locationPathId } = await loadReportSummaryByPath(routePath);
 const facts = data.facts;
 // Native <input type="time"> submits 24-hour "HH:MM"; render it the way a
 // reader expects to see a clock time. Absent/unrecognized values render
@@ -214,6 +218,7 @@ const structuredData = {
   ]}
   eyebrow="Public report"
   heading={reportTitle}
+  searchLocationPathIds={[locationPathId]}
 >
   <PrefillBootstrap />
   <Fragment slot="header">

@@ -12,6 +12,8 @@ export type StateAuthority = {
   statePagePath: string | null;
   stateName: string;
   path: string;
+  /** The authority's own location_path_id (licensing_authority.location_path_id). */
+  locationPathId: string;
 };
 export type AuthorityRecords = {
   licenses: { licenseType: string; status: string | null; count: number }[];
@@ -59,8 +61,11 @@ export const requireStateAuthority = (
 const authoritySelect = `select authority.licensing_authority_id as id,
   authority.name, authority.abbreviation, authority.website,
   authority.state_path as "statePath", authority.state_name as "stateName",
-  page.path, state_page.path as "statePagePath"
+  page.path, state_page.path as "statePagePath",
+  la.location_path_id as "locationPathId"
   from public.site_licensing_authority_page authority
+  join public.licensing_authority la
+    on la.id = authority.licensing_authority_id
   join public.page_path page
     on page.entity_kind = 'LicensingAuthority'
    and page.entity_id = authority.licensing_authority_id

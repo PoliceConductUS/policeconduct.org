@@ -281,10 +281,12 @@ reads Terraform outputs and refreshes the build projections in the local
 database before Astro starts.
 
 The search tests need no built site or served Pagefind index.
-`tests/e2e/site-search.spec.ts` fetches a rendered agency page from the
-development server, builds a Pagefind index from it inside the test, and serves
-that index to the browser. A missing search asset fails the test; it does not
-skip.
+`tests/e2e/site-search.spec.ts` picks its pages by database query (a Texas
+agency, an agency outside Texas, a federal agency, a civil case linked to a
+Texas agency and a person profile), fetches each rendered page from the
+development server, builds a Pagefind index from them inside the test, and
+serves that index to the browser. A missing search asset fails the test; it
+does not skip.
 
 `npm run validate` runs the whole suite through `npm run test`. Pass Playwright
 arguments after `--` for a scoped run, for example

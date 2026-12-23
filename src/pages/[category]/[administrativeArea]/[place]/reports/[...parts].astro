@@ -25,11 +25,12 @@ const archive = buildReportArchiveStaticPaths(
 if (!archive) {
   throw new Error(`No report archive has the path ${Astro.url.pathname}.`);
 }
-const { breadcrumbs, pagePath, reports, title } = archive.props;
+const { breadcrumbs, locationPathId, pagePath, reports, title } = archive.props;
 ---
 
 <ReportArchivePage
   breadcrumbs={breadcrumbs}
+  locationPathId={locationPathId}
   pagePath={pagePath}
   reports={reports}
   title={title}
