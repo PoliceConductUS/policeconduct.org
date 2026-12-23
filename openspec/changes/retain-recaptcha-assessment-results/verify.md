@@ -2,8 +2,8 @@
 
 ## Head and runtime
 
-- Validated head: `94e5336f65b196fc02caf9538fba9875b8c0cea0` (branch `personnel-section-order`). The commit after it touches only this file (owner ruling 2026-12-22: validated head plus `verify.md`-only commits is the final head).
-- Runtime: `mise exec -- node --version` = v26.15.1 (`mise.toml`). `npm ls --depth=0` exit 0 against `package-lock.json`. `test:lambda` runs `npm ci --omit=dev` in the nested forms-api package from its lockfile.
+- Validated head: `d6d6bea12459b87ba4fffd079e819a60f7b0bc22` (branch `personnel-section-order`). The commit after it touches only this file (owner ruling 2026-12-22: validated head plus `verify.md`-only commits is the final head).
+- Runtime: `mise exec -- node --version` = v26.15.1 (`mise.toml`). `npm ci` exit 0; `npm ls --all` exit 0 against `package-lock.json`. `test:lambda` runs `npm ci --omit=dev` in the nested forms-api package from its lockfile.
 
 ## Command
 
@@ -17,14 +17,14 @@
 | `validate:shell`               | pass                                                                                                      |
 | `validate:schema`              | pass, 37 public tables (read only)                                                                        |
 | `validate:openspec`            | 53 passed, 0 failed, no warnings                                                                          |
-| `scan:personal-data`           | 1651 files, 0 findings                                                                                    |
+| `scan:personal-data`           | 1652 files, 0 findings                                                                                    |
 | `test:contacts`                | 2 pass, 0 fail, 0 skipped                                                                                 |
 | `test:annotations`             | 17 pass, 0 fail, 0 skipped                                                                                |
 | `test:analytics-config`        | 19 pass, 0 fail, 0 skipped                                                                                |
 | `test:client`                  | 62 pass, 0 fail, 0 skipped                                                                                |
 | `test:redirects`               | 141 pass, 0 fail, 0 skipped                                                                               |
 | `test:media`                   | 3 pass, 0 fail, 0 skipped                                                                                 |
-| `test:lambda`                  | 77 pass, 0 fail, 0 skipped (`index.test.mjs`, `recaptcha-config.test.mjs`, `dependency-runtime.test.mjs`) |
+| `test:lambda`                  | 79 pass, 0 fail, 0 skipped (`index.test.mjs`, `recaptcha-config.test.mjs`, `dependency-runtime.test.mjs`) |
 | `test:css`                     | 8 pass, 0 fail, 0 skipped                                                                                 |
 | `test:personal-data`           | 16 pass, 0 fail, 0 skipped                                                                                |
 | `test:data`                    | 46 pass, 0 fail, 0 skipped                                                                                |
@@ -51,4 +51,4 @@
 
 ## CI
 
-PR #70 (base `release-e79d54c-evidence`) at `94e5336`: no checks reported. `gh pr checks 70` prints "no checks reported", and the commit has no check runs. Every workflow that checks an open PR's code (`codeql.yml`, `github-coverage.yml`, `personal-data-scan.yml`) is limited to `branches: [main]`, so it does not run for a PR whose base is a stacked branch. `cleanup-preview.yml` runs only when a PR closes, and `copilot-setup-steps.yml` only when its own file changes. CI runs when the stack reaches a PR into `main`.
+PR #70 (base `release-e79d54c-evidence`) at `d6d6bea`: no checks reported. `gh pr checks 70` prints "no checks reported on the 'personnel-section-order' branch", and the commit has no check runs. Every workflow that checks an open PR's code (`codeql.yml`, `github-coverage.yml`, `personal-data-scan.yml`) is limited to `branches: [main]`, so it does not run for a PR whose base is a stacked branch. `cleanup-preview.yml` runs only when a PR closes, and `copilot-setup-steps.yml` only when its own file changes. CI runs when the stack reaches a PR into `main`.
