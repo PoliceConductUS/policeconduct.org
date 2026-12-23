@@ -395,6 +395,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - A filter's `parts` is `source/{URL-encoded namespace}`, then `type/{type}`, joined with `/`; each is left out when it is not set. [annotation-views.ts:encodeURIComponent(provider)]
 - Each filter has at least one page. Page 1 has no `page/` segment. [annotation-views.ts:page/]
 - The page count and `paginateAnnotations` both use `PAGE_SIZE` from `src/lib/pagination`. [annotation-views.ts:PAGE_SIZE]
+- `annotationPages` builds the pages once per `authorityId` (once for the whole site when it is not given) and returns the stored result on later calls. It does not compare `entries`: every caller passes the one `loadDataAnnotations()` collection. [annotation-views.ts:annotationPagesByAuthority]
 
 ### arrest-beats.ts
 
@@ -574,10 +575,11 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Process-wide caches in `arrest-profiles.ts`: profiles by person and by agency. [arrest-profiles.ts:profilesByAgency]
 - Process-wide cache in `coverage.ts`: the full coverage load. [coverage.ts:cached ??= loadCoverage()]
 - Process-wide cache in `data-annotations.ts`: the collected annotations. [data-annotations.ts:collected ??= withDb(collectDataAnnotations)]
+- Process-wide cache in `annotation-views.ts`: the annotation pages, by authority id. [annotation-views.ts:annotationPagesByAuthority.set(key, pages)]
 - Process-wide cache in `licensing.ts`: all licensing. [licensing.ts:let allLicensingPromise]
 - Process-wide cache in `personnel-education.ts`: the set of people with education rows. [personnel-education.ts:let educatedPersonnelPromise]
 - Process-wide cache in `agency-detail.ts`: agency details by id, in production only. [agency-detail.ts:agencyDetailCache.set]
-- These files have no side effects at all: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `civic-index.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `types.ts`. [agency-civil-case-rows.ts:import type { loadAgencyDetail }]
+- These files have no side effects at all: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `arrest-beats.ts`, `civic-index.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `types.ts`. [agency-civil-case-rows.ts:import type { loadAgencyDetail }]
 
 ## Verification
 

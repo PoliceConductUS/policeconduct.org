@@ -67,7 +67,7 @@ Checked 2026-12-23 on branch `personnel-section-order`.
 
 ## Authority links and CSV (tasks 3.3, 3.5, 6.1)
 
-- The code that tasks 3.3 and 6.1 name by line was replaced in PR #58:
+- The code that task 3.3 names by line was replaced in PR #58:
   `resolveOwner` and `parent` no longer exist, and `collectDataAnnotations`
   reads `record_url` from the published `public.page_path` row of the record.
   Task 3.3 is done in `collectDataAnnotations`: an entry whose `entity_kind` is
@@ -96,9 +96,40 @@ authority, and the e2e result that each appears in its authority's subpage CSV.
 
 ## Build cost (task 6.3)
 
-Pending: median of 5 runs before and after, and the output comparison.
+Measured 2026-12-23 on branch `personnel-section-order`, local database.
+
+- Parts (a) and (b) of task 6.3 name code that PR #58 removed:
+  `collectDataAnnotations` now runs one query and has no location-eligibility
+  lookups and no per-kind owner lookups. Only part (c) changed code.
+- There is no command that builds only `/data-annotations/`. The measurement
+  is the work the two data-annotations routes do with `annotationPages`: for
+  the central index and each authority, one call for the static paths and one
+  call per generated page (254 pages over 2,539 entries). Each run is a fresh
+  Node process that loads the entries with `collectDataAnnotations`, then
+  times only those calls.
+- Before (5 runs, ms): 207.1, 218.8, 221.1, 221.3, 226.7. Median 221.1.
+- After (5 runs, ms): 2.5, 2.8, 2.9, 3.0, 3.0. Median 2.9.
+- Output: the SHA-256 of the JSON of `collectDataAnnotations` output and of
+  every `annotationPages` result is the same before and after
+  (`b86a5203cbb39242` and `ccc0b9dddf2ed9ce`, first 16 hex characters).
+- The saving is about 0.2 seconds per build.
 
 ## Dependency exception (task 6.9)
 
-Pending: `npm ls node-domexception` output and date, and whether the exception
-is resolved or renewed.
+Checked 2026-12-23, after the 2026-12-10 date in the task. `npm ls
+node-domexception` in `infrastructure/bootstrap-policeconduct/lambdas/forms-api`
+after the `test:lambda` install (`npm ci --omit=dev`):
+
+```text
+├─┬ @google-cloud/recaptcha-enterprise@7.4.1
+│ └─┬ google-gax@6.18.1
+│   └─┬ node-fetch@3.3.2
+│     └─┬ fetch-blob@3.2.0
+│       └── node-domexception@3.0.0 deduped -> ./native-domexception
+└── node-domexception@3.0.0 -> ./native-domexception
+```
+
+The exception is resolved. The deprecated `node-domexception@1.0.0` is no
+longer installed: `package.json` overrides it with the local
+`native-domexception` package, and `dependency-runtime.test.mjs` checks that it
+is the runtime's own `DOMException`. No renewal is needed.
