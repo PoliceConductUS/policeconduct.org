@@ -273,27 +273,23 @@ Optional tuning for large sites:
 
 ## End-to-End Form Tests
 
-Required search coverage needs generated assets. With the intended local database,
-intake fixtures, environment, and Playwright browsers configured, generate the
-HTML needed by the tests and its Pagefind index, then serve on loopback before
-the full validation gate. A full build is one way to prepare those assets:
+`npm run test:e2e` (`scripts/run-e2e.mjs`) always starts its own development
+server for this checkout on a free loopback port, runs Playwright against it,
+and stops it when the run ends. It never reuses a running server, so no build,
+preview server, or port 4321 is needed first. The development server's startup
+reads Terraform outputs and refreshes the build projections in the local
+database before Astro starts.
 
-```bash
-mise exec -- npm run build
-mise exec -- npm run preview -- --host 127.0.0.1 --port 4321
-# In another terminal with the same configured environment:
-mise exec -- npm run validate
-```
+The search tests need no built site or served Pagefind index.
+`tests/e2e/site-search.spec.ts` fetches a rendered agency page from the
+development server, builds a Pagefind index from it inside the test, and serves
+that index to the browser. A missing search asset fails the test; it does not
+skip.
 
-The browser runner reuses the server on port 4321. Confirm it serves this head's
-matching generated HTML and index, not an unrelated or stale process. Existing
-assets may be reused when their source matches the final head (for example,
-a documentation-only change). `npm run build:search-index` generates the index
-from rendered `dist/` HTML. Required browser assertions must actually run;
-preparing their assets does not make the complete build or sitemap a merge gate. Without a built server the runner
-starts the development server, which cannot satisfy required Pagefind coverage;
-missing search assets fail instead of skipping. Scoped `npm run test:e2e -- ...`
-runs remain useful development feedback only.
+`npm run validate` runs the whole suite through `npm run test`. Pass Playwright
+arguments after `--` for a scoped run, for example
+`npm run test:e2e -- tests/e2e/site-search.spec.ts`. Scoped runs are
+development feedback only.
 
 These tests mock reCAPTCHA and `/api/forms/*` responses to keep runs stable and
 independent from external services.
