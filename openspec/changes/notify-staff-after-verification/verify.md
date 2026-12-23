@@ -6,6 +6,7 @@
 
 ### Final head (task 1.9)
 
+- 2026-12-23, commit `aaaec18` (branch `personnel-section-order`), Node v26.15.1: every `npm run validate` stage except `test:e2e` was run one at a time and exited 0: `format:check`; `lint`; `validate:types` (0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1654 files, 0 findings); `test:contacts` 2, `test:annotations` 17, `test:analytics-config` 19, `test:client` 62, `test:redirects` 141, `test:media` 3, `test:lambda` 81, `test:css` 8, `test:personal-data` 16, `test:data` 46, `test:coverage` 59, `test:infra` 166, `test:audit` 16 pass, each with 0 fail and 0 skipped. `test:e2e` was not run: it starts the dev server, which refreshes the site projections in the shared local database, and another worktree was running tests against that database. Task 1.9 stays open until the full command runs.
 - Commit: [SHA]. Branch: [branch]. Runtime: Node [version from `mise.toml`]; `npm ci` matched the lockfile.
 - `npm run validate`: exit [code]. Stages: [each stage and result]. Tests: [counts]. Skipped: [each skip and reason, or none].
 - Tasks 1.5 and 1.6 tests (`node --test` in `lambdas/forms-api`, 2026-12-23, branch `personnel-section-order`: 81 tests, 81 pass, 0 skipped): `status write fails` pass; `used-record write fails` pass; `submitting a form does not notify staff before confirmation` pass. Before the task 1.5 code change, `status write fails` and `used-record write fails` failed and the third test passed.

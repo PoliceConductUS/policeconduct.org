@@ -12,6 +12,14 @@ CodeQL on [PR #3](https://github.com/PoliceConductUS/policeconduct.org/pull/3) r
 - Copilot Setup Steps installs Node 26.13.1, runs `npm ci`, and installs the Playwright browsers. The invalid `npx run build` step was removed. GitHub describes setup steps as tool preparation ([Customize the agent environment](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment)).
 - c7b954e deleted `.github/workflows/deploy-preview.yml`. CI has no database or intake data, and previews are published with `npm run deploy -- preview` (`scripts/deploy.sh`). `.github/workflows/cleanup-preview.yml` stays (see `design.md`).
 
+## Follow-ups (tasks 2.1, 2.2, 2.4)
+
+Commit `1b7f7f2` on branch `personnel-section-order` (2026-12-23).
+
+- Task 2.1: `npm run test:audit`: 16 pass, 0 fail, 0 skipped. The eight `scripts/audit-seo-checks.test.mjs` cases pass; the file failed before `scripts/audit-seo-checks.mjs` existed. Every `[file:anchor]` citation in `scripts/EGM.md` names text in the cited file.
+- Task 2.2: `grep -rn "deploy-preview.yml" .github` finds nothing.
+- Task 2.4: `infrastructure/README.md` names one workflow file, `cleanup-preview.yml`, and has no line with "deploy workflows".
+
 ## Close-out evidence (task 3)
 
 - PR and final head SHA:
