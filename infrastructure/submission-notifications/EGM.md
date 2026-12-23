@@ -91,8 +91,10 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
 ### Callers
 
 - `infrastructure/bootstrap-policeconduct` takes this root's topic ARN as its
-  `submission_notifications_topic_arn` input variable; the value is passed by
-  the operator, not read automatically.
+  `submission_notifications_topic_arn` input variable;
+  `infrastructure/bootstrap-policeconduct/scripts/apply.sh` reads it from this
+  root's output and refuses to apply if it cannot.
+  `[../bootstrap-policeconduct/scripts/apply.sh:resolve_submission_notifications_topic_arn]`
   `[../bootstrap-policeconduct/variables.tf:variable "submission_notifications_topic_arn"]`
 - `infrastructure/bootstrap-policeconduct/scripts/deploy-forms-api.sh` requires
   the same ARN as `--topic-arn`.
@@ -100,9 +102,10 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
 - `scripts/terraform-tracked-inputs.test.mjs` scans this directory's
   `variables.tf` and `*.auto.tfvars`.
   `[../../scripts/terraform-tracked-inputs.test.mjs:existsSync(join(dir, "variables.tf"))]`
-- No script in the repository plans or applies this root, and
-  `scripts/terraform-outputs.mjs` does not read its outputs.
-  `[../../scripts/terraform-outputs.mjs:const policeconduct = "bootstrap-policeconduct";]`
+- No script plans or applies this root. `scripts/terraform-outputs.mjs` reads
+  its `submission_notifications_topic_arn` output as
+  `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`.
+  `[../../scripts/terraform-outputs.mjs:SUBMISSION_NOTIFICATIONS_TOPIC_ARN]`
 
 ## Invariants
 

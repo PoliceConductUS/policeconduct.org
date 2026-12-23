@@ -359,7 +359,7 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   address, email API key or HMAC secret. `[index.mjs:function verificationConfig]`
 - The only status this Lambda writes is `in_review`, on successful email
   confirmation; absence of a status object reads as `pending`. `[index.mjs:"in_review"]`
-- Order on verify: verification record, status object, staff notification,
+- Order on verify: status object, verification record, staff notification,
   success log, response. `[index.mjs:Notify staff after the verified record and review status are persisted]`
 - Staff are notified only for the `verified` event. `[index.mjs:if (eventType !== "verified") return;]`
 - Staff notification order is fixed and every step is non-fatal: SNS publish,

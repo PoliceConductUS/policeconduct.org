@@ -8,7 +8,7 @@
 
 - Commit: [SHA]. Branch: [branch]. Runtime: Node [version from `mise.toml`]; `npm ci` matched the lockfile.
 - `npm run validate`: exit [code]. Stages: [each stage and result]. Tests: [counts]. Skipped: [each skip and reason, or none].
-- Tasks 1.5 and 1.6 tests: [each test name and result].
+- Tasks 1.5 and 1.6 tests (`node --test` in `lambdas/forms-api`, 2026-12-23, branch `personnel-section-order`: 81 tests, 81 pass, 0 skipped): `status write fails` pass; `used-record write fails` pass; `submitting a form does not notify staff before confirmation` pass. Before the task 1.5 code change, `status write fails` and `used-record write fails` failed and the third test passed.
 - Warnings and hints: [each one and its disposition, or none].
 - CI for this head: [status and link].
 

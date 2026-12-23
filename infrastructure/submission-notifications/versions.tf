@@ -8,7 +8,7 @@ terraform {
     }
   }
 
-  # Existing state for notification resources and the approved monitor removal.
+  # Existing state for the notification resources.
   backend "s3" {
     bucket       = "policeconduct-tfstate-942370948729"
     key          = "submission-notifications/terraform.tfstate"

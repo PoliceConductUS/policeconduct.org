@@ -717,11 +717,11 @@ function sanitizeSubject(value) {
     : flattened;
 }
 
-function submissionNotificationSubject({ eventType, formName, submissionId }) {
+function submissionNotificationSubject({ formName, submissionId }) {
   const label = (process.env.NOTIFICATION_ENV_LABEL || "").trim();
   const envTag = label ? `[${label.toUpperCase()}] ` : "";
   const clockTag = CLOCKED_FORM_NAMES.has(formName) ? "[DSAR] " : "";
-  const action = eventType === "verified" ? "VERIFIED" : "received";
+  const action = "VERIFIED";
   return sanitizeSubject(
     `${envTag}${clockTag}${formName} ${action} ${submissionId}`,
   );
@@ -775,15 +775,16 @@ function submissionNotificationBody({
 }
 
 /**
- * Tell a human that a submission arrived.
+ * Tell staff about a submission after the submitter confirms the email
+ * address.
  *
  * Deliberately non-fatal: by the time this runs the submission is already
  * durably stored, and failing the request would only push the submitter to
  * resubmit and create a duplicate record. A failure here is surfaced through
  * the `forms.notify.publish_failed` log line, which a CloudWatch metric filter
  * and alarm read (infrastructure/bootstrap-policeconduct/main.tf), and through
- * the independent S3 event notification on the bucket, which fires whether or
- * not this code path ran.
+ * the independent S3 event notification on the bucket, which fires for
+ * `submissions/status/` writes whether or not this code path ran.
  */
 async function publishSubmissionNotification({
   eventType,
@@ -920,8 +921,8 @@ async function sendSubmissionNotificationEmail({
   ).trim();
 
   if (recipients.length === 0) {
-    // The INS-20 state, stated out loud: a submission landed and there is
-    // nobody to tell. Logged with its own message. No alarm reads this line;
+    // The INS-20 state, stated out loud: a submission was confirmed and there
+    // is nobody to tell. Logged with its own message. No alarm reads this line;
     // when it leaves nobody told, forms.notify.nobody_told alarms.
     console.warn(
       JSON.stringify({
@@ -1043,9 +1044,9 @@ async function sendSubmissionNotificationEmail({
 /**
  * The receipt prefix sits BESIDE `submissions/`, never under it.
  *
- * Two reasons. The S3 event notification filters on `submissions/2` and
- * `submissions/status/`, so a receipt written under `submissions/` would fire a
- * notification about a notification — an infinite loop billed by the message.
+ * Two reasons. The S3 event notification filters on `submissions/status/`, so
+ * a receipt written under `submissions/status/` would fire a notification about
+ * a notification — an infinite loop billed by the message.
  * And the established invariant that a count over `submissions/<date>/` is a
  * complete count of real submissions (INS-20) must keep holding; a fourth key
  * layout inside that namespace would quietly break it.
@@ -1844,8 +1845,11 @@ async function verifySubmissionLink(event, requestId) {
     verifiedAt,
   };
 
-  await writeJsonObject(config.bucket, config.kmsKeyId, key, nextRecord);
+  // The status is stored before the link is marked used. If either write
+  // fails, the link still works, so the submitter can confirm again and staff
+  // are told once.
   await saveSubmissionStatus(record.submissionId, "in_review", verificationId);
+  await writeJsonObject(config.bucket, config.kmsKeyId, key, nextRecord);
 
   // Notify staff after the verified record and review status are persisted.
   // A record written before submissionKey was stored has no key. Its received

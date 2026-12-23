@@ -768,13 +768,12 @@ test("the release lookup does not wait for reCAPTCHA, and its failure does not o
 //
 // The requirement these cover is not "an email got sent". It is that whoever
 // works the queue can tell a DSAR from a volunteer signup by looking at the
-// subject line, without opening the object, and can tell a first arrival from a
-// verification transition. Both of those are subject-line facts, so they are
-// testable without AWS.
+// subject line, without opening the object. That is a subject-line fact, so it
+// is testable without AWS.
 
 test("a DSAR is marked in the subject line", () => {
   const subject = __testables.submissionNotificationSubject({
-    eventType: "received",
+    eventType: "verified",
     formName: "dataSubjectAccessRequest",
     submissionId: "sub_abc123",
   });
@@ -795,7 +794,7 @@ test("form types without a statutory clock are not marked as DSARs", () => {
     "civilLitigationNew",
   ]) {
     const subject = __testables.submissionNotificationSubject({
-      eventType: "received",
+      eventType: "verified",
       formName,
       submissionId: "sub_abc123",
     });
@@ -806,28 +805,11 @@ test("form types without a statutory clock are not marked as DSARs", () => {
   }
 });
 
-test("received and verified are distinguishable in the subject line", () => {
-  const received = __testables.submissionNotificationSubject({
-    eventType: "received",
-    formName: "dataSubjectAccessRequest",
-    submissionId: "sub_abc123",
-  });
-  const verified = __testables.submissionNotificationSubject({
-    eventType: "verified",
-    formName: "dataSubjectAccessRequest",
-    submissionId: "sub_abc123",
-  });
-
-  assert.notEqual(received, verified);
-  assert.ok(received.includes("received"));
-  assert.ok(verified.includes("VERIFIED"));
-});
-
 test("preview submissions are labelled so a drill is never read as a real request", () => {
   process.env.NOTIFICATION_ENV_LABEL = "preview";
   try {
     const subject = __testables.submissionNotificationSubject({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
     });
@@ -840,7 +822,7 @@ test("preview submissions are labelled so a drill is never read as a real reques
 
 test("the subject stays inside the SNS 100-character ASCII limit", () => {
   const subject = __testables.submissionNotificationSubject({
-    eventType: "received",
+    eventType: "verified",
     formName: "dataSubjectAccessRequest",
     submissionId: "x".repeat(400),
   });
@@ -852,7 +834,7 @@ test("the subject stays inside the SNS 100-character ASCII limit", () => {
 
 test("the notification body carries routing facts and no submission content", () => {
   const body = __testables.submissionNotificationBody({
-    eventType: "received",
+    eventType: "verified",
     formName: "dataSubjectAccessRequest",
     submissionId: "sub_abc123",
     bucket: "policeconduct-submissions-942370948729",
@@ -894,7 +876,7 @@ test("a missing topic is reported, not swallowed", async () => {
 
   try {
     const result = await __testables.publishSubmissionNotification({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -928,7 +910,7 @@ test("an unconfigured recipient list is reported, not swallowed", async () => {
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -966,7 +948,7 @@ test("the notification email goes to every configured recipient with a DSAR subj
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -1008,7 +990,7 @@ test("a Resend failure is captured rather than thrown at the submitter", async (
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "contact",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -1044,7 +1026,7 @@ test("a misconfigured transport names the missing variable and leaks no key mate
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -1085,14 +1067,15 @@ test("a misconfigured transport names the missing variable and leaks no key mate
 test("receipts are written beside submissions, never underneath them", () => {
   const key = __testables.notificationReceiptKey({
     submissionId: "sub_abc123",
-    eventType: "received",
+    eventType: "verified",
     occurredAt: "2026-09-16T12:00:00.000Z",
   });
 
-  assert.equal(key, "notifications/2026-09-16/sub_abc123-received.json");
-  // A receipt under submissions/ would match the S3 event filter and notify
-  // about itself, forever. It would also break the INS-20 invariant that a
-  // count over submissions/<date>/ is a complete count of real submissions.
+  assert.equal(key, "notifications/2026-09-16/sub_abc123-verified.json");
+  // A receipt under submissions/status/ would match the S3 event filter and
+  // notify about itself, forever. A receipt anywhere under submissions/ would
+  // also break the INS-20 invariant that a count over submissions/<date>/ is a
+  // complete count of real submissions.
   assert.ok(!key.startsWith("submissions/"));
 });
 
@@ -1593,6 +1576,55 @@ function mockValidRecaptcha(t) {
   );
 }
 
+test("submitting a form does not notify staff before confirmation", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN:
+      "arn:aws:sns:us-east-1:123456789012:test",
+  });
+  mockValidRecaptcha(t);
+  let snsCalls = 0;
+  t.mock.method(SNSClient.prototype, "send", async () => {
+    snsCalls += 1;
+    return { MessageId: "test" };
+  });
+  const lines = [];
+  for (const level of ["error", "warn", "info"]) {
+    t.mock.method(console, level, (...args) => lines.push(args.join(" ")));
+  }
+
+  await withVerificationStore(null, async ({ store, sent }) => {
+    const submit = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName: "contact",
+          releaseId: "prod-temp",
+          recaptchaToken: "test-token",
+          data: { email: "person@example.org" },
+        },
+      }),
+    );
+    assert.equal(submit.statusCode, 200, submit.body);
+
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].to, ["person@example.org"]);
+    assert.equal(snsCalls, 0);
+    assert.deepEqual(
+      [...store.keys()].filter((key) => key.startsWith("notifications/")),
+      [],
+    );
+    assert.deepEqual(
+      lines.filter((line) => line.includes("forms.notify.")),
+      [],
+    );
+  });
+});
+
 function getEvent(path, queryStringParameters) {
   return {
     ...apiEvent({ method: "GET", path }),
@@ -1887,6 +1919,97 @@ test("a verification record written before submissionKey existed notifies staff 
     );
     assert.equal(store.get(receiptKey).submissionKey, null);
   });
+});
+
+// Confirm one link twice while the first PutObjectCommand under
+// `failingPrefix` throws once. `afterFirst` runs between the two requests.
+async function confirmTwiceWithOneFailedWrite(t, failingPrefix, afterFirst) {
+  setEnv(t, {
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN:
+      "arn:aws:sns:us-east-1:123456789012:test",
+    SUBMISSIONS_BUCKET: "test-submissions-bucket",
+    SUBMISSIONS_KMS_KEY_ID: "test-kms-key",
+  });
+  let snsPublishes = 0;
+  t.mock.method(SNSClient.prototype, "send", async () => {
+    snsPublishes += 1;
+    return { MessageId: "test" };
+  });
+  t.mock.method(console, "error", () => {});
+  const { record, secret } = verificationFixture({});
+  const recordKey = "submissions/verify/verif_abc.json";
+  const statusKey = "submissions/status/sub_abc.json";
+
+  await withVerificationStore(record, async ({ store, sent }) => {
+    const storeSend = S3Client.prototype.send;
+    let failed = false;
+    S3Client.prototype.send = async function (command) {
+      if (
+        !failed &&
+        command?.constructor?.name === "PutObjectCommand" &&
+        String(command.input.Key).startsWith(failingPrefix)
+      ) {
+        failed = true;
+        throw new Error("test S3 write failure");
+      }
+      return storeSend.call(this, command);
+    };
+    const notified = () => ({
+      snsPublishes,
+      staffEmails: sent.filter((mail) => mail.to.includes("staff@example.org"))
+        .length,
+      receipts: [...store.keys()].filter((key) =>
+        key.startsWith("notifications/"),
+      ).length,
+    });
+
+    const first = await handler(
+      verifyEvent("/forms/verify-link", `verif_abc.${secret}`),
+    );
+    assert.equal(first.statusCode, 500, first.body);
+    assert.ok(failed, "the chosen write failed");
+    afterFirst({ store, recordKey, statusKey, notified });
+
+    const second = await handler(
+      verifyEvent("/forms/verify-link", `verif_abc.${secret}`),
+    );
+    assert.equal(second.statusCode, 200, second.body);
+    assert.ok(store.get(recordKey).usedAt, "the record is marked used");
+    assert.equal(store.get(statusKey).status, "in_review");
+    assert.deepEqual(notified(), {
+      snsPublishes: 1,
+      staffEmails: 1,
+      receipts: 1,
+    });
+  });
+}
+
+test("status write fails", async (t) => {
+  await confirmTwiceWithOneFailedWrite(
+    t,
+    "submissions/status/",
+    ({ store, recordKey, statusKey }) => {
+      assert.equal(store.get(recordKey).usedAt, null);
+      assert.equal(store.has(statusKey), false);
+    },
+  );
+});
+
+test("used-record write fails", async (t) => {
+  await confirmTwiceWithOneFailedWrite(
+    t,
+    "submissions/verify/",
+    ({ store, statusKey, notified }) => {
+      assert.equal(store.get(statusKey).status, "in_review");
+      assert.deepEqual(notified(), {
+        snsPublishes: 0,
+        staffEmails: 0,
+        receipts: 0,
+      });
+    },
+  );
 });
 
 test("every error-level forms.notify line has a CloudWatch alarm, and no alarm reads a line the code does not log", async () => {
