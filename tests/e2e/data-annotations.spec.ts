@@ -258,9 +258,14 @@ const renderAnnotationFixture = async (
           ? loader
           : id === "#src/components/DataAnnotations.astro"
             ? notes
-            : id.startsWith("#src/")
-              ? chrome
-              : id,
+            : id === "#src/lib/data/search-states.js"
+              ? new URL(
+                  "../../scripts/search-states-fixture.mjs",
+                  import.meta.url,
+                ).href
+              : id.startsWith("#src/")
+                ? chrome
+                : id,
     );
     const { default: component } = await import(shell);
     const container = await experimental_AstroContainer.create();
