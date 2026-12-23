@@ -6,9 +6,9 @@ import {
   collectHtmlRoutes,
   normalizeRouteFromDistHtml,
 } from "./audit-route-samples.mjs";
+import { CANONICAL_HOST, robotsSitemapErrors } from "./audit-seo-checks.mjs";
 
 const DIST_DIR = path.resolve("dist");
-const CANONICAL_HOST = "https://www.policeconduct.org";
 const MAX_PAGES = Number(process.env.SEO_AUDIT_MAX_PAGES || "5000");
 const SITEMAP_HEAD_BYTES = 8192;
 const SITEMAP_HEAD_BYTES_FALLBACK = 65536;
@@ -121,15 +121,7 @@ const ensureRobotsAndSitemap = async () => {
   if (!/Allow:\s*\//i.test(robots)) {
     addError("robots.txt missing 'Allow: /'.");
   }
-  const sitemapUrls = robots.split(/\r?\n/).flatMap((line) => {
-    const directive = line.trim().match(/^Sitemap:\s*(\S+)$/i);
-    return directive ? [directive[1].toLowerCase()] : [];
-  });
-  if (!sitemapUrls.includes(`${CANONICAL_HOST}/sitemap-index.xml`)) {
-    addError(
-      `robots.txt sitemap line should point to ${CANONICAL_HOST}/sitemap-index.xml.`,
-    );
-  }
+  robotsSitemapErrors(robots).forEach(addError);
 };
 
 const ensureFreshBuild = async () => {
