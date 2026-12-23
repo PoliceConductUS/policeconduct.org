@@ -128,7 +128,8 @@ of this directory.
 ### Agency, personnel and record components
 
 - `AgencyPersonnelList`: props `employees` (one item per person, each with
-  nested `assignments` (`title`, `start_date`, `end_date`), optional `officer`
+  nested `assignments` (`title`, `start_date`, `end_date`, optional `license`
+  with `licenseType` and `status`), optional `officer`
   (`first_name`, `last_name`, `path`), optional `reportCount`, and required
   `adverseActionCount`) and `counts` (`personnel`, `currentPersonnel`,
   `formerPersonnel`, `uncertainPersonnel`); renders the whole agency roster
@@ -445,6 +446,10 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[StatCell.astro:props.empty ?? (value == null || value === "")]`
 - `DataAnnotationIndex` does not link the record label when the entry field is
   `excluded_records`. `[DataAnnotationIndex.astro:excluded_records]`
+- `AgencyPersonnelList` shows, on each assignment's context line, the type
+  and status of that assignment's `license` as stored, after the title and
+  dates, and nothing for an assignment with no license.
+  `[AgencyPersonnelList.astro:assignment.license?.licenseType,]`
 - `AgencyPersonnelList` renders a name without a link when the officer has no
   `path`; names and titles are shown as stored.
   `[AgencyPersonnelList.astro:roster-name--inert]`

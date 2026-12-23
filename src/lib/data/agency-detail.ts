@@ -63,6 +63,28 @@ const toAgencyLocationStaticPath = (agency: {
   };
 };
 
+// The license an assignment links through agency_personnel.license_id, as
+// stored, or null when it links none. The person's other licenses are never
+// used.
+export const rosterLicense = (assignment: {
+  id: string;
+  license_id: string | null;
+  license_row_id: string | null;
+  license_type: string | null;
+  license_status: string | null;
+}): { licenseType: string; status: string | null } | null => {
+  if (assignment.license_id === null) return null;
+  if (assignment.license_row_id === null) {
+    throw new Error(
+      `agency_personnel ${assignment.id} has license_id ${assignment.license_id}, which public.license does not hold.`,
+    );
+  }
+  return {
+    licenseType: assignment.license_type!,
+    status: assignment.license_status,
+  };
+};
+
 export const loadAgencyLocationStaticPaths = async () => {
   const agencies = await withDb(async (client) => {
     return (
@@ -245,8 +267,17 @@ const loadAgencyRows = async (agencyId: string) =>
            sa.end_date::text as end_date,
            sa.person_report_count,
            sa.person_adverse_action_count,
+           ap.license_id,
+           l.id as license_row_id,
+           al.name as license_type,
+           l.status as license_status,
            page.path as personnel_path
          from public.site_assignment sa
+         left join public.agency_personnel ap
+           on ap.id = sa.agency_personnel_id
+         left join public.license l on l.id = ap.license_id
+         left join public.authority_license al
+           on al.id = l.authority_license_id
          left join public.page_path page
            on page.page_type = 'personnel'
           and page.entity_kind = 'Personnel'
@@ -548,6 +579,10 @@ const buildAgencyDetail = async (agencyId: string) => {
         end_date: string | null;
         person_report_count: number;
         person_adverse_action_count: number;
+        license_id: string | null;
+        license_row_id: string | null;
+        license_type: string | null;
+        license_status: string | null;
         personnel_path: string | null;
       }) => ({
         entry: {
@@ -557,6 +592,7 @@ const buildAgencyDetail = async (agencyId: string) => {
           start_date: assignment.start_date,
           end_date: assignment.end_date,
           title: assignment.title,
+          license: rosterLicense(assignment),
         },
         officer: {
           id: assignment.personnel_id,
