@@ -80,7 +80,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Listeners: `cancel` on the panel (hides it), `click` on the settings control (re-renders and shows the panel), `click` on each choice button, `click` on the save button, and `storage` on `window`. `[analytics-consent.js:data-privacy-settings]`
 - A `[data-analytics-choice]` button saves its value as both the analytics choice and the advertising choice. `[analytics-consent.js:button.dataset.analyticsChoice]`
 - The `[data-analytics-save]` button saves the analytics and advertising choices independently from the two checkboxes. `[analytics-consent.js:data-analytics-save]`
-- Saving applies the choice to gtag and cookies, updates the checkboxes, writes storage, then closes and hides the panel. If the storage write throws, the panel stays open and the status element shows a message starting "Your choice applies to this page." `[analytics-consent.js:Your choice applies to this page.]`
+- Saving applies the choice to gtag and cookies, updates the checkboxes, writes storage, then closes and hides the panel. If the storage write throws, the earlier saved choice is removed from storage, the panel stays open and the status element shows a message starting "Your choice applies to this page." `[analytics-consent.js:Your choice applies to this page.]`
 - Cross-tab sync: a `storage` event for the consent key (or a full clear) re-applies the stored choice, shows the panel when no analytics choice remains, closes and hides it otherwise, and re-renders the checkboxes. `[analytics-consent.js:event.key !== null]` `[analytics-consent.js:else hide();]`
 - No custom events are dispatched and no `window` globals are set; `CHOICE_KEY`, `readChoices` and `clearCookies` are module-private. `[analytics-consent.js:CHOICE_KEY]`
 
@@ -165,7 +165,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 
 - The file has no `throw`. `[analytics-consent.js:readChoices]`
 - The choice is stored under the fixed key `ipc-analytics-consent-v1`. `[analytics-consent.js:ipc-analytics-consent-v1]`
-- Accepted stored formats: the bare string `granted` or `denied` (advertising then `denied`), or a JSON object whose `analytics` and `advertising` are each `granted` or `denied`. Anything else reads as no choice. `[analytics-consent.js:JSON.parse(saved)]`
+- The only accepted stored format is a JSON object whose `analytics` and `advertising` are each `granted` or `denied`. Anything else, including the bare string `granted` or `denied`, reads as no choice. `[analytics-consent.js:JSON.parse(saved)]`
 - The written value is always the JSON form `{ analytics, advertising }`. `[analytics-consent.js:JSON.stringify]`
 - Default-deny: only the exact string `granted` grants anything; advertising defaults to `denied`. `[analytics-consent.js:?? "denied"]`
 - `initializeConsentControls` returns without changes when the panel or the settings control is missing. `[analytics-consent.js:if (!panel || !settings) return;]`
@@ -225,7 +225,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 
 ### `analytics-consent.js`
 
-- `localStorage`: `getItem` and `setItem` on the consent key. `[analytics-consent.js:window.localStorage.setItem]`
+- `localStorage`: `getItem`, `setItem` and `removeItem` on the consent key. `removeItem` runs only after a failed `setItem`. `[analytics-consent.js:window.localStorage.removeItem]`
 - Cookies: reads `document.cookie` and writes it to expire Google Analytics and Google Ads cookies. `[analytics-consent.js:document.cookie]`
 - gtag: calls `window.gtag("set", …)` and `window.gtag("consent", "update", …)` when gtag exists; it never creates gtag or the data layer. `[analytics-consent.js:"update"]`
 - Reads `window.location.hostname` to build the cookie domain list. `[analytics-consent.js:window.location.hostname]`

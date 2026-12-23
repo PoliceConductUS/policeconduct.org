@@ -869,3 +869,253 @@ test("a Global Privacy Control signal keeps advertising off", async ({
     allow_google_signals: false,
   });
 });
+
+const CONSENT_PAGE = "https://policeconduct.org/about/contact/";
+const CHOICE_KEY = "ipc-analytics-consent-v1";
+const consentFor = (analytics, advertising) => ({
+  analytics_storage: analytics,
+  ad_storage: advertising,
+  ad_user_data: advertising,
+  ad_personalization: advertising,
+});
+const flagsFor = (advertising) => ({
+  allow_ad_personalization_signals: advertising === "granted",
+  allow_google_signals: advertising === "granted",
+});
+// The commands queued after the first `from` entries of the data layer.
+const queuedSince = (page, from) =>
+  page.evaluate(
+    (start) =>
+      Array.from(window.dataLayer)
+        .slice(start)
+        .map((entry) => Array.from(entry)),
+    from,
+  );
+const firstConsent = (page) =>
+  page.evaluate(
+    () =>
+      Array.from(window.dataLayer).find((entry) => entry[0] === "consent")[2],
+  );
+const lastConsentUpdate = (page) =>
+  page.evaluate(
+    () =>
+      Array.from(window.dataLayer)
+        .filter((entry) => entry[0] === "consent" && entry[1] === "update")
+        .at(-1)?.[2],
+  );
+
+for (const [label, button, boxes, analytics, advertising] of [
+  ["Allow all", "Allow all", null, "granted", "granted"],
+  [
+    "Save preferences with only Analytics checked",
+    "Save preferences",
+    [true, false],
+    "granted",
+    "denied",
+  ],
+  [
+    "Save preferences with only Advertising checked",
+    "Save preferences",
+    [false, true],
+    "denied",
+    "granted",
+  ],
+  [
+    "Save preferences with both boxes checked",
+    "Save preferences",
+    [true, true],
+    "granted",
+    "granted",
+  ],
+  [
+    "Save preferences with neither box checked",
+    "Save preferences",
+    [false, false],
+    "denied",
+    "denied",
+  ],
+  ["Decline all", "Decline all", null, "denied", "denied"],
+]) {
+  test(`${label} sets every consent key and both advertising flags`, async ({
+    page,
+    baseURL,
+  }) => {
+    await visitSite(page, baseURL, CONSENT_PAGE, { keepConsentOpen: true });
+    const panel = page.getByRole("dialog", { name: "Your privacy choices" });
+    await expect(panel).toBeVisible();
+    if (boxes) {
+      await page
+        .getByRole("checkbox", { name: "Analytics cookies", exact: true })
+        .setChecked(boxes[0]);
+      await page
+        .getByRole("checkbox", { name: "Advertising", exact: true })
+        .setChecked(boxes[1]);
+    }
+    const before = await page.evaluate(() => window.dataLayer.length);
+    await page.getByRole("button", { name: button, exact: true }).click();
+    await expect(panel).toBeHidden();
+    const queued = await queuedSince(page, before);
+    expect(
+      queued.filter((entry) => entry[0] === "consent").map((entry) => entry[1]),
+    ).toEqual(["update"]);
+    expect(queued.find((entry) => entry[0] === "consent")[2]).toEqual(
+      consentFor(analytics, advertising),
+    );
+    expect(queued.filter((entry) => entry[0] === "set")).toEqual([
+      ["set", flagsFor(advertising)],
+    ]);
+  });
+}
+
+test("the dialog says what each button does and what Advertising allows", async ({
+  page,
+  baseURL,
+}) => {
+  await visitSite(page, baseURL, CONSENT_PAGE, { keepConsentOpen: true });
+  const panel = page.getByRole("dialog", { name: "Your privacy choices" });
+  await expect(panel).toContainText(
+    "Allow all turns on analytics cookies and advertising. Save preferences saves only the boxes you check.",
+  );
+  await expect(panel).toContainText(
+    "Let Google use your visits to this site to personalize the ads you see on other sites.",
+  );
+  await expect(panel).not.toContainText("ad measurement");
+  await expect(panel).not.toContainText("Choose separately");
+});
+
+test("a failed save removes the earlier saved choice", async ({
+  page,
+  baseURL,
+}) => {
+  await visitSite(page, baseURL, CONSENT_PAGE, { keepConsentOpen: true });
+  await page.evaluate(
+    (key) =>
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({ analytics: "granted", advertising: "granted" }),
+      ),
+    CHOICE_KEY,
+  );
+  await page.reload();
+  expect(await firstConsent(page)).toEqual(consentFor("granted", "granted"));
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new Error("Storage is full");
+    };
+  });
+  await page
+    .getByRole("button", { name: "Your privacy choices", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Decline all", exact: true }).click();
+  await expect(page.locator("[data-consent-status]")).toContainText(
+    "could not save",
+  );
+  await page.reload();
+  expect(await firstConsent(page)).toEqual(consentFor("denied", "denied"));
+});
+
+test("Save preferences returns focus to Your privacy choices", async ({
+  page,
+  baseURL,
+}) => {
+  await visitSite(page, baseURL, CONSENT_PAGE);
+  const panel = page.getByRole("dialog", { name: "Your privacy choices" });
+  const settings = page.getByRole("button", {
+    name: "Your privacy choices",
+    exact: true,
+  });
+  await expect(panel).toBeHidden();
+  await settings.click();
+  await expect(panel).toBeVisible();
+  await page
+    .getByRole("button", { name: "Save preferences", exact: true })
+    .click();
+  await expect(panel).toBeHidden();
+  await expect(settings).toBeFocused();
+});
+
+test("a choice made or cleared in one tab applies in the other tab", async ({
+  context,
+  baseURL,
+}) => {
+  const first = await context.newPage();
+  const second = await context.newPage();
+  try {
+    await visitSite(first, baseURL, CONSENT_PAGE, { keepConsentOpen: true });
+    await visitSite(second, baseURL, CONSENT_PAGE, { keepConsentOpen: true });
+    const otherPanel = second.getByRole("dialog", {
+      name: "Your privacy choices",
+    });
+    await expect(otherPanel).toBeVisible();
+    await first.getByRole("button", { name: "Allow all", exact: true }).click();
+    await expect
+      .poll(() => lastConsentUpdate(second))
+      .toEqual(consentFor("granted", "granted"));
+    await expect(otherPanel).toBeHidden();
+    await first.evaluate(
+      (key) => window.localStorage.removeItem(key),
+      CHOICE_KEY,
+    );
+    await expect
+      .poll(() => lastConsentUpdate(second))
+      .toEqual(consentFor("denied", "denied"));
+    await expect(otherPanel).toBeVisible();
+  } finally {
+    await first.unrouteAll({ behavior: "wait" });
+    await second.unrouteAll({ behavior: "wait" });
+  }
+});
+
+for (const saved of [
+  "invalid",
+  "granted",
+  '{"analytics":"granted"}',
+  '{"analytics":"yes","advertising":"granted"}',
+]) {
+  test(`the stored value ${saved} counts as no choice`, async ({
+    page,
+    baseURL,
+  }) => {
+    await visitSite(page, baseURL, CONSENT_PAGE, { keepConsentOpen: true });
+    await page.evaluate(
+      ([key, value]) => window.localStorage.setItem(key, value),
+      [CHOICE_KEY, saved],
+    );
+    await page.reload();
+    await expect(
+      page.getByRole("dialog", { name: "Your privacy choices" }),
+    ).toBeVisible();
+    expect(await firstConsent(page)).toEqual(consentFor("denied", "denied"));
+  });
+}
+
+for (const notice of ["cookie", "privacy"]) {
+  test(`the ${notice} notice describes the privacy choices as the dialog does`, async ({
+    page,
+    baseURL,
+  }) => {
+    await visitSite(
+      page,
+      baseURL,
+      `https://policeconduct.org/legal-notice/${notice}/`,
+    );
+    const text = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    for (const phrase of [
+      "Your privacy choices",
+      "limited measurements without",
+      "do not sell or actively share",
+    ]) {
+      expect(text).toContain(phrase);
+    }
+    for (const phrase of [
+      "ad measurement",
+      "notification banner",
+      "track and target",
+      "Remarketing",
+      "Cookie settings",
+      "for money",
+    ]) {
+      expect(text).not.toContain(phrase);
+    }
+  });
+}

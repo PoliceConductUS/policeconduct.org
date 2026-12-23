@@ -484,12 +484,18 @@ test("CLI compare returns 0 for match, 1 for drift, apply 0 only after verificat
     stdout: (s) => output.push(s),
     stderr: (s) => output.push(s),
   };
+  // The remote value that differs from the repository config, whichever
+  // state the config holds.
+  const driftedState =
+    config.googleSignalsSettings.state === "GOOGLE_SIGNALS_ENABLED"
+      ? "GOOGLE_SIGNALS_DISABLED"
+      : "GOOGLE_SIGNALS_ENABLED";
   assert.equal(await runCli(["compare"], options), 0);
-  state.googleSignalsSettings.state = "GOOGLE_SIGNALS_ENABLED";
+  state.googleSignalsSettings.state = driftedState;
   assert.equal(await runCli(["compare"], options), 1);
   assert.equal(await runCli(["apply"], options), 0);
   assert.equal(await runCli(["compare"], options), 0);
-  state.googleSignalsSettings.state = "GOOGLE_SIGNALS_ENABLED";
+  state.googleSignalsSettings.state = driftedState;
   options.fetchImpl = provider(state, { ignoreWrites: true }).fetchImpl;
   assert.equal(await runCli(["apply"], options), 2);
   options.fetchImpl = async () => {

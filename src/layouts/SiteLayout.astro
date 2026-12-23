@@ -71,21 +71,13 @@ const structuredDataEntries = [
       ]
     : []),
 ];
-const fullCommitSha = (
-  (import.meta.env.DEV
-    ? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" })
-    : process.env.GIT_COMMIT_SHA || process.env.GITHUB_SHA) || "unknown"
-).trim();
 const isDirtyBuild = import.meta.env.DEV
   ? execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim()
       .length > 0
   : ["1", "true", "yes"].includes(
       (process.env.GIT_COMMIT_DIRTY || "").trim().toLowerCase(),
     );
-const commitDisplay =
-  fullCommitSha === "unknown"
-    ? "unknown"
-    : `${fullCommitSha.slice(0, 12)}${isDirtyBuild ? "-dirty" : ""}`;
+const commitDisplay = `${releaseId.slice(0, 12)}${isDirtyBuild ? "-dirty" : ""}`;
 const serializeStructuredData = (value: unknown) =>
   JSON.stringify(value).replace(/</g, "\\u003c");
 ---

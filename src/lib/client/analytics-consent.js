@@ -3,9 +3,6 @@ const CHOICE_KEY = "ipc-analytics-consent-v1";
 const readChoices = () => {
   try {
     const saved = window.localStorage.getItem(CHOICE_KEY);
-    if (saved === "granted" || saved === "denied") {
-      return { analytics: saved, advertising: "denied" };
-    }
     const choice = JSON.parse(saved);
     if (
       !choice ||
@@ -110,6 +107,13 @@ export const initializeConsentControls = () => {
       );
       hide();
     } catch {
+      // The new choice was not saved, so the earlier one must not come back
+      // on the next visit.
+      try {
+        window.localStorage.removeItem(CHOICE_KEY);
+      } catch {
+        // Storage is unavailable, so there is no earlier choice to remove.
+      }
       status.textContent =
         "Your choice applies to this page. Your browser could not save it for your next visit.";
     }

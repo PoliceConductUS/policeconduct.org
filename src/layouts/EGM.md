@@ -99,8 +99,9 @@ of this directory.
   JSON-LD script, with `<` escaped. `[SiteLayout.astro:serializeStructuredData]`
 - The masthead and footer are marked `data-pagefind-ignore`, and the footer is
   hidden in print. `[SiteLayout.astro:d-print-none]`
-- The footer shows the first 12 characters of the commit SHA, with a `-dirty`
-  suffix for a dirty build, or `unknown` when no SHA is available.
+- The footer shows the first 12 characters of `releaseId`, with a `-dirty`
+  suffix for a dirty build. A build with no release ID and no git commit fails
+  in `release-id.js`.
   `[SiteLayout.astro:commitDisplay]`
 - Footer legal notices are listed in lexical order, from Acceptable Use Policy
   to Terms of Service. `[SiteLayout.astro:/legal-notice/acceptable-use]`
@@ -109,12 +110,11 @@ of this directory.
 
 ## Side Effects
 
-- In dev mode `SiteLayout` runs `git rev-parse HEAD` and
-  `git status --porcelain` through `execFileSync` on every render.
-  `[SiteLayout.astro:execFileSync("git", ["rev-parse", "HEAD"]]`
-- Outside dev mode `SiteLayout` reads the environment variables
-  `GIT_COMMIT_SHA`, `GITHUB_SHA` and `GIT_COMMIT_DIRTY`.
-  `[SiteLayout.astro:process.env.GIT_COMMIT_DIRTY]`
+- In dev mode `SiteLayout` runs `git status --porcelain` through
+  `execFileSync` on every render.
+  `[SiteLayout.astro:execFileSync("git", ["status", "--porcelain"]]`
+- Outside dev mode `SiteLayout` reads the environment variable
+  `GIT_COMMIT_DIRTY`. `[SiteLayout.astro:process.env.GIT_COMMIT_DIRTY]`
 - `SiteLayout` loads the shared client script `#src/lib/client/site.js` on
   every page. `[SiteLayout.astro:import "#src/lib/client/site.js";]`
 - `SiteLayout` adds an inline script with a document click handler: a click on

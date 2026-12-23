@@ -95,7 +95,7 @@ test("page views default to advertising opt-out while retaining ordinary analyti
 for (const [choice, expected] of [
   [undefined, "denied"],
   ["denied", "denied"],
-  ["granted", "granted"],
+  ["granted", "denied"],
   ["invalid", "denied"],
 ]) {
   test(`analytics storage defaults to ${expected} for saved choice ${choice}`, () => {
