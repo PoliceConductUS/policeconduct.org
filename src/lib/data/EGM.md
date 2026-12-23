@@ -539,7 +539,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `selectCoverageLink` throws `Unknown assignment {id}` when an assignment is not in the `officers` map. [release-news.ts:Unknown assignment]
 - The occurrence used is always `article.occurrences[article.preferredUrl]`; its `namespace` and `sourceId` fall back to the article's. [release-news.ts:namespace: occurrence.namespace ?? article.namespace,]
 - Output `officers` are sorted by last name, first name, then `assignmentId`. [release-news.ts:a.assignmentId.localeCompare(b.assignmentId)]
-- The alias target for an article is the article's own `sourceId` when the article is in that namespace and the id is among its occurrences; otherwise the article adds no aliases. Every other occurrence source id maps to that target. [release-news.ts:if (target !== null && key !== target) aliases[key] = target;]
 
 ### report-archives.ts
 
@@ -583,7 +582,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 Commands are defined in the repository root `package.json`.
 
-- Run: `npm run test:data`. It runs `src/lib/data/assignment-status.test.mjs` (covers `assignment-status.js`), `src/lib/data/administrative-area-kind.test.mjs` (covers `administrative-area-kind.ts`), `src/lib/data/agency-civil-case-rows.test.mjs` (covers `agency-civil-case-rows.ts`), `scripts/report-detail.test.mjs`, `scripts/civil-case-detail.test.mjs` (covers `civil-litigation-detail.ts`), `scripts/release-news.test.mjs` (covers `release-news.ts`), `scripts/refresh-build-projections.test.mjs` and `src/lib/sitemap-lastmod.test.mjs`.
+- Run: `npm run test:data`. It runs `src/lib/data/assignment-status.test.mjs` (covers `assignment-status.js`), `src/lib/data/administrative-area-kind.test.mjs` (covers `administrative-area-kind.ts`), `src/lib/data/agency-civil-case-rows.test.mjs` (covers `agency-civil-case-rows.ts`), `scripts/report-detail.test.mjs`, `scripts/civil-case-detail.test.mjs` (covers `civil-litigation-detail.ts`), `scripts/release-news.test.mjs` (covers `release-news.ts`), `scripts/refresh-build-projections.test.mjs`, `src/lib/sitemap-lastmod.test.mjs` and `src/lib/data-version.test.mjs`.
 - In the same group, `scripts/report-detail.test.mjs` loads `src/lib/report-detail.ts`, which imports no file from this directory.
 - Run: `npm test`. It runs every test group. The groups that reference files in this directory are:
   - `test:data`, as above.
