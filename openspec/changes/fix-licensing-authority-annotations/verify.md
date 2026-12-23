@@ -39,14 +39,39 @@ Pending tasks 4.1 and 4.2.
 
 ## `npm run validate`
 
-Pending task 4.2 on the final committed head: SHA, Node version, exit code,
-stage results, test counts and skip count.
+Task 4.2 stays open: tasks 2.4, 3.4, 6.2, 6.4 and 6.8 are not done, so this is
+not the change's final head. Run recorded 2026-12-23:
+
+- Head `2ba8ab72179aa719943ecad857c115685edeed18`, branch
+  `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`).
+  `npm ci` was not rerun and no migration was applied; the installed
+  `node_modules` and the shared local database were used as they were.
+- Command: `mise exec -- npm run validate`, one command. Exit 0.
+- Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types`
+  (388 files, 0 errors, 0 warnings, 0 hints); `validate:shell`;
+  `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0
+  failed); `scan:personal-data` (1655 files, 0 findings).
+- Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0;
+  `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects`
+  141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0;
+  `test:personal-data` 16/0/0; `test:data` 46/0/0; `test:coverage` 59/0/0;
+  `test:e2e` 308 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0;
+  `test:audit` 16/0/0.
+- Warnings: 63 Astro dev-server router warnings ("no matching static path was
+  found") from e2e tests that request a path with no page on purpose; expected
+  (owner, 2026-12-22). Two `console.error` lines come from tests that mock a
+  failed form submission and a failed confirmation email. No other warning.
+- `scripts/run-e2e.mjs` started its own dev server on a free port. No built
+  site was served; the search tests build their Pagefind index in the test.
 
 ## Carried-over INS-121 tasks
 
-Pending tasks 5.1 and 5.2: the section1983.org `main` SHA, the
-`npm run test:analytics-config` command and exit code on both sites, and the
-note that task 4.2 covers `d6c17a6`.
+Task 5.1, policeconduct.org half: `npm run test:analytics-config` exited 0 (20
+passed) at `2ba8ab72179aa719943ecad857c115685edeed18`; pull writes a temporary
+file and renames it, and push is a separate command
+(`scripts/analytics-config.mjs`). The section1983.org half was not checked, so
+task 5.1 stays open. Task 5.2 waits on task 4.2; `d6c17a6` is an ancestor of
+the head validated above.
 
 ## Labels (tasks 2.3 and 2.5)
 
@@ -86,13 +111,22 @@ Checked 2026-12-23 on branch `personnel-section-order`.
 
 ## Annotation messages (task 2.4)
 
-Pending: the output of the message-code query in task 2.4, one row per active
-message code with its stored message.
+Blocked, checked 2026-12-23. The local database has no
+`public.data_annotation_message` table and `public.data_annotation` has no
+`message_code` column. Intake `main` (`c1cd17a`) has no migration for either,
+and intake's `supply-site-display-data` tasks 4.1 to 4.3 are open.
 
 ## Authority attachment (task 3.4)
 
-Pending: the count of active annotations with a `licensing_authority_id`, per
-authority, and the e2e result that each appears in its authority's subpage CSV.
+Blocked, checked 2026-12-23. `public.data_annotation.licensing_authority_id`
+exists, and it is set only on the 645 active annotations whose subject is a
+licensing authority (315, 268 and 62 for the three authorities). It is null on
+every active annotation about a person (`LicenseAction` 80, `PersonnelEducation`
+77, `Personnel` 75, `AgencyPersonnel` 65). Intake's `supply-site-display-data`
+task 4a.1 says the column is "set only when no person, agency or record is
+linked" (owner's attachment rule, D11), and task 4a.2 is open. The task's e2e
+condition needs at least one person annotation with the column set; none
+exists.
 
 ## Build cost (task 6.3)
 

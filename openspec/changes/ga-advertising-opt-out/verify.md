@@ -19,3 +19,51 @@ Fill this section from a fresh run on the final head of the follow-up PR.
 - section1983.org PR: <link>; CI <result for final head>; dependency audit <result>.
 - Deployed checks (after deploy), policeconduct.org: <per-state gcs, gcd, npa and cookies>; apex https://policeconduct.org/ redirect <status and Location>.
 - Deployed checks (after deploy), section1983.org: <per-state gcs, gcd, npa and cookies>; apex https://section1983.org/ redirect <status and Location, or canonical host>.
+
+## Verification 2026-12-23, policeconduct.org follow-up
+
+- Head `2ba8ab72179aa719943ecad857c115685edeed18`, branch
+  `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`).
+  `npm ci` was not rerun and no migration was applied; the installed
+  `node_modules` and the shared local database were used as they were.
+- Command: `mise exec -- npm run validate`, one command. Exit 0.
+- Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types`
+  (388 files, 0 errors, 0 warnings, 0 hints); `validate:shell`;
+  `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0
+  failed); `scan:personal-data` (1655 files, 0 findings).
+- Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0;
+  `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects`
+  141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0;
+  `test:personal-data` 16/0/0; `test:data` 46/0/0; `test:coverage` 59/0/0;
+  `test:e2e` 308 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0;
+  `test:audit` 16/0/0.
+- Warnings: 63 Astro dev-server router warnings ("no matching static path was
+  found") from e2e tests that request a path with no page on purpose; expected
+  (owner, 2026-12-22). Two `console.error` lines come from tests that mock a
+  failed form submission and a failed confirmation email. No other warning.
+- `scripts/run-e2e.mjs` started its own dev server on a free port. No built
+  site was served; the search tests build their Pagefind index in the test.
+- Consent e2e tests in `tests/e2e/analytics.spec.mjs` (52 tests, all passed).
+  New in this work: six button tests ("Allow all", four "Save preferences"
+  cases, "Decline all": each checks all four consent keys and both advertising
+  flags); "the dialog says what each button does and what Advertising allows";
+  "a failed save removes the earlier saved choice"; "Save preferences returns
+  focus to Your privacy choices"; "a choice made or cleared in one tab applies
+  in the other tab"; four "the stored value ... counts as no choice" cases;
+  and one notice test each for the cookie and privacy notices.
+- Seen failing before the code change: the dialog text test, the failed-save
+  test, the bare `granted` stored value, and both notice tests. The button,
+  focus, cross-tab and other invalid-value tests passed on their first run:
+  that behavior was already in the code.
+- `scripts/release-id.test.mjs` passed on its first run: `release-id.js`
+  already failed with no release ID and no git commit. The footer no longer has
+  a code path that prints "unknown"; no full build was run to search built
+  pages.
+- `config/analytics.json` now holds `GOOGLE_SIGNALS_ENABLED`. It has not been
+  applied: `analytics:apply`, `analytics:push` and `analytics:compare` were not
+  run. Until the apply after promotion, `analytics:compare` will report this as
+  drift. The CLI test that reads this file now picks the opposite state as its
+  drifted value.
+- Not done here: `npm ci`, `npx supabase migration up`, the Google Signals
+  apply, the GA Admin settings, CI for the final head, deployed checks and
+  every section1983.org task.
