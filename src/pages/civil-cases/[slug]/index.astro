@@ -241,11 +241,11 @@ const structuredData = {
     <article class="detail-body detail-body--sections">
       {data.civilCase.ai_complaint_summary ? (
         <AiComplaintSummary summary={data.civilCase.ai_complaint_summary} />
-      ) : (
+      ) : data.civilCase.complaint_summary_unavailability ? (
         <ComplaintSummaryUnavailable
           unavailability={data.civilCase.complaint_summary_unavailability}
         />
-      )}
+      ) : null}
       <CivilCaseParties officers={data.officers} agencies={data.agencies} />
 
       {coverageLinks.length ? (

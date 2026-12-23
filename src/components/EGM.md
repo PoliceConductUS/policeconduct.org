@@ -201,7 +201,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[CivicScopedRowsTable.astro:renderTable && !empty]`
   `[CivicScopedRowsTable.astro:records.totalCount.toLocaleString("en-US")]`
 - `ComplaintSummaryUnavailable`: prop
-  `unavailability: ComplaintSummaryUnavailability | null`; the message depends
+  `unavailability: ComplaintSummaryUnavailability` (required); the message depends
   on `reason` (`missing_copy`, `available_unsummarized`, or anything else).
   `[ComplaintSummaryUnavailable.astro:available_unsummarized]`
 - `CivilCaseParties`: props `officers: CivilCaseDetailOfficer[]` and

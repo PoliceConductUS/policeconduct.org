@@ -39,7 +39,8 @@ Astro dynamic page for the routes `/civil-cases/{slug}/`. It shows one civil cas
 - The fact list shows a "Primary source" link labelled "Open source" only when the case has a primary source URL. `[index.astro:label: "Primary source",]`
 - The primary source link opens in a new tab with `rel="noopener noreferrer"`. `[index.astro:<a href={item.href} target="_blank" rel="noopener noreferrer">]`
 - Renders `AiComplaintSummary` (`src/components/AiComplaintSummary.astro`) with the prop `summary` when the case has `ai_complaint_summary`. `[index.astro:<AiComplaintSummary summary={data.civilCase.ai_complaint_summary} />]`
-- Otherwise renders `ComplaintSummaryUnavailable` (`src/components/ComplaintSummaryUnavailable.astro`) with the prop `unavailability`. `[index.astro:unavailability={data.civilCase.complaint_summary_unavailability}]`
+- Otherwise renders `ComplaintSummaryUnavailable` (`src/components/ComplaintSummaryUnavailable.astro`) with the prop `unavailability` when the case has `complaint_summary_unavailability`. `[index.astro:unavailability={data.civilCase.complaint_summary_unavailability}]`
+- Renders no complaint summary section when both columns are null. `[index.astro:) : data.civilCase.complaint_summary_unavailability ? (]`
 - `CivilCaseParties` (`src/components/CivilCaseParties.astro`) renders the "Personnel named in this case" and "Agencies" sections, each only when it has rows. A person or agency is a link when its `path` is set and text otherwise; the officer title and the agency city and state show when present. `[index.astro:<CivilCaseParties]`
 - The "Related links" section renders only when there are coverage links. `[index.astro:<h2>Related links</h2>]`
 - A coverage link that `getVideoEmbedUrl` (from `src/lib/video.js`) accepts links to the internal watch page `/civil-cases/{slug}/watch/{link.id}/`. ``[index.astro:? `${casePagePath}watch/${link.id}/`]``
