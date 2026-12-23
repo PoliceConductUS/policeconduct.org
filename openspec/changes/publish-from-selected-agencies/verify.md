@@ -74,3 +74,12 @@ The ten loader e2e specs from Task 11 Step 3 ran together: 90 passed, 0 failed.
 ## Not done
 
 - Production deploy (`npm run deploy -- prod` from `main` with `SITE_AS_OF=2026-12-03`) happens after merge, on the owner's call.
+
+## Tasks checked on branch `personnel-section-order` (2026-12-23)
+
+Checked read-only against the code at `402d3c5` and the shared local database.
+
+- 3.1, 4.1, 6.1, 7.1, 7.2, 9.1, 12.1: the code meets each task's text. `npm run validate:openspec`: 53 passed, 0 failed.
+- 11.1: `loadStateAuthorityLink`, `loadStateAuthorityPaths` and `loadAuthorityRecords` join published `page_path` rows, and `src/components/LicensingAuthorityRecords.astro` links a person only when `personnelPath` is set. The loader e2e specs of tasks 6 to 11 passed in the full `npm run validate` on `402d3c5` (exit 0; Playwright 319 passed, 0 failed, 0 skipped).
+- 8.1 stays open. Everything it names holds except "reads `administrative_area_kind`": the database has no object or column of that name, and `design.md` records that the kind stays in `src/lib/data/administrative-area-kind.ts`. The task text and the design disagree; the owner decides which one changes.
+- 10.1 stays open. Everything it names holds except `scripts/verify-report-titles.mjs`: PR #58 deleted that script with `build_page_payload`, which it checked, and nothing replaced it. The owner decides whether the task drops the script or a new check is written.

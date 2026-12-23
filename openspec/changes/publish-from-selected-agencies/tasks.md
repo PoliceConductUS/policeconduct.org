@@ -43,7 +43,7 @@ Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intak
 
 ## 11. Licensing authorities, then every loader e2e spec
 
-- [ ] 11.1 `loadStateAuthorityLink`, `loadStateAuthorityPaths` and `loadAuthorityRecords` read `page_path`; people in `src/components/LicensingAuthorityRecords.astro` link only when published. Then every loader e2e spec from tasks 6 to 11 passes.
+- [x] 11.1 `loadStateAuthorityLink`, `loadStateAuthorityPaths` and `loadAuthorityRecords` read `page_path`; people in `src/components/LicensingAuthorityRecords.astro` link only when published. Then every loader e2e spec from tasks 6 to 11 passes.
 
 ## 12. Documents and in-flight changes
 
