@@ -27,6 +27,18 @@ Branch `personnel-section-order` (policeconduct.org). No test in this section wr
   - The page tests read the personnel page from the development server and compare it with the stored rows; they do not call `loadLicensingForPersonnel`, because that would fill its process-wide cache before the rollback-only test in `tests/e2e/personnel-post-data.spec.ts` runs in the same worker.
   - The pill assertion is the class one that 5.5a names (`personnel-status-pill`, never `personnel-status-pill--active`). The neutral colors and their contrast are not asserted, because 5.5a is open.
 
+## `npm run validate` — 2026-12-23
+
+- Head `84c7218a72e2dfb0fc25b672798f1b79351e59cb`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0. No migration was applied; the shared local database was used as it was.
+- Command: `mise exec -- npm run validate`, one command. Exit 0.
+- Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types` (390 files, 0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1657 files, 0 findings).
+- Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0; `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects` 141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0; `test:personal-data` 16/0/0; `test:data` 46/0/0; `test:coverage` 59/0/0; `test:e2e` 318 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0; `test:audit` 16/0/0.
+- Warnings: 63 Astro dev-server router warnings ("no matching static path was found") from e2e tests that request a path with no page on purpose; expected (owner, 2026-12-22). Two `console.error` lines come from tests that mock a failed form submission and a failed confirmation email. Playwright printed one hint, "Slow test file: tests/e2e/civil-cases.spec.ts (8.7m)": one test in that file visits every case page with a stored summary. No other warning.
+- `scripts/run-e2e.mjs` started its own dev server on a free port. No built site was served; the search tests build their Pagefind index in the test.
+- CI: `gh pr checks 70` reported no checks for this branch when this was recorded.
+- Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` and `tasks.md` files is the final head.
+- Task 7.4: the 5 tests of `tests/e2e/personnel-licensing.spec.ts` and the 4 tests of `tests/e2e/agency-roster-license.spec.ts` are counted in the 318 and passed; none was skipped.
+
 ## Open tasks and why — 2026-12-23
 
 - 4.6 and 4.8: the code they name is gone. Task 8.1 removed `disciplineCount`, `disciplineLinksByPersonnelId`, `personnelDisciplineCount`, the `disciplineLinks` query and the agency discipline total with its sentence. The roster filter and `data-adverse-action-count` read `public.site_assignment.person_adverse_action_count`. One part of 4.6 still has code: the roster shows a name without a link (`roster-name--inert`) when the person has no published `page_path` row. Task 4.6 removed that branch under the old loader, where every roster person had a page; removing it now would link to nothing. Owner decision needed: keep the branch, or close 4.6 and 4.8 as superseded by 8.1.

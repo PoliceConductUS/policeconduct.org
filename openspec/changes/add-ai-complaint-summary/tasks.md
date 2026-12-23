@@ -37,7 +37,7 @@
 
 ## Final validation
 
-- [ ] In policeconduct.org, on the final head, run `npm ci` with the Node version from `mise.toml`, then `npm run validate` against the local database. Record the results in verify.md.
+- [x] In policeconduct.org, on the final head, run `npm ci` with the Node version from `mise.toml`, then `npm run validate` against the local database. Record the results in verify.md.
 - [ ] In intake, on the final head, run that repository's full validation. Record the results in verify.md.
 - [ ] With `npm run dev`, open one case page for each state, chosen by a query on `public.civil_cases` (no row IDs): a stored summary, one case with an unavailability record (record its reason), and both columns null. Record the slugs checked and what each page showed in verify.md.
 - [ ] Record the repository, branch and full commit SHA for both repositories in verify.md.

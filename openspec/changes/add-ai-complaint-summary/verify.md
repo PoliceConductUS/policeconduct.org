@@ -25,4 +25,15 @@ Branch `personnel-section-order` (policeconduct.org).
 
 Pending task "Final validation" in tasks.md. When it is done, record here, for both repositories (policeconduct.org and intake): repository, branch, full commit SHA, Node version from `mise.toml`, the `npm ci` lockfile check, the full validation command for that repository (`npm run validate` in policeconduct.org), its exit code, each stage outcome, test counts, skipped tests with their reason, and the warning dispositions.
 
+policeconduct.org run, 2026-12-23. The website tasks blocked on intake are still open; their code is not written, so this run does not cover it. The intake run, the three case-page checks and the two-repository SHA record are not done.
+
+- Head `84c7218a72e2dfb0fc25b672798f1b79351e59cb`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0. No migration was applied; the shared local database was used as it was.
+- Command: `mise exec -- npm run validate`, one command. Exit 0.
+- Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types` (390 files, 0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1657 files, 0 findings).
+- Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0; `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects` 141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0; `test:personal-data` 16/0/0; `test:data` 46/0/0; `test:coverage` 59/0/0; `test:e2e` 318 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0; `test:audit` 16/0/0.
+- Warnings: 63 Astro dev-server router warnings ("no matching static path was found") from e2e tests that request a path with no page on purpose; expected (owner, 2026-12-22). Two `console.error` lines come from tests that mock a failed form submission and a failed confirmation email. Playwright printed one hint, "Slow test file: tests/e2e/civil-cases.spec.ts (8.7m)": one test in that file visits every case page with a stored summary. No other warning.
+- `scripts/run-e2e.mjs` started its own dev server on a free port. No built site was served; the search tests build their Pagefind index in the test.
+- CI: `gh pr checks 70` reported no checks for this branch when this was recorded.
+- Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` and `tasks.md` files is the final head.
+
 Real source content stays private in the retained intake workspace.

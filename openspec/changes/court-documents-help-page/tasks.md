@@ -13,4 +13,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 `npm run validate`, the e2e tests of 1.5 and `npx openspec validate court-documents-help-page --strict` on the final commit. `verify.md` records the commit, the commands, their exit codes and test counts.
+- [x] 2.1 `npm run validate`, the e2e tests of 1.5 and `npx openspec validate court-documents-help-page --strict` on the final commit. `verify.md` records the commit, the commands, their exit codes and test counts.

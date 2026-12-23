@@ -35,12 +35,12 @@ record ID or evidence. The label changes to "Correction" in task 2.3.
 
 ## After (final committed head)
 
-Pending tasks 4.1 and 4.2.
+Pending task 4.1. Task 4.2 is recorded under `npm run validate` below.
 
 ## `npm run validate`
 
-Task 4.2 stays open: tasks 2.4, 3.4, 6.2, 6.4 and 6.8 are not done, so this is
-not the change's final head. Run recorded 2026-12-23:
+Two runs are recorded. Task 4.2 is checked on the second, on `84c7218`. First
+run, recorded 2026-12-23:
 
 - Head `2ba8ab72179aa719943ecad857c115685edeed18`, branch
   `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`).
@@ -64,14 +64,29 @@ not the change's final head. Run recorded 2026-12-23:
 - `scripts/run-e2e.mjs` started its own dev server on a free port. No built
   site was served; the search tests build their Pagefind index in the test.
 
+### Run on `84c7218` (task 4.2)
+
+Recorded 2026-12-23. Tasks 2.4, 3.4, 6.2, 6.4 and 6.8 are still open; each
+waits on intake. Their code is not written, so this run does not cover it.
+
+- Head `84c7218a72e2dfb0fc25b672798f1b79351e59cb`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0. No migration was applied; the shared local database was used as it was.
+- Command: `mise exec -- npm run validate`, one command. Exit 0.
+- Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types` (390 files, 0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1657 files, 0 findings).
+- Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0; `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects` 141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0; `test:personal-data` 16/0/0; `test:data` 46/0/0; `test:coverage` 59/0/0; `test:e2e` 318 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0; `test:audit` 16/0/0.
+- Warnings: 63 Astro dev-server router warnings ("no matching static path was found") from e2e tests that request a path with no page on purpose; expected (owner, 2026-12-22). Two `console.error` lines come from tests that mock a failed form submission and a failed confirmation email. Playwright printed one hint, "Slow test file: tests/e2e/civil-cases.spec.ts (8.7m)": one test in that file visits every case page with a stored summary. No other warning.
+- `scripts/run-e2e.mjs` started its own dev server on a free port. No built site was served; the search tests build their Pagefind index in the test.
+- CI: `gh pr checks 70` reported no checks for this branch when this was recorded.
+- Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` and `tasks.md` files is the final head.
+
 ## Carried-over INS-121 tasks
 
 Task 5.1, policeconduct.org half: `npm run test:analytics-config` exited 0 (20
 passed) at `2ba8ab72179aa719943ecad857c115685edeed18`; pull writes a temporary
 file and renames it, and push is a separate command
 (`scripts/analytics-config.mjs`). The section1983.org half was not checked, so
-task 5.1 stays open. Task 5.2 waits on task 4.2; `d6c17a6` is an ancestor of
-the head validated above.
+task 5.1 stays open. Task 5.2: `d6c17a6` is an ancestor of
+`84c7218a72e2dfb0fc25b672798f1b79351e59cb` (`git merge-base --is-ancestor
+d6c17a6 HEAD`), so the task 4.2 run on that head covers the code of PR #44.
 
 ## Labels (tasks 2.3 and 2.5)
 

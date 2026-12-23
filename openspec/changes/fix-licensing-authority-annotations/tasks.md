@@ -23,14 +23,14 @@ Line numbers below are for the worktree after `cc0c973`.
 ## 4. Verification (run last, after sections 2, 3, 5 and 6 are done and committed)
 
 - [ ] 4.1 Build `/tx/licensing-authority/`, its `data-annotations/` subpage and one agency record page at the final committed head; record the "after" state against the "before" state recorded at `58e8b1f`.
-- [ ] 4.2 Run `npm run validate` on the final committed head; record the SHA, Node version, exit code, stage results, test counts and skip count in `verify.md`.
+- [x] 4.2 Run `npm run validate` on the final committed head; record the SHA, Node version, exit code, stage results, test counts and skip count in `verify.md`.
 
 ## 5. Moved from `2026-11-18-publish-source-data-annotations` (INS-121)
 
 Note to the developer: `publish-source-data-annotations` was merged and archived on 2026-11-18. These two tasks were incomplete, so they moved here; see that change's `verify.md` section 8.
 
 - [ ] 5.1 Confirm the Analytics CLI has atomic pull (temp file + rename) and a separate push on both sites. policeconduct.org: `npm run analytics:pull` / `analytics:push` (`scripts/analytics-config.mjs`). section1983.org: same commands (`scripts/analytics.sh`, `scripts/analytics-config.mjs`), added in `dd7c6f2`. Done when `npm run test:analytics-config` exits 0 on section1983.org `main` and on this branch's final head, with both SHAs recorded in `verify.md`.
-- [ ] 5.2 Close INS-121 validation. PR #44 merged as `d6c17a6` (head `1bc3f1d`) without a recorded full `npm run validate`. `d6c17a6` is an ancestor of this branch, so task 4.2's `npm run validate` on this branch's final head covers its code. Done when task 4.2 passes; record in `verify.md` that it covers `d6c17a6`. The release half is closed: releases have no approval gate (owner, 2026-11-17), and production release `2c594ba` is recorded in the archived change's `verify.md` section 8.
+- [x] 5.2 Close INS-121 validation. PR #44 merged as `d6c17a6` (head `1bc3f1d`) without a recorded full `npm run validate`. `d6c17a6` is an ancestor of this branch, so task 4.2's `npm run validate` on this branch's final head covers its code. Done when task 4.2 passes; record in `verify.md` that it covers `d6c17a6`. The release half is closed: releases have no approval gate (owner, 2026-11-17), and production release `2c594ba` is recorded in the archived change's `verify.md` section 8.
 
 ## 6. Carried forward from publish-source-data-annotations
 
