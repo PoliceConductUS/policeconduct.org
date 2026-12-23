@@ -15,7 +15,9 @@ function required(value: unknown, field: string): string {
 
 // An annotation attaches to one row (site_annotation.entity_kind and
 // entity_id). Its link is that row's own page: the page_path row of the
-// matching page_type, and only when it is published.
+// matching page_type, and only when it is published. A licensing authority's
+// page lists no annotations, so its annotations link to the data-annotations
+// page under it.
 const attachedPageSql = `
   select a.id, a.field, a.value, a.type, a.message, a.source_namespace, a.source_record_id, a.replacement_value, a.evidence, s.entity_kind, s.entity_id, p.path as record_url, l.label as record_label
   from public.site_annotation s
@@ -58,11 +60,15 @@ export async function collectDataAnnotations(
     seen.add(id);
     const annotation = annotationFromRecord(row);
     const kind = required(row.entity_kind, "entity_kind");
+    const pagePath = (row.record_url as string | null) ?? null;
     entries.push({
       ...annotation,
       canonical_id: required(row.entity_id, "entity_id"),
       entity_kind: kind,
-      record_url: (row.record_url as string | null) ?? null,
+      record_url:
+        kind === "LicensingAuthority" && pagePath !== null
+          ? `${pagePath}data-annotations/`
+          : pagePath,
       record_label: annotationRecordLabel({
         ...annotation,
         record_label: required(row.record_label, "record_label"),

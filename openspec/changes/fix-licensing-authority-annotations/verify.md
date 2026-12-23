@@ -50,7 +50,39 @@ note that task 4.2 covers `d6c17a6`.
 
 ## Labels (tasks 2.3 and 2.5)
 
-Pending: the two grep commands and their empty output.
+Checked 2026-12-23 on branch `personnel-section-order`.
+
+- `grep -rn "Our warning\|Our correction" src tests`: no output (exit 1).
+- `grep -rni "data notes\|notes and downloads" src tests`: no output (exit 1).
+- Task 2.3 was already in the code: `annotationNoteLabel` returned "Warning",
+  "Data error" and "Correction" before this work. The new unit test
+  "annotation labels come from the stored type" passed on its first run. The
+  e2e test for `excluded_records` now also checks that the region holds no
+  `excluded_records` and no `509914` text.
+- Task 2.5: the e2e tests "active native annotations render in the public
+  index and CSV", "record-page excluded_records annotations ..." and the two
+  authority tests failed on the old labels, then passed after the change. The
+  central `/data-annotations/` page title, heading and breadcrumb also say
+  "Data annotations", so the grep finds nothing.
+
+## Authority links and CSV (tasks 3.3, 3.5, 6.1)
+
+- The code that tasks 3.3 and 6.1 name by line was replaced in PR #58:
+  `resolveOwner` and `parent` no longer exist, and `collectDataAnnotations`
+  reads `record_url` from the published `public.page_path` row of the record.
+  Task 3.3 is done in `collectDataAnnotations`: an entry whose `entity_kind` is
+  `LicensingAuthority` gets that path followed by `data-annotations/`.
+- The test "record_url is set only for an attachment row with a published
+  page" (added in PR #58) expected the authority page path; it now expects the
+  authority's data-annotations path.
+- Tests seen failing first, then passing: unit "the annotation collector reads
+  site_annotation and page_path, not build_page_payload" and "CSV cells that
+  start with a formula character are exported as text"; e2e "licensing
+  authority pages list no annotations and link to their paginated
+  data-annotations page" and "authority data-annotations index lists only
+  annotations on that authority and exports them all".
+- `npm run test:annotations`: 19 passed, 0 failed.
+  `npm run test:e2e -- tests/e2e/data-annotations.spec.ts`: 16 passed.
 
 ## Annotation messages (task 2.4)
 

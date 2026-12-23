@@ -45,7 +45,7 @@
 - `agency`: [./agency/EGM.md](./agency/_EGM.md)
 - `civil-cases`: [./civil-cases/EGM.md](./civil-cases/_EGM.md)
 - `data-and-methods`: [./data-and-methods/EGM.md](./data-and-methods/_EGM.md) - static page `/data-and-methods/`.
-- `data-annotations`: [./data-annotations/EGM.md](./data-annotations/_EGM.md) - data notes index pages and their CSV export.
+- `data-annotations`: [./data-annotations/EGM.md](./data-annotations/_EGM.md) - data annotations index pages and their CSV export.
 - `donate`: [./donate/EGM.md](./donate/_EGM.md) - donation page with Stripe links and a frequency switch.
 - `federal`: [./federal/EGM.md](./federal/_EGM.md)
 - `find-records`: [./find-records/EGM.md](./find-records/_EGM.md) - record finder page and its JSON data endpoint.

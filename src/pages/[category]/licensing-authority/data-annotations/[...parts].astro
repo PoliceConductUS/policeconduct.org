@@ -36,8 +36,8 @@ const base = `${authority.statePath}licensing-authority/data-annotations/`;
 <PageShell
   robots="noindex,follow"
   searchable={false}
-  title={`${authority.name}: data notes`}
-  heading={`${authority.name}: data notes`}
+  title={`${authority.name}: data annotations`}
+  heading={`${authority.name}: data annotations`}
   pagePath={annotationHref(base, view.parts)}
   canonicalUrl={annotationHref(base, view.parts)}
   breadcrumbs={[
@@ -46,7 +46,7 @@ const base = `${authority.statePath}licensing-authority/data-annotations/`;
       href: authority.statePagePath ?? undefined,
     },
     { label: authority.name, href: authority.path },
-    { label: "Data notes", current: true },
+    { label: "Data annotations", current: true },
   ]}
 >
   <DataAnnotationIndex

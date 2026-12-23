@@ -218,7 +218,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   error" and "Correction"; any other type is labeled "Correction".
   `[DataAnnotations.astro:parseAnnotations]`
   `[../lib/data/annotation-values.js:export function annotationNoteLabel(entry)]`
-- `RecordDataNotes`: prop `recordPath`; shows the data notes whose
+- `RecordDataNotes`: prop `recordPath`; shows the data annotations whose
   `record_url` equals `recordPath`. `[RecordDataNotes.astro:recordPath]`
 - `ReportDisclaimer`: no props; fixed text linking to
   `/legal-notice/terms-of-service`.

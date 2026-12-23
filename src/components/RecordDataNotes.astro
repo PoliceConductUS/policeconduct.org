@@ -12,7 +12,7 @@ const recordAnnotations = (await loadDataAnnotations()).filter(
 
 {recordAnnotations.length > 0 && (
   <section aria-label="Source data annotations" class="mt-4">
-    <h2>Data notes</h2>
+    <h2>Data annotations</h2>
     <DataAnnotations
       annotations={recordAnnotations.map(
         ({
