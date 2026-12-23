@@ -1319,6 +1319,8 @@ async function getRecaptchaClient() {
 
 const RiskAnalysis =
   recaptchaProtos.google.cloud.recaptchaenterprise.v1.RiskAnalysis;
+const TokenProperties =
+  recaptchaProtos.google.cloud.recaptchaenterprise.v1.TokenProperties;
 
 // The settings are a deploy fact, not a property of the request: a missing or
 // non-numeric one is a bug and throws, so the handler answers 500 and reports
@@ -1467,7 +1469,14 @@ async function verifyRecaptchaEnterprise(
       category: "policy",
       error: "Invalid reCAPTCHA token.",
       details: {
-        invalidReason: result?.tokenProperties?.invalidReason ?? null,
+        invalidReason:
+          result?.tokenProperties?.invalidReason === undefined ||
+          result?.tokenProperties?.invalidReason === null
+            ? null
+            : enumName(
+                TokenProperties.InvalidReason,
+                result.tokenProperties.invalidReason,
+              ),
       },
     };
   }
@@ -1486,6 +1495,7 @@ async function verifyRecaptchaEnterprise(
 
   const score = Number(result?.riskAnalysis?.score ?? 0);
   if (!Number.isFinite(score) || score < minimumScore) {
+    const reasons = reasonNames(result.riskAnalysis);
     return {
       ok: false,
       category: "policy",
@@ -1493,9 +1503,7 @@ async function verifyRecaptchaEnterprise(
       details: {
         score,
         minimumScore,
-        ...(reasonNames(result.riskAnalysis)
-          ? { reasons: reasonNames(result.riskAnalysis) }
-          : {}),
+        ...(reasons ? { reasons } : {}),
       },
     };
   }

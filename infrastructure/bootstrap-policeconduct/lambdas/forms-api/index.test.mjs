@@ -1955,7 +1955,8 @@ function mockAssessment(t, result) {
   );
 }
 
-function assessmentSubmitEvent({ token = SECRET_TOKEN } = {}) {
+function assessmentSubmitEvent(options = {}) {
+  const token = "token" in options ? options.token : SECRET_TOKEN;
   return apiEvent({
     method: "POST",
     path: "/api/forms/submit",
@@ -2170,6 +2171,27 @@ for (const [label, assessment, token, expected] of [
       level: "info",
       category: "policy",
       error: "Missing reCAPTCHA token.",
+    },
+  ],
+  [
+    "an absent token field",
+    null,
+    undefined,
+    {
+      level: "info",
+      category: "policy",
+      error: "Missing reCAPTCHA token.",
+    },
+  ],
+  [
+    "an invalid token with an enum-number reason",
+    { tokenProperties: { valid: false, invalidReason: 3 } },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "Invalid reCAPTCHA token.",
+      details: { invalidReason: "EXPIRED" },
     },
   ],
   [

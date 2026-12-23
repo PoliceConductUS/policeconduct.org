@@ -31,7 +31,7 @@ The `recaptcha` keys MUST come from the assessment as the code used it: `score`,
 #### Scenario: Verdict reasons and challenge
 
 - **WHEN** the assessment has `riskAnalysis.extendedVerdictReasons` and `riskAnalysis.challenge`
-- **THEN** both are stored as returned
+- **THEN** `extendedVerdictReasons` is stored as returned and `challenge` is stored as its enum name
 
 #### Scenario: Reason numbers
 
@@ -116,15 +116,6 @@ Apart from missing configuration and a non-numeric minimum score, the reCAPTCHA 
 
 - **WHEN** a request is rejected for any reCAPTCHA reason other than missing configuration or a non-numeric minimum score
 - **THEN** the status code and response body are the same as before this change
-
-### Requirement: No new infrastructure or dependencies
-
-The change MUST reuse the existing S3 submission write, console logging and Sentry reporting, and MUST NOT add infrastructure, Terraform variables or dependencies.
-
-#### Scenario: Same deploy
-
-- **WHEN** the change is deployed
-- **THEN** it ships through the existing `infrastructure/bootstrap-policeconduct` apply with no new resource, variable or package
 
 ### Requirement: Earlier submissions stay valid
 
