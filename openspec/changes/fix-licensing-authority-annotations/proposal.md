@@ -47,8 +47,10 @@ intake will add 494 more (163 Texas, 270 Oregon, 61 Minnesota).
   only; labels follow the type and messages come from message codes;
   annotations whose record is a licensing authority link to, and are listed
   on, its data-annotations page; an authority's page lists exactly the
-  annotations intake attaches to it, read from `site_annotation`; records
-  whose own page has no published `page_path` row have no link.
+  annotations intake attaches to it, read from `site_annotation`; each
+  annotation's link is the `record_url` intake stores in `site_annotation`,
+  shown as stored; records whose own page has no published `page_path` row
+  have no link.
 - `entity-page-chrome`: the "Homepage clearly identifies independent
   ownership" requirement is removed (moved).
 - `home-introduction-video`: the same requirement is added, text unchanged.

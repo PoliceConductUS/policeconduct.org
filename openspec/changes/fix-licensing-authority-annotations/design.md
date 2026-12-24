@@ -48,14 +48,16 @@ is `LicensingAuthority` and whose `canonical_id` is the authority's ID (task
 3.4). The site reads no other fact and never picks an authority from a source
 namespace.
 
-Where an annotation links (`record_url`): the page of the record the
-annotation's subject resolves to through the `parent` foreign keys. Task 3.3
-changes the `LicensingAuthority` owner URL to the authority's
-`licensing-authority/data-annotations/` page, because the authority page no
-longer lists annotations. `AuthorityLicense` reaches that owner through its
-`licensing_authority_id` foreign key. Records whose own page has no published `page_path` row (an agency, a
-location or a person) have no link and stay in the
-central index and CSV (`2445cd6`, `cc0c973`).
+Where an annotation links (`record_url`): intake decides and stores it
+(owner, 2026-12-23: "Code moves to intake"). `public.site_annotation.record_url`
+is the page of the record the annotation is attached to; for a licensing
+authority it is the authority's `licensing-authority/data-annotations/` page,
+because the authority page no longer lists annotations (intake migration
+`20261223020000_site_annotation_record_url.sql`). The site shows that path as
+stored: `collectDataAnnotations` reads the column, joins no `page_path` row
+and appends nothing. A record whose own page has no published `page_path` row
+(an agency, a location or a person) has a null `record_url`, so no link, and
+stays in the central index and CSV (`2445cd6`, `cc0c973`).
 
 Annotations about a person: intake attaches them to the person (D11). They
 show on the person's page when it has a published `page_path` row, and in the
@@ -71,9 +73,9 @@ this change's deltas.
 
 - 6.1 implements "Complete filtered CSV download" (main spec): one prefix step
   in `annotationsCsv` before `quote`.
-- 6.2 needs no code: an agency annotation's `record_url` is the `path` of the
-  agency's published `page_path` row, so the site builds no agency URL that
-  could differ from it.
+- 6.2 needs no code: an agency annotation's `record_url` is the stored
+  `site_annotation.record_url`, which intake takes from the agency's published
+  `page_path` row, so the site builds no agency URL that could differ from it.
 - 6.3 memoizes `annotationPages`, with no change in output.
 - 6.4 regenerates the contract from intake; the site has no owner lookup to
   keep in step with it.

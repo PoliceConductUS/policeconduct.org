@@ -14,28 +14,12 @@ function required(value: unknown, field: string): string {
 }
 
 // An annotation attaches to one row (site_annotation.entity_kind and
-// entity_id). Its link is that row's own page: the page_path row of the
-// matching page_type, and only when it is published. A licensing authority's
-// page lists no annotations, so its annotations link to the data-annotations
-// page under it.
+// entity_id). Its link is site_annotation.record_url: the page intake names
+// for that row, or null when the row has no published page.
 const attachedPageSql = `
-  select a.id, a.field, a.value, a.type, a.message, a.source_namespace, a.source_record_id, a.replacement_value, a.evidence, s.entity_kind, s.entity_id, p.path as record_url, l.label as record_label
+  select a.id, a.field, a.value, a.type, a.message, a.source_namespace, a.source_record_id, a.replacement_value, a.evidence, s.entity_kind, s.entity_id, s.record_url, l.label as record_label
   from public.site_annotation s
   join public.data_annotation a on a.id = s.data_annotation_id
-  left join (values
-    ('Agency', 'agency'),
-    ('CivilCase', 'civil_case'),
-    ('FederalAgency', 'federal_agency'),
-    ('LicensingAuthority', 'licensing_authority'),
-    ('LocationPath', 'location'),
-    ('Personnel', 'personnel'),
-    ('Review', 'report')
-  ) as page_type(entity_kind, page_type) on page_type.entity_kind = s.entity_kind
-  left join public.page_path p
-    on p.entity_kind = s.entity_kind
-    and p.entity_id = s.entity_id
-    and p.page_type = page_type.page_type
-    and p.status = 'published'
   left join (
     select 'Agency' as entity_kind, id as entity_id, name as label from public.agency
     union all select 'CivilCase', id, title from public.civil_cases
@@ -59,16 +43,11 @@ export async function collectDataAnnotations(
       throw new Error(`Annotation ${id} has more than one page.`);
     seen.add(id);
     const annotation = annotationFromRecord(row);
-    const kind = required(row.entity_kind, "entity_kind");
-    const pagePath = (row.record_url as string | null) ?? null;
     entries.push({
       ...annotation,
       canonical_id: required(row.entity_id, "entity_id"),
-      entity_kind: kind,
-      record_url:
-        kind === "LicensingAuthority" && pagePath !== null
-          ? `${pagePath}data-annotations/`
-          : pagePath,
+      entity_kind: required(row.entity_kind, "entity_kind"),
+      record_url: (row.record_url as string | null) ?? null,
       record_label: annotationRecordLabel({
         ...annotation,
         record_label: required(row.record_label, "record_label"),

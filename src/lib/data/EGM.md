@@ -215,8 +215,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadDataAnnotations()` returns the result of `collectDataAnnotations` run through `withDb`. [data-annotations.ts:export function loadDataAnnotations()]
 - `collectDataAnnotations` runs one query that joins `public.site_annotation` to `public.data_annotation` on the annotation id. It returns one entry per `site_annotation` row, ordered by annotation id. [data-annotations.ts:from public.site_annotation s]
 - The same query reads each owner's label from its own table: `agency.name`, `civil_cases.title`, `federal_agency.name`, `licensing_authority.name`, `location_path.display_name`, the joined `personnel` name parts, or `reviews.title`. [data-annotations.ts:union all select 'Review', id, title from public.reviews]
-- `record_url` is the `path` of the `public.page_path` row whose `entity_kind` and `entity_id` equal the annotation's `site_annotation` values, whose `page_type` is that kind's own page type (`agency`, `civil_case`, `federal_agency`, `licensing_authority`, `location`, `personnel` or `report`), and whose `status` is `published`. With no such row it is `null`. [data-annotations.ts:and p.status = 'published']
-- For an annotation whose `entity_kind` is `LicensingAuthority`, `record_url` is that path followed by `data-annotations/`, because the authority's page lists no annotations. [data-annotations.ts:`${pagePath}data-annotations/`]
+- `record_url` is `public.site_annotation.record_url` as stored: the page intake names for the annotation's attachment row, or `null` when that row has no published page. For a licensing authority intake stores the `data-annotations/` page under the authority's page. The site builds no annotation link and reads no `page_path` row for it. [data-annotations.ts:s.record_url, l.label as record_label]
 
 ### federal-agencies.ts
 
@@ -491,7 +490,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Throws `Annotation owner requires {field}.` for a blank `id`, `entity_kind`, `entity_id` or `record_label`. [data-annotations.ts:Annotation owner requires]
 - Throws `Annotation {id} has more than one page.` when the query returns the same annotation twice. [data-annotations.ts:has more than one page]
-- An annotation whose attachment row has no published page of its own keeps `record_url` `null` and its `record_label`; it is listed in the index without a link. [data-annotations.ts:const pagePath = (row.record_url as string | null) ?? null;]
+- An annotation whose attachment row has no published page of its own keeps `record_url` `null` and its `record_label`; it is listed in the index without a link. [data-annotations.ts:record_url: (row.record_url as string | null) ?? null,]
 - Entries are sorted by `source_namespace`, `entity_kind`, `canonical_id`, `field`, `type`, `source_record_id`, `message` in code-unit order. [data-annotations.ts:].join("\u0000")]
 - `source_provider` is the annotation's `source_namespace`. [data-annotations.ts:source_provider: annotation.source_namespace]
 

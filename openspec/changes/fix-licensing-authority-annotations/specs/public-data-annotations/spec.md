@@ -101,6 +101,12 @@ Each licensing-authority page SHALL link to a paginated annotations subpage list
 - **WHEN** an annotation's record is a licensing authority, or an authority license whose `licensing_authority_id` names that authority
 - **THEN** its index entry and CSV `record_url` SHALL be that authority's `licensing-authority/data-annotations/` page
 
+#### Scenario: The site shows the stored link
+
+- **WHEN** `public.site_annotation` holds a `record_url` for an annotation
+- **THEN** the index entry and CSV SHALL carry that `record_url` unchanged
+- **AND** the site SHALL NOT build an annotation link from a page path, a record kind or a suffix
+
 ### Requirement: Annotations attach to one licensing authority
 
 An annotation is attached to a licensing authority when `public.site_annotation` gives it `entity_kind` `LicensingAuthority` and that authority's ID as `entity_id`. Intake decides and stores the attachment (intake change `supply-site-display-data`, design D11). An authority's subpage SHALL list every annotation attached to it and no other annotation. The site SHALL read only that stored attachment.

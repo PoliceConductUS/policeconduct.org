@@ -347,7 +347,7 @@ test("reference values and internal evidence identifiers are absent from public 
   assert.ok(!csv.includes("canonical_id"));
 });
 
-test("the annotation collector reads site_annotation and page_path, not build_page_payload", async () => {
+test("the annotation collector reads record_url from site_annotation and builds no link", async () => {
   const { collectDataAnnotations } =
     await import("../../src/lib/data/data-annotations.ts");
   const statements = [];
@@ -373,7 +373,11 @@ test("the annotation collector reads site_annotation and page_path, not build_pa
         rows: [
           row("a", "Agency", null),
           row("p", "Personnel", "/personnel/x/"),
-          row("l", "LicensingAuthority", "/tx/licensing-authority/"),
+          row(
+            "l",
+            "LicensingAuthority",
+            "/tx/licensing-authority/data-annotations/",
+          ),
           row("u", "LicensingAuthority", null),
         ],
       };
@@ -382,10 +386,8 @@ test("the annotation collector reads site_annotation and page_path, not build_pa
   const entries = await collectDataAnnotations(client);
   assert.equal(statements.length, 1);
   assert.match(statements[0], /public\.site_annotation/);
-  assert.match(statements[0], /public\.page_path/);
-  assert.match(statements[0], /p\.page_type = /);
-  assert.match(statements[0], /p\.status = 'published'/);
-  assert.doesNotMatch(statements[0], /build_page_payload/);
+  assert.match(statements[0], /s\.record_url/);
+  assert.doesNotMatch(statements[0], /page_path|page_type|build_page_payload/);
   assert.deepEqual(
     entries.map((entry) => [entry.source_record_id, entry.record_url]),
     [
