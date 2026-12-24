@@ -22,12 +22,20 @@ Commit `1b7f7f2` on branch `personnel-section-order` (2026-12-23).
 
 ## Close-out evidence (task 3)
 
-- PR and final head SHA:
-- CodeQL run and conclusion; alert #2 state:
-- Personal Data Scan and Code Coverage runs and conclusions:
-- Copilot Setup Steps `workflow_dispatch` run and conclusion:
-- `mise exec -- npm run validate`: exit code, counts for each suite, skips:
-- Workflow list and the no-build/no-publish check (task 3.6, checked on branch `personnel-section-order` at `d9d1b5c`, 2026-12-23; `ls .github/workflows/` lists five files):
+- PR and final head SHA (task 3.1): PR #70, https://github.com/PoliceConductUS/policeconduct.org/pull/70, branch `personnel-section-order`. Tasks 2.1, 2.2 and 2.4 are commit `1b7f7f2`. Validated head `5ff27cece401d356bb9df5b79db07b280c83eb2a` (2026-12-23). The task first named `ddl-openspec` and PR #58; PR #58 merged on 2026-12-17 without these commits, so the task text was corrected under the owner's ruling of 2026-12-23 ("fix design drift").
+- CodeQL run and conclusion; alert #2 state (task 3.2, open): no CodeQL run exists for PR #70, because `codeql.yml` runs for pull requests to `main`, pushes to `main` and a weekly schedule, and PR #70's base is `release-e79d54c-evidence`. State on 2026-12-23, for reference only: the GitHub API reports alert #2 (`js/incomplete-hostname-regexp`, `scripts/audit-seo.mjs`) as `open`, with its most recent instance on `refs/heads/main` marked `fixed`; the other open alert is #1 (`js/polynomial-redos`, `infrastructure/bootstrap-policeconduct/lambdas/forms-api/index.mjs`), which is in none of the files this task names. The latest CodeQL run on `main` (`e79d54c4`, schedule) concluded `success`: https://github.com/PoliceConductUS/policeconduct.org/actions/runs/50798077762.
+- Personal Data Scan and Code Coverage runs and conclusions (task 3.3, open): neither ran for PR #70, for the same reason; both run for pull requests to `main` and pushes to `main`.
+- Copilot Setup Steps `workflow_dispatch` run and conclusion (task 3.4, open): not started.
+- `mise exec -- npm run validate` (task 3.5), 2026-12-23. The task first said "against a built and served Pagefind index"; `scripts/run-e2e.mjs` serves no built site, so the task, `plan.md`, the README merge checklist and the one clause of AGENTS.md "Validation Expectations" were corrected under the owner's ruling of 2026-12-23.
+  - Head `5ff27cece401d356bb9df5b79db07b280c83eb2a`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0; `npm ls` exits 0. No migration was applied; the shared local database was used as it was.
+  - Command: `mise exec -- npm run validate`, one command. Exit 0.
+  - Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types` (395 files, 0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1663 files, 0 findings).
+  - Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0; `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects` 141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0; `test:personal-data` 16/0/0; `test:data` 52/0/0; `test:coverage` 59/0/0; `test:e2e` 319 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0; `test:audit` 16/0/0.
+  - Warnings: 63 Astro dev-server router warnings ("no matching static path was found") from e2e tests that request a path with no page on purpose; expected (owner, 2026-12-22). Two `console.error` lines come from tests that mock a failed form submission and a failed confirmation email. Playwright printed one hint, "Slow test file: tests/e2e/civil-cases.spec.ts (9.3m)": one test in that file visits every case page with a stored summary. No other warning.
+  - `scripts/run-e2e.mjs` started its own dev server on a free port. No built site was served; the 15 tests of `tests/e2e/site-search.spec.ts` ran and passed, and the masthead tests build their Pagefind index in the test.
+  - CI: `gh pr checks 70` reported no checks. PR #70's base is `release-e79d54c-evidence`, and the CodeQL, Personal Data Scan and Code Coverage workflows run only for pull requests to `main` and pushes to `main`.
+  - Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` files is the final head.
+- Workflow list and the no-build/no-publish check (task 3.6, checked on branch `personnel-section-order` at `d9d1b5c`, 2026-12-23, and unchanged at `5ff27ce`: `git diff --stat d9d1b5c 5ff27ce -- .github` is empty; `ls .github/workflows/` lists five files):
   - `cleanup-preview.yml` (on `pull_request` `closed`): assumes the preview AWS role and runs `node scripts/cleanup-preview.mjs`, which deletes the closed PR's `pr-<N>/` folder from the preview bucket (`aws s3 rm --recursive`) and invalidates the preview CloudFront distribution. This is the one allowed write.
   - `codeql.yml`: CodeQL `init` and `analyze` only.
   - `copilot-setup-steps.yml`: `npm ci` and `npx playwright install --with-deps`.

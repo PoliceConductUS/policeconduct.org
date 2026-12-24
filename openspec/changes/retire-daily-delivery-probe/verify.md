@@ -37,6 +37,17 @@ Made on the stack's leaf branch, not on a child of `ddl-openspec`: PR #58 merged
 - Also fixed, found by the citation check: `infrastructure/EGM.md` said `intake-workspace` keeps local state and cited text that is no longer in its README; it now cites `intake-workspace/backend.tf`.
 - Not done when this was recorded: the last section 2 task and sections 3 and 4. The last section 2 task named a new child branch of `ddl-openspec`; under the owner's ruling of 2026-12-23 ("fix design drift") it now names branch `personnel-section-order` and PR #70, where the edits are. Its `npm run validate` record is below. The merge is the owner's.
 
+## `npm run validate` on the pull request head (section 2, 2026-12-23)
+
+- Head `5ff27cece401d356bb9df5b79db07b280c83eb2a`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0; `npm ls` exits 0. No migration was applied; the shared local database was used as it was.
+- Command: `mise exec -- npm run validate`, one command. Exit 0.
+- Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types` (395 files, 0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1663 files, 0 findings).
+- Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0; `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects` 141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0; `test:personal-data` 16/0/0; `test:data` 52/0/0; `test:coverage` 59/0/0; `test:e2e` 319 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0; `test:audit` 16/0/0.
+- Warnings: 63 Astro dev-server router warnings ("no matching static path was found") from e2e tests that request a path with no page on purpose; expected (owner, 2026-12-22). Two `console.error` lines come from tests that mock a failed form submission and a failed confirmation email. Playwright printed one hint, "Slow test file: tests/e2e/civil-cases.spec.ts (9.3m)": one test in that file visits every case page with a stored summary. No other warning.
+- `scripts/run-e2e.mjs` started its own dev server on a free port. No built site was served; the 15 tests of `tests/e2e/site-search.spec.ts` ran and passed, and the masthead tests build their Pagefind index in the test.
+- CI: `gh pr checks 70` reported no checks. PR #70's base is `release-e79d54c-evidence`, and the CodeQL, Personal Data Scan and Code Coverage workflows run only for pull requests to `main` and pushes to `main`.
+- Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` files is the final head.
+
 ## Pending
 
 The merge of PR #70, `verify_commands`, AWS not-found checks, bootstrap apply that deletes the probe's log group, forms API deploy check, preview submission, and `npm run validate` on the final head (tasks.md sections 2 to 4).

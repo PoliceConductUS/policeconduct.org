@@ -56,6 +56,7 @@ Owner, 2026-12-23: "design may have drifted, the goal is to bring the design inl
 - 5.5a stays open; it needs code. Its text said `.personnel-status-pill` is used only by the license card. The hero "Status" pill in `src/pages/personnel/[slug]/index.astro` uses the same class, and one `:global(.personnel-status-pill)` rule styles both. `design.md` "Status pill color" scopes the owner's decision (Q30) to license status pills, so the task now changes the license card pill only and requires `tests/e2e/employment-status.spec.ts` to pass unchanged. `design.md` no longer says the hero pill was removed.
 - 7.2 and 7.3 stay open; neither a full `npm run build` nor `npm run audit:a11y` has run. Their text now checks what task 8.1 left: the License history (`#license-history`), license action details ("Details" in `src/components/LicenseActionDetails.astro`), no Discipline section, and the roster's `data-adverse-action-count` with the "With adverse actions" filter.
 - 7.1 and 7.4 were already checked; their Phase 2 clauses no longer name 4.3b or 4.7.
+- `mise exec -- npm run validate` on `5ff27cece401d356bb9df5b79db07b280c83eb2a` (the commit that holds these text changes), 2026-12-23: exit 0; `validate:openspec` 53 passed, 0 failed; `test:e2e` 319 passed, 0 failed, 0 skipped. The full record is in `openspec/changes/fix-pr-checks/verify.md`.
 
 ## Whole-change verification
 

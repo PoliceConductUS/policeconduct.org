@@ -67,3 +67,18 @@ Fill this section from a fresh run on the final head of the follow-up PR.
 - Not done here: `npm ci`, `npx supabase migration up`, the Google Signals
   apply, the GA Admin settings, CI for the final head, deployed checks and
   every section1983.org task.
+
+## Verification 2026-12-23, final head (Validation task)
+
+The Validation task named Node 26.13.1 and `npx supabase migration up`. `mise.toml` pins Node 26.15.1, and policeconduct.org holds no migrations (the schema is intake's), so the task text was corrected under the owner's ruling of 2026-12-23 ("fix design drift").
+
+- Head `5ff27cece401d356bb9df5b79db07b280c83eb2a`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0; `npm ls` exits 0. No migration was applied; the shared local database was used as it was.
+- Command: `mise exec -- npm run validate`, one command. Exit 0.
+- Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types` (395 files, 0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1663 files, 0 findings).
+- Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0; `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects` 141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0; `test:personal-data` 16/0/0; `test:data` 52/0/0; `test:coverage` 59/0/0; `test:e2e` 319 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0; `test:audit` 16/0/0.
+- Warnings: 63 Astro dev-server router warnings ("no matching static path was found") from e2e tests that request a path with no page on purpose; expected (owner, 2026-12-22). Two `console.error` lines come from tests that mock a failed form submission and a failed confirmation email. Playwright printed one hint, "Slow test file: tests/e2e/civil-cases.spec.ts (9.3m)": one test in that file visits every case page with a stored summary. No other warning.
+- `scripts/run-e2e.mjs` started its own dev server on a free port. No built site was served; the 15 tests of `tests/e2e/site-search.spec.ts` ran and passed, and the masthead tests build their Pagefind index in the test.
+- CI: `gh pr checks 70` reported no checks. PR #70's base is `release-e79d54c-evidence`, and the CodeQL, Personal Data Scan and Code Coverage workflows run only for pull requests to `main` and pushes to `main`.
+- Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` files is the final head.
+- Consent e2e tests in `tests/e2e/analytics.spec.mjs` ran in this run and passed.
+- Still open: CI for PR #70's final head (it runs once the pull request targets `main`), the Google Signals apply, the GA Admin settings, the deployed checks and every section1983.org task.
