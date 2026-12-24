@@ -106,6 +106,8 @@ The link in the hero aside keeps `text-decoration: none`; it had no finding. `te
 
 **7.3, run; passed.** `mise exec -- npm run audit:a11y` on that build: exit 0, "Accessibility audit passed." It sampled 200 of 224,187 built routes; its browser blocks requests to other hosts. Of the sample, 134 routes are under `/personnel/`: 130 have a license card with its status pill, 122 a License history, 1 the first-8 disclosure, 132 the linked agency in the hero line, and none license action details. Gap for an owner decision, as before: no sampled route has license action details.
 
+- `mise exec -- npm run validate` on `e3ab609c`, 2026-12-24: exit 0; `test:e2e` 319 passed, 0 failed, 0 skipped; every other test stage 0 failed, 0 skipped. `dist/` and `.release/` hold the build of `03839768`; `e3ab609c` and this commit change only `tasks.md` and `verify.md`.
+
 ## Whole-change verification
 
 Not yet run. After tasks 5.5a, 7.2 and 7.3 are done and their tests pass, list each task 1.1-6.3, 7.1-7.4 and 8.1-8.2 here with the command run, its exit code and the test that covers it (tasks 1.x and 2.x shipped earlier; cite the `npm run validate` run on the final head as their evidence; tasks 4.3b, 4.6, 4.7 and 4.8 are superseded by 8.1), then record the Overall Decision from the bridge verify template (`openspec/schemas/superpowers-bridge/templates/verify.md`). Task 5.5b is dropped (owner, 2026-12-23) and gets no entry.
