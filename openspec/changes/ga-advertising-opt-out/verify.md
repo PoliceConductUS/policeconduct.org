@@ -82,3 +82,15 @@ The Validation task named Node 26.13.1 and `npx supabase migration up`. `mise.to
 - Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` files is the final head.
 - Consent e2e tests in `tests/e2e/analytics.spec.mjs` ran in this run and passed.
 - Still open: CI for PR #70's final head (it runs once the pull request targets `main`), the Google Signals apply, the GA Admin settings, the deployed checks and every section1983.org task.
+
+## Record of 2026-12-24: CI on PR #70
+
+PR #70 targets `main` since 2026-12-24, so its checks run. On head `1c082f8e1882b9d84e358dc5fc22fcb107dcd7ab`, `gh pr checks 70` lists seven checks, each `pass`:
+
+- CodeQL (`Analyze JavaScript/TypeScript`): `success`, https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51668455164. The `CodeQL` check reads "No new alerts in code changed by this pull request": https://github.com/PoliceConductUS/policeconduct.org/runs/159715013468.
+- CodeQL - Code Quality (`Analyze (javascript-typescript)`): `success`, https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51668449357.
+- Personal Data Scan (`Scan for personal data`): `success`, https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51668455090.
+- Code Coverage (`coverage-javascript`, `upload-coverage-javascript`): each `success`, https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51668455025.
+- Copilot Setup Steps (`copilot-setup-steps`): `success`, https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51668455030.
+
+This closes the "CI for PR #70's final head" item of the 2026-12-23 list above. Still open: the Google Signals apply, the GA Admin settings, the deployed checks and every section1983.org task.
