@@ -180,14 +180,12 @@ agency`, with no `page_path` join. Modify
 
 ## 6. Tests
 
-- [x] 6.1 Modify `tests/e2e/site-search.spec.ts`: build the test index with
-      `createIndex` from pages as the development server renders them. A
-      fixture helper chooses the pages by exact database path queries: a Texas
+- [ ] 6.1 Modify `tests/e2e/site-search.spec.ts`: build the test index with
+      `createIndex` from real built pages. Copy the HTML from `dist/` of the
+      pages chosen by exact database path queries in a fixture helper: a Texas
       agency, an agency outside Texas, a federal agency, a civil case linked to
-      a Texas agency, and a person profile. Fetch each page from the
-      development server that `npm run test:e2e` starts (`npm run validate`
-      builds no `dist/`), and serve the index to the browser at `/pagefind/`.
-      No hard-coded database row IDs. Add tests: (1) Texas
+      a Texas agency, and a person profile. Run the tests against the served
+      `/pagefind/`. No hard-coded database row IDs. Add tests: (1) Texas
       chosen, the outside agency is absent; (2) "All states", both agencies
       present; (3) Texas chosen, the federal page is absent; (4) Texas chosen,
       the civil-case page is present; (5) the person's name returns no
@@ -197,7 +195,12 @@ agency`, with no `page_path` join. Modify
       (8) with JavaScript disabled the state control is hidden and submit
       lands on `/find-records/`; (9) when the Pagefind module fails to load,
       the state control stays hidden and plain submit still works. Pass: all
-      pass against the index built in the test.
+      pass against the built and served Pagefind index. Not met as written on
+      2026-12-24: `npm run test:e2e` runs the search tests against a
+      development server with an index built inside the test; no automated run
+      serves the built site. `verify.md` ("Browser check against the built
+      site") records one manual browser run against the built `dist/`, served
+      on a loopback port.
 - [x] 6.2 Modify `tests/e2e/analytics.spec.mjs`: change the masthead fixtures
       from `/personnel/fixture-*` URLs to agency URLs; assert the payloads in
       design D4 for masthead and finder events, with and without a state;

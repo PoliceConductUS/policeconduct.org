@@ -15,4 +15,4 @@
    - 2.2 `.github/workflows/cleanup-preview.yml` comment.
    - 2.4 `infrastructure/README.md` lines 117-119.
    - 2.5 `openspec/changes/archive/2026-12-18-atomic-sha-deploys/tasks.md` task 4.1 Files list (`main.tf:331` comment check).
-7. Close out with tasks 3.1-3.8. The test plan is task 3.5 (full validate; the search tests build their Pagefind index inside the test), the workflow check in task 3.6, and `scripts/audit-seo-checks.test.mjs` from task 2.1.
+7. Close out with tasks 3.1-3.8. The test plan is task 3.5 (full validate with a served Pagefind index), the workflow check in task 3.6, and `scripts/audit-seo-checks.test.mjs` from task 2.1.
