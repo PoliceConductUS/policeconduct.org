@@ -61,4 +61,4 @@ Landing order: `import-arrest-records` must be on intake `main` and loaded into 
 
 A separate code change already removed the site-side matching (by source and months) from `src/lib/data/arrest-profiles.ts`. Today personnel pages show no beat map; agency maps use the agency's own row. Tasks 3.2 and 3.7 move both to the new views.
 
-This change modifies only "Agency arrest display is deferred" in `arrest-records`; `show-neighborhood-income` owns "Personnel profiles preserve current import count units", including the beat-map sentence. That change still names `arrest_profile.agency_arrest_profile_id` and must move to the new views too (tasks.md 3.8).
+This change modifies only "Agency arrest display is deferred" in `arrest-records`; `show-neighborhood-income` owns "Personnel profiles preserve current import count units", including the beat-map sentence. That change no longer uses `arrest_profile.agency_arrest_profile_id` (tasks.md 3.8).

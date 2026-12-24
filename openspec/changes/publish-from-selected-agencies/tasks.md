@@ -1,4 +1,4 @@
-Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intake plan Task 16 Step 2 leaves it (intake branch `site-data-from-intake` with intake's `publish-from-selected-agencies` change applied, the four `StateFilingPeriod` rows entered, then the gated reset). Task 8 also needs PR #99 tasks 2.1 and 2.8 (`administrative_area_kind`). This change runs no reset. Tasks 1 and 2 need no database. Each item is the plan task with the same number.
+Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intake plan Task 16 Step 2 leaves it (intake branch `site-data-from-intake` with intake's `publish-from-selected-agencies` change applied, the four `StateFilingPeriod` rows entered, then the gated reset). Task 8 needs nothing more from intake: area kind and plural stay in `src/lib/data/administrative-area-kind.ts` (`design.md` "Readers"). This change runs no reset. Tasks 1 and 2 need no database. Each item is the plan task with the same number.
 
 ## 1. Redirect check reads the page list
 
@@ -31,7 +31,7 @@ Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intak
 
 ## 8. Locations, topics, home and sitemap
 
-- [ ] 8.1 `src/lib/data/build-payloads.ts` reads the location views and `administrative_area_kind`; `civic-topic-records.ts` reads `site_civil_case_scope` by `scope_path`; `src/lib/sitemap-lastmod.js` reads `published` `page_path` rows; `src/lib/data/coverage.ts` paths read `page_path` and its placements join `reached_record`. Update `tests/e2e/civic-index.spec.ts` and `site-public-counts.spec.ts`.
+- [x] 8.1 `src/lib/data/build-payloads.ts` reads the location views (`site_location_page`, `site_topic_page`, `site_report_archive_page`, `site_report_archive_report`, `site_state_map`) and takes area kind and plural from `src/lib/data/administrative-area-kind.ts`, which reads the Census name in `location_path.display_name` (`design.md` "Readers"; the database has no `administrative_area_kind`); `civic-topic-records.ts` reads `site_civil_case_scope` by `scope_path`; `src/lib/sitemap-lastmod.js` reads `published` `page_path` rows; `src/lib/data/coverage.ts` paths read `page_path` and its placements join `reached_record`. Update `tests/e2e/civic-index.spec.ts` and `site-public-counts.spec.ts`.
 
 ## 9. Personnel pages
 
@@ -39,7 +39,7 @@ Prerequisite for tasks 3 to 13: the local database at `127.0.0.1:54322` as intak
 
 ## 10. Reports and civil cases
 
-- [ ] 10.1 `src/lib/report-detail.ts`, `src/lib/data/civil-litigation-detail.ts`, `loadCivilCaseList`, `src/pages/civil-cases/[slug]/index.astro` and `scripts/verify-report-titles.mjs` read PR #99's report and case views and `page_path`; the report summary loses its single-agency fields. Update `scripts/report-detail.test.mjs`, `tests/e2e/report-pages.spec.ts` and `civil-cases.spec.ts`.
+- [x] 10.1 `src/lib/report-detail.ts`, `src/lib/data/civil-litigation-detail.ts`, `loadCivilCaseList` and `src/pages/civil-cases/[slug]/index.astro` read PR #99's report and case views and `page_path`; the report summary loses its single-agency fields. `scripts/verify-report-titles.mjs` and its `verify:report-titles` script are deleted (PR #58): the script compared the title copied into `build_page_payload` with `reviews.title`, and the report page now reads `reviews.title` itself, so no copy is left to compare. Update `scripts/report-detail.test.mjs`, `tests/e2e/report-pages.spec.ts` and `civil-cases.spec.ts`.
 
 ## 11. Licensing authorities, then every loader e2e spec
 

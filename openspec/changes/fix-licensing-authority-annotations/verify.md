@@ -66,8 +66,9 @@ run, recorded 2026-12-23:
 
 ### Run on `84c7218` (task 4.2)
 
-Recorded 2026-12-23. Tasks 2.4, 3.4, 6.2, 6.4 and 6.8 are still open; each
-waits on intake. Their code is not written, so this run does not cover it.
+Recorded 2026-12-23. Tasks 2.4, 6.4 and 6.8 are still open; each waits on
+intake. Tasks 3.4 and 6.2 were open when this run was recorded and were closed
+later the same day (see "Design drift fixed").
 
 - Head `84c7218a72e2dfb0fc25b672798f1b79351e59cb`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0. No migration was applied; the shared local database was used as it was.
 - Command: `mise exec -- npm run validate`, one command. Exit 0.
@@ -83,8 +84,8 @@ waits on intake. Their code is not written, so this run does not cover it.
 Task 5.1, policeconduct.org half: `npm run test:analytics-config` exited 0 (20
 passed) at `2ba8ab72179aa719943ecad857c115685edeed18`; pull writes a temporary
 file and renames it, and push is a separate command
-(`scripts/analytics-config.mjs`). The section1983.org half was not checked, so
-task 5.1 stays open. Task 5.2: `d6c17a6` is an ancestor of
+(`scripts/analytics-config.mjs`). The section1983.org half is recorded under
+"Design drift fixed". Task 5.2: `d6c17a6` is an ancestor of
 `84c7218a72e2dfb0fc25b672798f1b79351e59cb` (`git merge-base --is-ancestor
 d6c17a6 HEAD`), so the task 4.2 run on that head covers the code of PR #44.
 
@@ -133,15 +134,14 @@ and intake's `supply-site-display-data` tasks 4.1 to 4.3 are open.
 
 ## Authority attachment (task 3.4)
 
-Blocked, checked 2026-12-23. `public.data_annotation.licensing_authority_id`
-exists, and it is set only on the 645 active annotations whose subject is a
-licensing authority (315, 268 and 62 for the three authorities). It is null on
-every active annotation about a person (`LicenseAction` 80, `PersonnelEducation`
-77, `Personnel` 75, `AgencyPersonnel` 65). Intake's `supply-site-display-data`
-task 4a.1 says the column is "set only when no person, agency or record is
-linked" (owner's attachment rule, D11), and task 4a.2 is open. The task's e2e
-condition needs at least one person annotation with the column set; none
-exists.
+Recorded as blocked earlier on 2026-12-23, because the task said every
+annotation about a person carries `licensing_authority_id`. That premise is
+gone; see "Design drift fixed" below. The counts recorded then still hold:
+`public.data_annotation.licensing_authority_id` is set only on the 645 active
+annotations attached to a licensing authority (315, 268 and 62 for the three
+authorities) and is null on every active annotation about a person
+(`LicenseAction` 80, `PersonnelEducation` 77, `Personnel` 75,
+`AgencyPersonnel` 65).
 
 ## Build cost (task 6.3)
 
@@ -182,3 +182,14 @@ The exception is resolved. The deprecated `node-domexception@1.0.0` is no
 longer installed: `package.json` overrides it with the local
 `native-domexception` package, and `dependency-runtime.test.mjs` checks that it
 is the runtime's own `DOMException`. No renewal is needed.
+
+## Design drift fixed (owner ruling, 2026-12-23)
+
+Owner, 2026-12-23: "design may have drifted, the goal is to bring the design inline with the current archatecture/implementation" and "fix design drift". Tasks 3.4, 3.5, 6.2, 6.3 and 6.4, `proposal.md`, `design.md` and the `public-data-annotations` delta now say what policeconduct.org does. No code changed. Task 3.3 and the text about where an authority's annotations link were left as they were; that rule is handled separately.
+
+- Task 3.4. The first text followed the owner's first decision of 2026-11-22 ("annotations about a person attach to the licensing authority"). Intake `supply-site-display-data` `design.md` D11 records that the owner replaced it the same day ("link annotations prefer attaching to humans - if no human is a linked record then agency, then licensing authority page only"), and intake's tasks 4a.1 and 4a.2 are checked as superseded (read on intake branch `owner-list-fixes`, `7a7e010`). `public.site_annotation` in the shared local database gives each active annotation one `entity_kind` and `entity_id`, with `LicensingAuthority` only when `data_annotation.licensing_authority_id` is set. `select s.entity_kind, count(*), count(a.licensing_authority_id) from public.site_annotation s join public.data_annotation a on a.id = s.data_annotation_id group by 1` returns `Agency` 143 and 0, `CivilCase` 1450 and 0, `LicensingAuthority` 645 and 645, `LocationPath` 4 and 0, `Personnel` 297 and 0. No row has a `licensing_authority_id` that differs from its `entity_id`. `collectDataAnnotations` reads `entity_kind` and `entity_id` from that view, and `authorityAnnotations` keeps the entries whose `entity_kind` is `LicensingAuthority` and whose `canonical_id` is the authority's ID. The unit test "authority views list only annotations whose record is that authority" and the e2e test "authority data-annotations index lists only annotations on that authority and exports them all" cover it; both passed in the run on `84c7218` above.
+- Task 3.5. Its last clause said the test selects the authority's entries with `authorityAnnotations`. The test selects them by `entity_kind` `LicensingAuthority` and `record_url`; the task now says so.
+- Task 6.2. PR #58 removed the `kind === "Agency"` branch that built a URL from a location path and a slug. `collectDataAnnotations` now takes `record_url` from `page_path.path` of the published row whose `page_type` is `agency`, so there is one value and nothing to compare. The e2e test "record_url is set only for an attachment row with a published page" checks every entry, agencies included, against the published `page_path` rows.
+- Task 6.3. Already checked. Its text now describes the measurement recorded under "Build cost (task 6.3)" (the `annotationPages` calls of the two routes; 221.1 ms before, 2.9 ms after) and drops parts (a) and (b), which named code PR #58 removed.
+- Task 6.4 stays open for the regeneration. Its text no longer asks for the `parent` and `unownedKinds` exports or the per-kind owner test, because the site has no owner lookup. Checked 2026-12-23: the output of intake's `scripts/publish-data-annotation-contract.ts` on intake branch `owner-list-fixes` (`7a7e010`), written to a temporary file, differs from `src/lib/data/annotation-contract.json` (both formatted with Prettier) only by one added record kind, `AgencyAlternateName` (`public.agency_alternate_name`), which is not on intake `main`.
+- Task 5.1, section1983.org half. `npm run test:analytics-config` on section1983.org `main` at `ba37e65ff55e041574841673a932556f4520bd60`: exit 0, 22 passed, 0 failed, 0 skipped (Node v26.15.1 from that repository's `mise.toml`). Its `scripts/analytics-config.mjs` pull writes `<destination>.<uuid>.tmp` and renames it, and `analytics:push` is a separate command (`scripts/analytics.sh`). The policeconduct.org SHA is the validated head recorded below.

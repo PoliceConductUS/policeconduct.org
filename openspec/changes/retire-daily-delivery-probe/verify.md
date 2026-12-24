@@ -35,8 +35,8 @@ Made on the stack's leaf branch, not on a child of `ddl-openspec`: PR #58 merged
 - `infrastructure/submission-notifications/EGM.md`: no line says the topic ARN is passed by the operator or that `scripts/terraform-outputs.mjs` does not read this root's outputs; every citation names text in the cited file.
 - `terraform validate` was not run in `infrastructure/submission-notifications` (the folder has no provider cache in this checkout); its only `.tf` edit is one comment in `versions.tf`.
 - Also fixed, found by the citation check: `infrastructure/EGM.md` said `intake-workspace` keeps local state and cited text that is no longer in its README; it now cites `intake-workspace/backend.tf`.
-- Not done: the last section 2 task (`npm run validate` record on the pull request head, the pull request, the merge) and sections 3 and 4.
+- Not done when this was recorded: the last section 2 task and sections 3 and 4. The last section 2 task named a new child branch of `ddl-openspec`; under the owner's ruling of 2026-12-23 ("fix design drift") it now names branch `personnel-section-order` and PR #70, where the edits are. Its `npm run validate` record is below. The merge is the owner's.
 
 ## Pending
 
-Section 2 cleanup pull request, `verify_commands`, AWS not-found checks, bootstrap apply that deletes the probe's log group, forms API deploy check, preview submission, and `npm run validate` on the final head (tasks.md sections 2 to 4).
+The merge of PR #70, `verify_commands`, AWS not-found checks, bootstrap apply that deletes the probe's log group, forms API deploy check, preview submission, and `npm run validate` on the final head (tasks.md sections 2 to 4).

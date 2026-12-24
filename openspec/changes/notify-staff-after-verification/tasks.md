@@ -1,6 +1,6 @@
 ## 1. Implementation
 
-Tasks 1.5-1.9 go on one new branch, a child of `ddl-openspec` (the leaf of the branch stack; AGENTS.md "Workflow Standards"). That branch reaches `main` with or after PR #58.
+Tasks 1.5-1.9 are on branch `personnel-section-order` (PR #70), the leaf of the branch stack (owner, 2026-12-22: new work goes in the leaf). PR #58 merged on 2026-12-17 without them.
 
 - [x] 1.1 Add failing tests that show staff notices sent before verification (`index.test.mjs`, PR #29).
 - [x] 1.2 Remove the received-event staff notice and gate `notifySubmissionEvent` to `verified` (PR #29, `b1e12ad`).
@@ -41,4 +41,4 @@ These edit `openspec/changes/retire-daily-delivery-probe/tasks.md`, so each shar
 
 ## 4. Archive
 
-- [ ] 4.1 Run `/openspec-archive-change notify-staff-after-verification` after PR #58 merges and tasks 1.5-1.9, 2.3-2.5 and 3.1-3.3 are done.
+- [ ] 4.1 Run `/openspec-archive-change notify-staff-after-verification` after PR #70 merges and tasks 2.3-2.5 are done (1.5-1.9 and 3.1-3.3 are done).

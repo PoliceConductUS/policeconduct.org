@@ -25,10 +25,12 @@ intake will add 494 more (163 Texas, 270 Oregon, 61 Minnesota).
   them 50 per page with type filters and a CSV.
 - Annotations whose record is a licensing authority, or one of its authority
   licenses, link to that `licensing-authority/data-annotations/` page.
-- An authority's data-annotations page lists the annotations whose record is
-  that authority and, once intake stores it, every annotation whose
-  `licensing_authority_id` names that authority, including annotations about a
-  person. The site never picks an authority from a source namespace.
+- An authority's data-annotations page lists the annotations that intake
+  attaches to that authority, read from `public.site_annotation`. Intake
+  attaches an annotation to a linked person first, then to a linked agency,
+  then to the record whose page shows it, and to the licensing authority only
+  when none of those is linked (intake `supply-site-display-data` D11). The
+  site never picks an authority from a source namespace.
 - Annotations about a person stay listed; one has a link only when the
   person's own page has a published `page_path` row.
 - The data-annotations listings and their CSV keep the field, value,
@@ -44,9 +46,9 @@ intake will add 494 more (163 Texas, 270 Oregon, 61 Minnesota).
 - `public-data-annotations`: record pages show annotation label and message
   only; labels follow the type and messages come from message codes;
   annotations whose record is a licensing authority link to, and are listed
-  on, its data-annotations page; an authority's page also lists annotations
-  intake attaches to it by `licensing_authority_id`; records whose own page has
-  no published `page_path` row have no link.
+  on, its data-annotations page; an authority's page lists exactly the
+  annotations intake attaches to it, read from `site_annotation`; records
+  whose own page has no published `page_path` row have no link.
 - `entity-page-chrome`: the "Homepage clearly identifies independent
   ownership" requirement is removed (moved).
 - `home-introduction-video`: the same requirement is added, text unchanged.
@@ -58,7 +60,7 @@ policeconduct.org, by task:
 - `src/components/DataAnnotations.astro`,
   `src/pages/[category]/licensing-authority/index.astro` (2.2, 3.2, 2.5).
 - `src/lib/data/annotation-values.js` (2.3, 3.4, 6.1).
-- `src/lib/data/data-annotations.ts` (2.4, 3.3, 3.4, 6.2, 6.3, 6.4).
+- `src/lib/data/data-annotations.ts` (2.4, 3.3, 3.4).
 - `src/lib/data/annotation-views.ts` (6.3).
 - `src/layouts/SiteLayout.astro`, `src/components/RecordDataNotes.astro`,
   `src/components/DataAnnotationIndex.astro`,
@@ -77,9 +79,10 @@ policeconduct.org, by task:
 
 intake:
 
-- `openspec/changes/supply-site-display-data`: message codes (tasks 4.1-4.3)
-  and `data_annotation.licensing_authority_id` (tasks 4a.1-4a.2). Tasks 2.4,
-  3.4 and 6.4 wait on them.
+- `openspec/changes/supply-site-display-data`: message codes (tasks 4.1-4.3);
+  tasks 2.4 and 6.4 wait on them. Its attachment columns and the
+  `site_annotation` view (design D11) are in the shared local database; task
+  3.4 reads them.
 - `scripts/publish-data-annotation-contract.ts` (6.4, read only).
 - `openspec/changes/publish-source-data-annotations/` (6.8).
 

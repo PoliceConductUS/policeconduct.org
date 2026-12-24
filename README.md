@@ -130,7 +130,7 @@ the final PR head, including documentation-only PRs.
 | CSS tests                | `test:css`: built CSS purging                                              |
 | Personal-data tests      | `test:personal-data`: scanner regressions                                  |
 | Coverage tests           | `test:coverage`: coverage calculations                                     |
-| Browser tests            | `test:e2e`: all Playwright suites, including built-index search            |
+| Browser tests            | `test:e2e`: all Playwright suites, including the search tests              |
 
 - [ ] Resolve every error and warning on the final PR head immediately,
       including pre-existing findings. Preserve unrelated work in progress;
@@ -148,13 +148,14 @@ the final PR head, including documentation-only PRs.
       browsers, and generated assets safely. These are verification blockers.
       Never change production data, publish personnel, or commit credentials,
       absolute home paths, or private data to make a test pass.
-- [ ] Report passed/failed/skipped counts for each suite. Build and serve the
-      Pagefind index and actually run its browser assertions; a dev-server skip
-      does not verify search. Explain every skip. Any warning or coverage
-      exception requires a linked, explicit human decision with reason, affected
-      check, scope, and duration. Silence and acknowledgment are not permission.
-      All past and future dependency exceptions expire thirty days after
-      approval. At expiry, update the dependencies or obtain a new exception.
+- [ ] Report passed/failed/skipped counts for each suite. The search tests
+      build their Pagefind index inside the test from pages the development
+      server renders; confirm they ran and none was skipped. Explain every
+      skip. Any warning or coverage exception requires a linked, explicit human
+      decision with reason, affected check, scope, and duration. Silence and
+      acknowledgment are not permission. All past and future dependency
+      exceptions expire thirty days after approval. At expiry, update the
+      dependencies or obtain a new exception.
 - [ ] Add task-relevant checks beyond the aggregate: form validation,
       payload/reset behavior, accessible labels and keyboard focus, and mobile
       and desktop placement for form/UI changes. For generated HTML changes run

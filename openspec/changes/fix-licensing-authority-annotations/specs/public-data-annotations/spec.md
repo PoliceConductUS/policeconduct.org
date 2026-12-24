@@ -55,7 +55,7 @@ The site SHALL display reported dates without calculated tenure totals or assign
 
 ### Requirement: Agencies without public pages keep their annotations without a link
 
-Annotations SHALL NOT change agency-page eligibility. When an agency has no public page (no `published` `page_path` row of page type `agency`), its annotations SHALL stay in the central annotation listing and CSV, and on the subpage of any authority they are attached to. Each entry SHALL keep the agency's label, source record ID, public value and explanation, and SHALL have an empty `record_url`. The site SHALL NOT send such an entry to another page.
+Annotations SHALL NOT change agency-page eligibility. When an agency has no public page (no `published` `page_path` row of page type `agency`), its annotations SHALL stay in the central annotation listing and CSV. Each entry SHALL keep the agency's label, source record ID, public value and explanation, and SHALL have an empty `record_url`. The site SHALL NOT send such an entry to another page.
 
 #### Scenario: Agency without a public page has an annotation
 
@@ -66,12 +66,12 @@ Annotations SHALL NOT change agency-page eligibility. When an agency has no publ
 
 #### Scenario: Required annotation data is missing
 
-- **WHEN** an annotation's record row is missing, or a field the owner lookup requires is empty
-- **THEN** collection SHALL fail and name the record, rather than discard the annotation or invent a record URL
+- **WHEN** an annotation's attachment (`site_annotation.entity_kind` and `entity_id`) or the label of the record it is attached to is empty
+- **THEN** collection SHALL fail and name the missing field, rather than discard the annotation or invent a record URL
 
 ### Requirement: Annotations about a person link only to a published page
 
-Every annotation SHALL stay in the central and authority listings and CSV downloads. An annotation whose record resolves through its parent records to a person SHALL show on that person's own page, and SHALL have a `record_url` only when that person's own page has a `published` `page_path` row; otherwise `record_url` is empty.
+Every annotation SHALL stay in the central and authority listings and CSV downloads. An annotation that intake attaches to a person SHALL show on that person's own page, and SHALL have a `record_url` only when that person's own page has a `published` `page_path` row; otherwise `record_url` is empty.
 
 #### Scenario: Annotation about a person with no published page
 
@@ -103,35 +103,35 @@ Each licensing-authority page SHALL link to a paginated annotations subpage list
 
 ### Requirement: Annotations attach to one licensing authority
 
-An annotation is attached to a licensing authority when its record is that authority (`subject_kind` `LicensingAuthority` and `subject_id` that authority's ID), or when intake stores that authority's ID in `data_annotation.licensing_authority_id`. An authority's subpage SHALL list every annotation attached to it and no other annotation. The site SHALL read only those two stored facts.
+An annotation is attached to a licensing authority when `public.site_annotation` gives it `entity_kind` `LicensingAuthority` and that authority's ID as `entity_id`. Intake decides and stores the attachment (intake change `supply-site-display-data`, design D11). An authority's subpage SHALL list every annotation attached to it and no other annotation. The site SHALL read only that stored attachment.
 
 #### Scenario: Authority data spans record types
 
-- **WHEN** annotations whose record is an authority, and annotations about people whose `licensing_authority_id` names that authority, are active
+- **WHEN** annotations on records of more than one kind are attached to an authority
 - **THEN** the authority's subpage SHALL include all of them
 - **AND** annotations attached to another authority SHALL NOT appear on it
 - **AND** listings and CSV downloads SHALL show each annotation's source namespace as the source provider, because data sources are not separate records yet
 
 #### Scenario: Annotation about a person
 
-- **WHEN** an annotation's record is a person, or a record one person owns such as a `LicenseAction`, and `licensing_authority_id` names an authority, which intake stores for every annotation about a person (intake change `supply-site-display-data`, requirement "Annotations about a person attach to the licensing authority")
-- **THEN** that authority's subpage SHALL list the annotation
-- **AND** the annotation's `record_url` SHALL be the person's page when that page is built, and empty when it is not
+- **WHEN** intake attaches an annotation to a person, because its record is a person or a record linked to one person such as a `LicenseAction`
+- **THEN** no authority's subpage SHALL list the annotation
+- **AND** the central index and CSV SHALL list it, with the person's page as `record_url` when that page has a `published` `page_path` row, and an empty `record_url` when it does not
 
 #### Scenario: Attachment is not inferred
 
 - **WHEN** an annotation names a source namespace, or its record is a person employed by an agency or holding a license from an authority
 - **THEN** none of those facts, nor any other, SHALL decide which authority's subpage lists the annotation
 
-#### Scenario: Agency annotation without an authority
+#### Scenario: Agency annotation
 
-- **WHEN** an annotation's record is an agency and its `licensing_authority_id` is empty
+- **WHEN** intake attaches an annotation to an agency
 - **THEN** no authority's subpage SHALL list it, and the central index and CSV SHALL list it
 
-#### Scenario: Attachment column is missing
+#### Scenario: Attachment view is missing
 
-- **WHEN** `data_annotation.licensing_authority_id` does not exist in the database
-- **THEN** the build SHALL fail and name the missing column
+- **WHEN** `public.site_annotation`, or its `entity_kind` or `entity_id` column, does not exist in the database
+- **THEN** the build SHALL fail and name the missing view or column
 
 ### Requirement: Publish applied correction provenance
 

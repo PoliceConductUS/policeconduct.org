@@ -10,7 +10,7 @@
 
 **Spec:** `openspec/changes/publish-from-selected-agencies/brainstorm.md` (approved design), with `design.md`, `specs/**` and `tasks.md` in the same folder.
 
-**Dependency:** Tasks 3 and later need the local database at `127.0.0.1:54322` as intake plan Task 16 Step 2 leaves it: intake branch `site-data-from-intake` with intake's `publish-from-selected-agencies` change applied, the four `StateFilingPeriod` rows entered, then the gated reset. Task 8 also needs PR #99 tasks 2.1 and 2.8 (`location_path.administrative_area_kind_id`, `administrative_area_kind`). This plan runs no reset. Tasks 1 and 2 need no database.
+**Dependency:** Tasks 3 and later need the local database at `127.0.0.1:54322` as intake plan Task 16 Step 2 leaves it: intake branch `site-data-from-intake` with intake's `publish-from-selected-agencies` change applied, the four `StateFilingPeriod` rows entered, then the gated reset. Task 8 needs nothing more from intake: area kind and plural stay in `src/lib/data/administrative-area-kind.ts` (`design.md` "Readers"). This plan runs no reset. Tasks 1 and 2 need no database.
 
 ## Global Constraints
 
@@ -326,11 +326,11 @@ Annotations come first: every record page renders `RecordDataNotes` → `loadDat
 
 **Interfaces:**
 
-- Consumes, per PR #99 `design.md` "Website follow-up per page type" items 1, 2, 4, 5 and 10: `site_location_page`, `site_location_count`, `site_topic_page`, `site_report_archive_page`, `site_report_archive_report`, `site_civil_case_scope` (`scope_path`, `civil_case_id`), `site_state_map`, `site_personnel_state_count`, `page_path`, `reached_record`. Area kind and plural come from PR #99's `location_path.administrative_area_kind_id` joined to `administrative_area_kind` (`name`, `plural_name`), PR #99 tasks 2.1 and 2.8.
+- Consumes, per PR #99 `design.md` "Website follow-up per page type" items 1, 2, 4, 5 and 10: `site_location_page`, `site_location_count`, `site_topic_page`, `site_report_archive_page`, `site_report_archive_report`, `site_civil_case_scope` (`scope_path`, `civil_case_id`), `site_state_map`, `site_personnel_state_count`, `page_path`, `reached_record`. Area kind and plural stay in `src/lib/data/administrative-area-kind.ts`, which reads the Census name in `location_path.display_name` (`design.md` "Readers"); the database has no `administrative_area_kind`.
 - Produces: unchanged exported loader names.
 
 - [ ] **Step 1: Write the e2e tests**: replace `build_page_payload` queries with `page_path`; add "an empty list route is not built" (a location whose `civil-cases/` has an `aged_out` or no `page_path` row returns 404), "the page/N/ past the last page is not built", "each linked count equals its list", "home placements with unreached coverage_links are hidden", "/find-records/data.json holds reached rows only", and "sitemap lastmod comes from published page_path rows".
-- [ ] **Step 2: Implement**: loaders read the views above. `civic-topic-records.ts` reads `site_civil_case_scope where scope_path = $1` in place of its own case SQL and `location_path_closure`. `build-payloads.ts` takes `administrativeAreaKind` and `administrativeAreaPlural` from `administrative_area_kind`. `sitemap-lastmod.js` reads `lastmod` from `published` `page_path` rows. `coverage.ts` agency and personnel paths read `page_path`, and its `coverage_homepage_placements` query joins `reached_record` (`table_name = 'public.coverage_links'`, `published`) on `coverage_links`.
+- [ ] **Step 2: Implement**: loaders read the views above. `civic-topic-records.ts` reads `site_civil_case_scope where scope_path = $1` in place of its own case SQL and `location_path_closure`. `build-payloads.ts` keeps taking `administrativeAreaKind` and `administrativeAreaPlural` from `administrative-area-kind.ts`. `sitemap-lastmod.js` reads `lastmod` from `published` `page_path` rows. `coverage.ts` agency and personnel paths read `page_path`, and its `coverage_homepage_placements` query joins `reached_record` (`table_name = 'public.coverage_links'`, `published`) on `coverage_links`.
 - [ ] **Step 3: Run** `npm run validate:types` → 0 errors.
 - [ ] **Step 4: Commit and sync** — `feat!: read location, topic and home data from intake views`, then `git town sync`.
 
@@ -355,8 +355,9 @@ Annotations come first: every record page renders `RecordDataNotes` → `loadDat
 
 **Files:**
 
-- Modify: `src/lib/report-detail.ts`, `src/lib/data/civil-litigation-detail.ts`, `src/lib/data/civil-cases.ts` (`loadCivilCaseList`), `src/pages/civil-cases/[slug]/index.astro`, `scripts/verify-report-titles.mjs`, `src/lib/data/build-payloads.ts` (`ReportSummaryPayload`), `src/lib/data/types.ts`, `src/lib/data/reports.ts`
+- Modify: `src/lib/report-detail.ts`, `src/lib/data/civil-litigation-detail.ts`, `src/lib/data/civil-cases.ts` (`loadCivilCaseList`), `src/pages/civil-cases/[slug]/index.astro`, `src/lib/data/build-payloads.ts` (`ReportSummaryPayload`), `src/lib/data/types.ts`, `src/lib/data/reports.ts`
 - Test: `tests/e2e/report-pages.spec.ts`, `tests/e2e/civil-cases.spec.ts`, `scripts/report-detail.test.mjs`
+- Delete: `scripts/verify-report-titles.mjs` and the `verify:report-titles` script in `package.json`. The script compared the title copied into `build_page_payload` with `reviews.title`; the report page now reads `reviews.title` itself, so no copy is left to compare.
 
 **Interfaces:**
 
@@ -365,8 +366,8 @@ Annotations come first: every record page renders `RecordDataNotes` → `loadDat
 
 - [ ] **Step 1: Write the tests**: in `scripts/report-detail.test.mjs`, the fake client's query router (line 124) answers the new view queries and still throws on any other SQL. In the e2e specs replace `build_page_payload` with `page_path`; add "a report page exists exactly when its page_path row is published", "a report at a place with no page_path row keeps its stored path and shows the place as text", "an unreached officer or agency on a civil-case page renders as text", "a report's case link is text when the case is not published", "an unreached officer on a report renders as text", and "/civil-cases/ lists reached cases only".
 - [ ] **Step 2: Run** `npm run test:data` → FAIL.
-- [ ] **Step 3: Implement**: the loaders, the case page's `getStaticPaths` and `verify-report-titles.mjs` read the views above and `page_path`; delete the three agency fields from the report summary types and `reports.ts` (no page renders them).
-- [ ] **Step 4: Run** `npm run test:data`, `npm run verify:report-titles` and `npm run validate:types` → PASS.
+- [ ] **Step 3: Implement**: the loaders and the case page's `getStaticPaths` read the views above and `page_path`; delete `scripts/verify-report-titles.mjs` and its `package.json` script; delete the three agency fields from the report summary types and `reports.ts` (no page renders them).
+- [ ] **Step 4: Run** `npm run test:data` and `npm run validate:types` → PASS.
 - [ ] **Step 5: Commit and sync** — `feat!: build report and case pages from page_path`, then `git town sync`.
 
 ### Task 11: Licensing authorities, then every loader e2e spec

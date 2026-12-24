@@ -13,7 +13,7 @@ Fill this section from a fresh run on the final head of the follow-up PR.
 - `npm run validate`: exit <code>; stages <each stage and outcome>; tests <counts>; skipped <count and reason each>; warnings <each and disposition>.
 - Consent e2e tests in tests/e2e/analytics.spec.mjs: <test names>, <pass counts>.
 - Google requests are intercepted in these tests, so they check our code, not Google's real cookies or network traffic. Deployed checks: see tasks.md.
-- Follow-up PR: PR #58 (ddl-openspec); CI <result for final head>.
+- Follow-up PR: PR #70 (personnel-section-order); CI <result for final head, once the PR targets main>.
 - policeconduct.org GA manual settings PR (config/analytics-manual.json): <link>.
 - section1983.org GA manual settings PR (config/analytics-manual.json): <link>.
 - section1983.org PR: <link>; CI <result for final head>; dependency audit <result>.
