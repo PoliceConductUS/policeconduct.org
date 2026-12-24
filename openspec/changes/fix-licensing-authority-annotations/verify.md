@@ -35,7 +35,11 @@ record ID or evidence. The label changes to "Correction" in task 2.3.
 
 ## After (final committed head)
 
-Pending task 4.1. Task 4.2 is recorded under `npm run validate` below.
+Task 4.1, 2026-12-23, on the full build of `4e09164e` (`RECAPTCHA_SITE_KEY=test-site-key mise exec -- npm run build`, exit 0), read from `dist/` in a browser that blocks every request that is not to `127.0.0.1`. Task 4.2 is recorded under `npm run validate` below.
+
+- `/tx/licensing-authority/`: no "Source data annotations" region and no `excluded_records` text. One link, "Source data annotations and downloads", to `/tx/licensing-authority/data-annotations/`. Before: 58 annotations listed on the page, each with its field name, JSON value and source record.
+- `/tx/licensing-authority/data-annotations/`: heading "Texas Commission on Law Enforcement: data annotations"; 50 rows on the first page and 7 page links for the 315 annotations filed on the authority; `data.csv` holds 315 rows; each record link on the page is the subpage itself. That link is `public.site_annotation.record_url` as intake stores it (task 3.3): 315 rows hold `/tx/licensing-authority/data-annotations/`.
+- One agency record page, picked by `select s.record_url, count(*) from public.site_annotation s where s.entity_kind = 'Agency' and s.record_url is not null group by s.record_url order by s.record_url limit 1`: a "Data annotations" section with 2 annotations, each "<label>: <message>" (labels "Data error" and "Correction"), no details block, no reported value, source or record ID. Before: "Our correction: <message>".
 
 ## `npm run validate`
 
@@ -113,6 +117,17 @@ Checked 2026-12-23 on branch `personnel-section-order`.
   reads `record_url` from the published `public.page_path` row of the record.
   Task 3.3 is done in `collectDataAnnotations`: an entry whose `entity_kind` is
   `LicensingAuthority` gets that path followed by `data-annotations/`.
+- Owner, 2026-12-23, on that site-side rule: "Code moves to intake". Since
+  `891939ed`, `collectDataAnnotations` reads `public.site_annotation.record_url`
+  as stored (intake migration `20261223020000_site_annotation_record_url.sql`,
+  applied to the shared local database) and joins no `page_path` row; the
+  `LicensingAuthority` branch and the list of record kinds and page types are
+  deleted. Read-only check on the shared database before the site change: for
+  all 2,539 `site_annotation` rows, `record_url` equals what the site computed
+  (0 differ). The unit test is now "the annotation collector reads record_url
+  from site_annotation and builds no link" (19 of 19 pass in
+  `npm run test:annotations`); the e2e test "record_url is set only for an
+  attachment row with a published page" passes unchanged.
 - The test "record_url is set only for an attachment row with a published
   page" (added in PR #58) expected the authority page path; it now expects the
   authority's data-annotations path.

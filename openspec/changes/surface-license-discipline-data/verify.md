@@ -58,6 +58,35 @@ Owner, 2026-12-23: "design may have drifted, the goal is to bring the design inl
 - 7.1 and 7.4 were already checked; their Phase 2 clauses no longer name 4.3b or 4.7.
 - `mise exec -- npm run validate` on `5ff27cece401d356bb9df5b79db07b280c83eb2a` (the commit that holds these text changes), 2026-12-23: exit 0; `validate:openspec` 53 passed, 0 failed; `test:e2e` 319 passed, 0 failed, 0 skipped. The full record is in `openspec/changes/fix-pr-checks/verify.md`.
 
+## Tasks 5.5a, 7.2 and 7.3 — 2026-12-23, on `4e09164e`
+
+**5.5a, done.** The license card pill takes text `--ipc-color-ink-soft`, border `--ipc-color-rule-strong` and background `--ipc-color-paper-raised` from a rule in `src/components/PersonnelLicenseCards.astro`; `.personnel-status-pill--active` holds `#dff5e7`, `#b9e7c8` and `#087f3b`, and no markup uses it. The license card rules moved into that component from the personnel page: the page's scoped rules did not reach the component's markup, so the cards in the build before this had no border, padding or grid. `DESIGN.md` holds the pill rule.
+
+- `npm run test:e2e -- tests/e2e/personnel-licensing.spec.ts`: 5 passed. The fixture now drops the component's style import, as the other component fixtures do; no assertion changed.
+- `tests/e2e/employment-status.spec.ts`: unchanged and passing (in the run of 30 tests with `data-annotations.spec.ts`, before the fixture fix: 29 passed, the 1 failure was that fixture).
+- On the built page of 7.2 (a): the license pill's computed text, background and border equal the three tokens (`oklch(0.34 0.028 258)`, `oklch(0.994 0.003 88)`, `oklch(0.72 0.018 258)`), the pill has no `--active` class, and its text contrast is 11.49:1 (WCAG 1.4.3 needs 4.5:1). The hero "Status" pill is still `rgb(8, 127, 59)` on `rgb(223, 245, 231)`. The card has its 1px border, radius and padding.
+
+**7.2, run; not checked off.** `RECAPTCHA_SITE_KEY=test-site-key /usr/bin/time -l mise exec -- npm run build` on a clean tree at `4e09164e`, Node v26.15.1. The site key is set so the build reads no Terraform output; `playwright.config.mjs` uses the same value.
+
+- Exit 0, "Built release 4e09164e…", 1,522 s. Peak memory (maximum resident set size): 6,680,297,472 bytes (6.22 GiB), under the 12 GB `--max-old-space-size` limit.
+- 224,188 HTML files; no inline CSS; critical CSS validation passed.
+- The log holds no error and one warning, printed twice: "[sentry-vite-plugin] Warning: No auth token provided. Will not create release." The token comes from Parameter Store only on a production release (`scripts/build-release.mjs`). The task requires no warnings, so it stays open for an owner decision on this warning.
+
+Page checks, in a browser that blocks every request that is not to `127.0.0.1` (6 requests to the Sentry ingest host were blocked), reading `dist/` through a loopback server. Subjects are picked by query at run time:
+
+- (a) `select pp.path … from public.license l join public.page_path pp on pp.entity_kind = 'Personnel' and pp.entity_id = l.personnel_id and pp.page_type = 'personnel' and pp.status = 'published' left join public.license_action la on la.license_id = l.id group by pp.path having count(distinct l.id) >= 2 and count(la.id) > 8 and count(distinct l.id) filter (where l.status is not null) > 0 order by pp.path limit 1`: 3 licenses, 9 license actions. 3 cards; 3 "Issued by" links, each to a `/{state}/licensing-authority/` page that is in `dist/`; License history newest first (9 dated, none undated); 8 entries shown and "Show all 9 license events" discloses the rest; neutral pill as under 5.5a.
+- (b) `select pp.path … from public.license_action la join public.license l on l.id = la.license_id join public.page_path pp … where num_nonnulls(la.case_number, la.document_url, la.end_date, la.allegation, la.violation, la.finding, la.chief_action, la.sanction) > 0 group by pp.path order by pp.path limit 1`: 1 license action with details. Its "Details" block is in `#license-history`; the page has no Discipline heading and no `#discipline` anchor.
+- Roster: `select a.agency_path, a.personnel_path, a.person_adverse_action_count from public.site_assignment a join (select agency_path, count(*) as n, count(*) filter (where person_adverse_action_count = 0) as without from public.site_assignment group by agency_path) size on size.agency_path = a.agency_path where a.person_adverse_action_count > 0 and size.without > 0 order by size.n, a.agency_path, a.personnel_path limit 1`: the row has `data-adverse-action-count="1"`; with "With adverse actions" checked the row stays and the one row with count 0 is hidden.
+
+**7.3, run; failed.** `mise exec -- npm run audit:a11y` on that build: exit 1. It sampled 200 of 224,187 built routes; its browser blocks requests to other hosts. 132 routes have axe violations, all personnel pages, all in the page hero, none in a license card:
+
+| Rule (impact)                  | Routes | Element                                                                                           |
+| ------------------------------ | ------ | ------------------------------------------------------------------------------------------------- |
+| `color-contrast` (serious)     | 132    | the hero "Status" pill: `#087f3b` on `#dff5e7`, 12px bold, 4.46:1 where 4.5:1 is needed           |
+| `link-in-text-block` (serious) | 81     | the agency link in `.personnel-current-line`: 2.57:1 against the text around it, and no underline |
+
+Of the 132 personnel routes it lists, 130 have a license card with its status pill, 122 a License history, 1 the first-8 disclosure and none license action details. The audit prints only routes with findings, so the sample's other 68 routes are not listed. Gap for an owner decision: no sampled route with findings has license action details. Both findings are in code this change does not touch: task 5.5a keeps the hero pill's look, so fixing its contrast needs an owner decision.
+
 ## Whole-change verification
 
 Not yet run. After tasks 5.5a, 7.2 and 7.3 are done and their tests pass, list each task 1.1-6.3, 7.1-7.4 and 8.1-8.2 here with the command run, its exit code and the test that covers it (tasks 1.x and 2.x shipped earlier; cite the `npm run validate` run on the final head as their evidence; tasks 4.3b, 4.6, 4.7 and 4.8 are superseded by 8.1), then record the Overall Decision from the bridge verify template (`openspec/schemas/superpowers-bridge/templates/verify.md`). Task 5.5b gets its own entry when it ships.

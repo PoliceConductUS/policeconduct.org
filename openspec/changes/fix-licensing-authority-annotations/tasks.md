@@ -22,7 +22,7 @@ Line numbers below are for the worktree after `cc0c973`.
 
 ## 4. Verification (run last, after sections 2, 3, 5 and 6 are done and committed)
 
-- [ ] 4.1 Build `/tx/licensing-authority/`, its `data-annotations/` subpage and one agency record page at the final committed head; record the "after" state against the "before" state recorded at `58e8b1f`.
+- [x] 4.1 Done on the full build of `4e09164e` (2026-12-23; `verify.md` "After"). Task text: Build `/tx/licensing-authority/`, its `data-annotations/` subpage and one agency record page at the final committed head; record the "after" state against the "before" state recorded at `58e8b1f`.
 - [x] 4.2 Run `npm run validate` on the final committed head; record the SHA, Node version, exit code, stage results, test counts and skip count in `verify.md`.
 
 ## 5. Moved from `2026-11-18-publish-source-data-annotations` (INS-121)
