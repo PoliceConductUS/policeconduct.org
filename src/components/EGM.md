@@ -187,6 +187,14 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   license with the id `license-{id}`. "Issued by" links to
   `license.authority.href` when it is set and is plain text otherwise.
   `[PersonnelLicenseCards.astro:license.authority.href ? (]`
+- `PersonnelLicenseCards` holds the card styles in its own `<style>` block.
+  The license status pill is neutral: text `--ipc-color-ink-soft`, border
+  `--ipc-color-rule-strong`, background `--ipc-color-paper-raised`. The
+  modifier `.personnel-status-pill--active` holds the green values; no markup
+  uses it. A license with no stored status has no pill.
+  `[PersonnelLicenseCards.astro:.personnel-license-card .personnel-status-pill {]`
+  `[PersonnelLicenseCards.astro:.personnel-license-card .personnel-status-pill--active {]`
+  `[PersonnelLicenseCards.astro:{license.status ? (]`
 - `PersonnelEducation`: prop `records: EducationRecord[]`.
   `[PersonnelEducation.astro:EducationRecord]`
 - `PersonnelTopicPage`: props `slug`, `topic`, `currentPage`; the page of a

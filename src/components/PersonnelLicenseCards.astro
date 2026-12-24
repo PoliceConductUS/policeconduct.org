@@ -42,3 +42,64 @@ const { licenses } = Astro.props as { licenses: License[] };
     </article>
   ))}
 </div>
+
+<style>
+  .personnel-license-cards {
+    display: grid;
+    gap: 0.85rem;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  }
+
+  .personnel-license-card {
+    background: var(--ipc-color-paper-raised, #fff);
+    border: 1px solid var(--ipc-color-rule, #d5deeb);
+    border-radius: 0.4rem;
+    padding: 0.85rem 0.95rem;
+  }
+
+  .personnel-license-card h3 {
+    color: var(--ipc-color-ink, #101926);
+    font-size: 0.95rem;
+    margin: 0 0 0.55rem;
+  }
+
+  .personnel-license-card dl {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+  }
+
+  .personnel-license-card dl div {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+  }
+
+  .personnel-license-card dt {
+    color: var(--ipc-color-ink-faint, #5b6472);
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .personnel-license-card dd {
+    color: var(--ipc-color-ink, #101926);
+    font-size: 0.82rem;
+    margin: 0;
+  }
+
+  /* License status pills are neutral. The hero "Status" pill on the personnel
+     page shares the class and keeps the look that page gives it. */
+  .personnel-license-card .personnel-status-pill {
+    background: var(--ipc-color-paper-raised);
+    border-color: var(--ipc-color-rule-strong);
+    color: var(--ipc-color-ink-soft);
+  }
+
+  /* For a status that intake marks as active. No markup uses it yet. */
+  .personnel-license-card .personnel-status-pill--active {
+    background: #dff5e7;
+    border-color: #b9e7c8;
+    color: #087f3b;
+  }
+</style>

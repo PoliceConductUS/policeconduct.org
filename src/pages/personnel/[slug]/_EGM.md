@@ -78,7 +78,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The hero action bar holds a `PrefillNavButton` (`src/components/PrefillNavButton.astro`) "Suggest edit" to `/personnel/suggest-edit/` with the suggest-edit payload. `[index.astro:payload={suggestEditPrefillPayload}]`
 - The hero action bar holds a `PrefillNavButton` "Share an experience" to `/report/new/` with the report payload. `[index.astro:payload={reportNewPrefillPayload}]`
 - The portrait image has the alt text "Portrait of" plus the name. ``[index.astro:<img src={personnelImageSrc} alt={`Portrait of ${officerName}`} />]``
-- The hero aside always shows "Status" with the status label. `[index.astro:<span class="personnel-status-pill">{statusLabel}</span>]`
+- The hero aside always shows "Status" with the status label, in the green pill of the page's `:global(.personnel-status-pill)` rule. The license card pill shares the class and is neutral; `PersonnelLicenseCards.astro` styles it. `[index.astro:<span class="personnel-status-pill">{statusLabel}</span>]` `[index.astro::global(.personnel-status-pill) {]`
 - The hero aside shows "Badge Number" only when the headline row has a badge number. `[index.astro:<dt>Badge Number</dt>]`
 - The hero aside always shows the assignment label with the agency name, linked to the agency's published path only when `page_path` is not null. `[index.astro:<dt>{assignmentStatusLabel}</dt>]`
 - The hero aside shows "Assignment ended" only for a non-current headline with an end date. `[index.astro:<dt>Assignment ended</dt>]`

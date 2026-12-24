@@ -45,12 +45,15 @@ const renderLicenseCards = async (licenses: License[]) => {
     resolvePath: (specifier) => specifier,
   });
   const code = ts.transpile(
-    compiled.code.replaceAll(
-      "#src/lib/format.js",
-      pathToFileURL(
-        fileURLToPath(new URL("../../src/lib/format.js", import.meta.url)),
-      ).href,
-    ),
+    compiled.code
+      // The fixture renders markup only; the component's styles are not loaded.
+      .replace(/^import "<stdin>\?astro&type=style[^"\n]*";$/gm, "")
+      .replaceAll(
+        "#src/lib/format.js",
+        pathToFileURL(
+          fileURLToPath(new URL("../../src/lib/format.js", import.meta.url)),
+        ).href,
+      ),
     { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
   );
   const directory = await mkdtemp(join(tmpdir(), "license-cards-fixture-"));
