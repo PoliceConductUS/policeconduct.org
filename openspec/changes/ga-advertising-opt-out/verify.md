@@ -94,3 +94,5 @@ PR #70 targets `main` since 2026-12-24, so its checks run. On head `1c082f8e1882
 - Copilot Setup Steps (`copilot-setup-steps`): `success`, https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51668455030.
 
 This closes the "CI for PR #70's final head" item of the 2026-12-23 list above. Still open: the Google Signals apply, the GA Admin settings, the deployed checks and every section1983.org task.
+
+On the validated head `89830e5799cecb7c5087b96d7502e64d430e863f` (2026-12-24; `mise exec -- npm run validate` exit 0, record in `openspec/changes/fix-pr-checks/verify.md`), the same seven checks each `pass`: CodeQL https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51669579685; CodeQL - Code Quality https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51669571823; Personal Data Scan https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51669579639; Code Coverage https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51669579724; Copilot Setup Steps https://github.com/PoliceConductUS/policeconduct.org/actions/runs/51669580028.
