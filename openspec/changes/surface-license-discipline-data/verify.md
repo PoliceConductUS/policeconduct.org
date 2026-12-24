@@ -89,6 +89,23 @@ Of the 132 personnel routes it lists, 130 have a license card with its status pi
 
 - `mise exec -- npm run validate` on `db20993e`, 2026-12-23: exit 0; `test:e2e` 319 passed, 0 failed, 0 skipped. The full record is in `openspec/changes/fix-pr-checks/verify.md`.
 
+## Owner rulings of 2026-12-23, the hero accessibility fixes and task 7.3 — 2026-12-24
+
+**5.5b, dropped.** Owner, 2026-12-23: "Drop 5.5b". Every license status pill stays neutral. `c7b58234` removes the modifier `.personnel-status-pill--active` from `src/components/PersonnelLicenseCards.astro` (`rg -n "pill--active" src` finds no markup or style that names it) and brings `design.md`, `proposal.md`, `plan.md`, the spec delta, `DESIGN.md` and `src/components/EGM.md` in line. `tests/e2e/personnel-licensing.spec.ts` is unchanged; it still asserts that no license pill has that class.
+
+**Hero findings of the 7.3 run, fixed in `03839768`** (`src/pages/personnel/[slug]/index.astro`):
+
+| Finding                                                        | Before                                                     | After                                                                           |
+| -------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Hero "Status" pill text, `color-contrast`                      | `#087f3b` on `#dff5e7`, 4.47:1 (axe reported 4.46:1)       | `#087d3a` on `#dff5e7`, 4.58:1; background and border unchanged                 |
+| Agency link in `.personnel-current-line`, `link-in-text-block` | `text-decoration: none`; 2.57:1 against the text around it | the site's base link underline (`a` in `src/styles/theme.css`); color unchanged |
+
+The link in the hero aside keeps `text-decoration: none`; it had no finding. `tests/e2e/employment-status.spec.ts` asserts no color and is unchanged.
+
+**Build.** `RECAPTCHA_SITE_KEY=test-site-key /usr/bin/time -l mise exec -- npm run build` on a clean tree at `03839768`: exit 0, "Built release 03839768…", 1,108 s, peak memory 6,671,024,128 bytes (6.21 GiB). 224,188 HTML files, no inline CSS. The log holds the same one warning, twice ("[sentry-vite-plugin] Warning: No auth token provided"). Task 7.2 stays open (owner, 2026-12-23: "Leave 7.2 open").
+
+**7.3, run; passed.** `mise exec -- npm run audit:a11y` on that build: exit 0, "Accessibility audit passed." It sampled 200 of 224,187 built routes; its browser blocks requests to other hosts. Of the sample, 134 routes are under `/personnel/`: 130 have a license card with its status pill, 122 a License history, 1 the first-8 disclosure, 132 the linked agency in the hero line, and none license action details. Gap for an owner decision, as before: no sampled route has license action details.
+
 ## Whole-change verification
 
 Not yet run. After tasks 5.5a, 7.2 and 7.3 are done and their tests pass, list each task 1.1-6.3, 7.1-7.4 and 8.1-8.2 here with the command run, its exit code and the test that covers it (tasks 1.x and 2.x shipped earlier; cite the `npm run validate` run on the final head as their evidence; tasks 4.3b, 4.6, 4.7 and 4.8 are superseded by 8.1), then record the Overall Decision from the bridge verify template (`openspec/schemas/superpowers-bridge/templates/verify.md`). Task 5.5b is dropped (owner, 2026-12-23) and gets no entry.
