@@ -24,6 +24,6 @@ These steps come from the owner decisions of 2026-11-18/19. Each matches a task 
 - [x] Task 4.7 (superseded by task 8.1; original step): read both discipline counts from `site_personnel_count` and `site_agency_count`; delete the loader count queries.
 - [x] Task 4.8 (superseded by task 8.1; original step): agency total label reads "tied to jobs at this agency".
 - [ ] Task 5.5a: neutral license status pill on the license card only (the hero "Status" pill shares the class and keeps its look); green moves to the unused `.personnel-status-pill--active` modifier; add the rule to `DESIGN.md`.
-- [ ] Task 5.5b (Phase 2, blocked on an intake fact not yet proposed): apply the active modifier from intake data.
+- [x] Task 5.5b: dropped (owner, 2026-12-23). Every license status pill stays neutral; the unused `.personnel-status-pill--active` modifier is removed.
 - [x] Task 7.4: add `tests/e2e/personnel-licensing.spec.ts`.
 - [ ] Tasks 7.2 and 7.3: build, check subjects chosen by query (licenses, License history with license action details, the roster adverse action count), run `npm run audit:a11y`, and record the evidence in `verify.md`.

@@ -39,22 +39,17 @@ License types MUST show `authority_license.name` as stored; type cleanup belongs
 
 ### Requirement: License status display
 
-License status MUST show `license.status` as stored, with no change to case, spacing or spelling; status cleanup belongs to intake. A license with no stored status MUST omit the status and the pill. The status pill MUST use the neutral status style that `DESIGN.md` defines, except that it MUST use the green active style when a stored intake fact marks the status as active. The site MUST NOT decide which status values are active.
+License status MUST show `license.status` as stored, with no change to case, spacing or spelling; status cleanup belongs to intake. A license with no stored status MUST omit the status and the pill. The status pill MUST use the neutral status style that `DESIGN.md` defines for every status. The site MUST NOT decide which status values are active.
 
 #### Scenario: Status shows as stored
 
 - **WHEN** a license's stored status is `ACTIVE`
 - **THEN** the card shows `ACTIVE`
 
-#### Scenario: Status not marked active
+#### Scenario: Every status uses the neutral style
 
-- **WHEN** intake does not mark a license's status as active, or intake does not yet store that fact
+- **WHEN** a license has a stored status, whatever its value
 - **THEN** its status pill uses the neutral style
-
-#### Scenario: Status marked active
-
-- **WHEN** intake marks a license's status as active
-- **THEN** its status pill uses the green active style
 
 #### Scenario: No stored status
 

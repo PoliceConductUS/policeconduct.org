@@ -91,7 +91,7 @@ Of the 132 personnel routes it lists, 130 have a license card with its status pi
 
 ## Whole-change verification
 
-Not yet run. After tasks 5.5a, 7.2 and 7.3 are done and their tests pass, list each task 1.1-6.3, 7.1-7.4 and 8.1-8.2 here with the command run, its exit code and the test that covers it (tasks 1.x and 2.x shipped earlier; cite the `npm run validate` run on the final head as their evidence; tasks 4.3b, 4.6, 4.7 and 4.8 are superseded by 8.1), then record the Overall Decision from the bridge verify template (`openspec/schemas/superpowers-bridge/templates/verify.md`). Task 5.5b gets its own entry when it ships.
+Not yet run. After tasks 5.5a, 7.2 and 7.3 are done and their tests pass, list each task 1.1-6.3, 7.1-7.4 and 8.1-8.2 here with the command run, its exit code and the test that covers it (tasks 1.x and 2.x shipped earlier; cite the `npm run validate` run on the final head as their evidence; tasks 4.3b, 4.6, 4.7 and 4.8 are superseded by 8.1), then record the Overall Decision from the bridge verify template (`openspec/schemas/superpowers-bridge/templates/verify.md`). Task 5.5b is dropped (owner, 2026-12-23) and gets no entry.
 
 ## Overall Decision
 
