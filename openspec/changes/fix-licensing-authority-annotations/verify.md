@@ -83,6 +83,8 @@ later the same day (see "Design drift fixed").
 - CI: `gh pr checks 70` reported no checks for this branch when this was recorded.
 - Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` and `tasks.md` files is the final head.
 
+- 2026-12-23, after task 3.3 moved the link rule to intake and task 4.1 was recorded: `mise exec -- npm run validate` on `db20993e`: exit 0; `test:annotations` 19 passed; `test:e2e` 319 passed, 0 failed, 0 skipped. The full record is in `openspec/changes/fix-pr-checks/verify.md`.
+
 ## Carried-over INS-121 tasks
 
 Task 5.1, policeconduct.org half: `npm run test:analytics-config` exited 0 (20
