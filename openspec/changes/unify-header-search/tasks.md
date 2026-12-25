@@ -180,7 +180,7 @@ agency`, with no `page_path` join. Modify
 
 ## 6. Tests
 
-- [ ] 6.1 Modify `tests/e2e/site-search.spec.ts`: build the test index with
+- [x] 6.1 Modify `tests/e2e/site-search.spec.ts`: build the test index with
       `createIndex` from real built pages. Copy the HTML from `dist/` of the
       pages chosen by exact database path queries in a fixture helper: a Texas
       agency, an agency outside Texas, a federal agency, a civil case linked to
@@ -195,12 +195,17 @@ agency`, with no `page_path` join. Modify
       (8) with JavaScript disabled the state control is hidden and submit
       lands on `/find-records/`; (9) when the Pagefind module fails to load,
       the state control stays hidden and plain submit still works. Pass: all
-      pass against the built and served Pagefind index. Not met as written on
-      2026-12-24: `npm run test:e2e` runs the search tests against a
-      development server with an index built inside the test; no automated run
-      serves the built site. `verify.md` ("Browser check against the built
-      site") records one manual browser run against the built `dist/`, served
-      on a loopback port.
+      pass against the built and served Pagefind index. Done 2026-12-24
+      (owner's decision of that day, "Check after each build"):
+      `npm run test:search:built` serves the built `dist/` on a loopback port
+      and runs `tests/built-site/site-search.spec.ts` against the
+      `dist/pagefind` index of that build. It covers cases (1) to (5), (7)
+      and (8) on the full index. Case (6) needs a query that matches no Texas
+      page and case (9) an index that fails to load, so both stay in
+      `tests/e2e/site-search.spec.ts` on the development server, with the
+      other cases on an index built inside the test. `verify.md` ("Search
+      tests on the built and served site") records the passing run on the
+      build of `408a75b3`: exit 0, 11 passed, 0 failed, 0 skipped.
 - [x] 6.2 Modify `tests/e2e/analytics.spec.mjs`: change the masthead fixtures
       from `/personnel/fixture-*` URLs to agency URLs; assert the payloads in
       design D4 for masthead and finder events, with and without a state;

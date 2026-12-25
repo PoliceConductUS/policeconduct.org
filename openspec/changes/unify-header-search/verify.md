@@ -170,6 +170,26 @@ The validate run's search tests use an index built inside the test. In addition,
 - The query "police department": 9,155 results with "All states"; 6,422 with Texas, all eight shown options under `/tx/`; 1,621 with Minnesota, all eight shown options under `/mn/`.
 - The query "personnel directory": no results, and no option under `/personnel/`.
 
+## Search tests on the built and served site
+
+Record of 2026-12-24. The owner decided that day how the built site gets tested: "Check after each build". `npm run test:search:built` (`scripts/test-built-search.mjs`) serves the existing `dist/` on a free loopback port and runs `tests/built-site/site-search.spec.ts` against the `dist/pagefind` index of that build. No test answers a `/pagefind/` request itself, and every request to another host is aborted. `scripts/deploy.sh` runs it after the build and before the upload. It is not part of `npm run validate`.
+
+- Failing first, before the tests could pass:
+  - A site directory with `index.html` and `about/index.html` and no `pagefind/` folder (a scratch directory; the real `dist/` was not changed): exit 1, "missing pagefind/pagefind.js, pagefind/pagefind-entry.json", and no server or browser started.
+  - A site directory with a `pagefind/pagefind.js` that finds nothing: exit 1; the first test stopped with "is not in the built site. Build again." for the Texas agency page, and the other 10 did not run.
+  - `scripts/deploy-release-guard.test.mjs` before its expectations named the new step: 8 of 26 tests failed, each because `deploy.sh` now calls `npm run test:search:built`. After: 30 pass, with four new tests (preview and prod, with and without `--skip-build`) that a failing search run stops the deploy before the redirect set and the upload.
+- Passing run on the built head: commit `408a75b384ed91fff81378c41817f2a951ce05b5`, branch `personnel-section-order` (PR #70), clean tree. `RECAPTCHA_SITE_KEY=test-site-key mise exec -- npm run build` exited 0 in 22 min 22 s ("Built release 408a75b3..."; Pagefind "Indexed 15102 pages", 1 filter); `.release/id` holds that commit. `mise exec -- npm run test:search:built`: exit 0, 11 passed, 0 failed, 0 skipped, 12.3 s.
+- What the 11 tests assert on the full index (pages chosen by the database queries of `tests/e2e/helpers/search-index.ts`; no row id or name is in the spec):
+  - The State control is hidden until the input is used, then lists "All states" first and the index's states in sorted order, Texas among them.
+  - Typing the Texas agency's name lists its page; the status line gives the total; at most eight options are listed; choosing the option opens the page. (Case 2 with the next test.)
+  - With "All states", the Texas agency and the agency outside Texas are both found.
+  - Query "Police Department": Tab moves from the input to the State control; with Texas chosen the total drops, the status line still gives the total, and every listed page's built HTML carries `data-pagefind-filter="state:Texas"`. (Case 7.)
+  - With Texas chosen: the agency outside Texas is gone (case 1); the Texas agency is found; the federal agency page is gone (case 3); the civil case linked to a Texas agency is found (case 4).
+  - For five people, a search for the person's name lists no page under `/personnel/`. (Case 5. On the full index a name can match other pages, so the test asserts the absence of person pages, not "No results".)
+  - `search_results` events for a search with "All states" and with Texas carry `search_source`, `search_state` and `result_count`, and no analytics command holds the query text. Analytics runs only on the production hosts, so this test opens the served build under `https://policeconduct.org`; each request to that origin is passed unchanged to the local server.
+  - Without JavaScript the State control is hidden and submitting the form lands on `/find-records/?q=`. (Case 8.)
+- Cases 6 and 9 are tested on the development server only (`tests/e2e/site-search.spec.ts`, unchanged, 15 tests). Case 6 needs a query that matches no Texas page, which the test index built inside that spec gives and the full index does not promise. Case 9 needs a Pagefind module that fails to load.
+
 ## Not verified
 
 - CI status of the final head: read it on PR #70.
