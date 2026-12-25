@@ -1,4 +1,3 @@
-import { createServer } from "node:http";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -8,6 +7,7 @@ import {
   collectHtmlRoutes,
 } from "./audit-route-samples.mjs";
 import { assistiveFindings } from "./audit-a11y-checks.mjs";
+import { startStaticSiteServer } from "./static-site-server.mjs";
 
 const DIST_DIR = path.resolve("dist");
 const PORT = Number(process.env.A11Y_PORT || "4173");
@@ -16,77 +16,6 @@ const MAX_URLS = Number(process.env.A11Y_MAX_URLS || "200");
 const BASE_URL = `http://${HOST}:${PORT}`;
 const FRESH_BUILD_REQUIRED_MESSAGE =
   "Fresh full build required. Run `npm run build` before `npm run audit` or `npm run audit:a11y`. Audits do not build automatically, and stale or partial dist/ output is not supported.";
-
-const startStaticServer = async () => {
-  const contentTypes = {
-    ".html": "text/html; charset=utf-8",
-    ".xml": "application/xml; charset=utf-8",
-    ".txt": "text/plain; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-    ".ico": "image/x-icon",
-  };
-
-  const server = createServer(async (req, res) => {
-    try {
-      const requestUrl = new URL(req.url || "/", BASE_URL);
-      let filePath = path.join(
-        DIST_DIR,
-        requestUrl.pathname.replace(/^\//, ""),
-      );
-
-      let stat;
-      try {
-        stat = await fs.stat(filePath);
-      } catch {
-        stat = null;
-      }
-
-      if (stat?.isDirectory()) {
-        filePath = path.join(filePath, "index.html");
-      } else if (!stat) {
-        const maybeIndex = path.join(
-          DIST_DIR,
-          requestUrl.pathname.replace(/^\//, ""),
-          "index.html",
-        );
-        try {
-          const maybeStat = await fs.stat(maybeIndex);
-          if (maybeStat.isFile()) {
-            filePath = maybeIndex;
-          }
-        } catch {
-          // no-op
-        }
-      }
-
-      const file = await fs.readFile(filePath);
-      const ext = path.extname(filePath).toLowerCase();
-      res.statusCode = 200;
-      res.setHeader(
-        "Content-Type",
-        contentTypes[ext] || "application/octet-stream",
-      );
-      res.end(file);
-    } catch {
-      res.statusCode = 404;
-      res.end("Not found");
-    }
-  });
-
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(PORT, HOST, resolve);
-  });
-
-  return server;
-};
 
 const collectUrls = async () => {
   const routes = await collectHtmlRoutes(DIST_DIR);
@@ -173,7 +102,11 @@ const main = async () => {
     `Running headless accessibility crawl for ${urls.length} URL(s) (A11Y_MAX_URLS=${MAX_URLS}).`,
   );
 
-  const server = await startStaticServer();
+  const server = await startStaticSiteServer({
+    root: DIST_DIR,
+    host: HOST,
+    port: PORT,
+  });
   let browser;
 
   try {

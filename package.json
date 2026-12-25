@@ -40,6 +40,7 @@
     "test:data": "node --test src/lib/data/assignment-status.test.mjs scripts/report-detail.test.mjs scripts/civil-case-detail.test.mjs scripts/release-news.test.mjs scripts/refresh-build-projections.test.mjs src/lib/data/administrative-area-kind.test.mjs src/lib/data/agency-civil-case-rows.test.mjs src/lib/sitemap-lastmod.test.mjs src/lib/data-version.test.mjs src/lib/data/search-states.test.mjs",
     "test:media": "node --test scripts/video.test.mjs scripts/personnel-photos.test.mjs",
     "test:e2e": "TZ=UTC node scripts/run-e2e.mjs",
+    "test:search:built": "TZ=UTC node scripts/test-built-search.mjs",
     "test:personal-data": "node --test scripts/scan-personal-data.test.mjs",
     "test:redirects": "node --test scripts/verify-redirect-coverage.test.mjs scripts/build-redirects.test.mjs scripts/check-redirects.test.mjs scripts/page-records.test.mjs scripts/redirect-object-key.test.mjs src/lib/page-identity.test.mjs scripts/cloudfront-router.test.mjs scripts/cloudfront-response.test.mjs scripts/deploy-release-guard.test.mjs scripts/manage-release.test.mjs scripts/verify-refresh-unchanged.test.mjs",
     "update:deps": "node scripts/update-dependencies.mjs --root .",

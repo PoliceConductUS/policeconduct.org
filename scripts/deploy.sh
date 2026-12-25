@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploy the current commit to one environment: build it, upload the build to
-# <environment site bucket>/<folder>/. Production selects its commit;
+# Deploy the current commit to one environment: build it, run the search tests
+# on the build, upload the build to <environment site bucket>/<folder>/. Production selects its commit;
 # previews serve the folder named by their host label.
 #
 # Usage: deploy.sh <environment> [--skip-build] [--dry-run]
@@ -90,6 +90,10 @@ if [[ "${skip_build}" == false ]]; then
     SITE_URL="${site_url}" npm run build
   fi
 fi
+
+# Search is checked on the build that will be uploaded, built here or not:
+# a failing search test stops the deploy before the upload.
+npm run test:search:built
 
 # A bad redirect set stops the deploy before the upload.
 if [[ "${environment}" == prod ]]; then

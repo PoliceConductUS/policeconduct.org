@@ -130,7 +130,12 @@ the final PR head, including documentation-only PRs.
 | CSS tests                | `test:css`: built CSS purging                                              |
 | Personal-data tests      | `test:personal-data`: scanner regressions                                  |
 | Coverage tests           | `test:coverage`: coverage calculations                                     |
-| Browser tests            | `test:e2e`: all Playwright suites, including built-index search            |
+| Browser tests            | `test:e2e`: all Playwright suites, on the development server               |
+
+`npm run validate` does not serve a built site. Search on the built and served
+site is checked by `npm run test:search:built` after each `npm run build` and
+before each deploy (owner, 2026-12-24); see
+[End-to-End Form Tests](#end-to-end-form-tests).
 
 - [ ] Resolve every error and warning on the final PR head immediately,
       including pre-existing findings. Preserve unrelated work in progress;
@@ -149,8 +154,11 @@ the final PR head, including documentation-only PRs.
       Never change production data, publish personnel, or commit credentials,
       absolute home paths, or private data to make a test pass.
 - [ ] Report passed/failed/skipped counts for each suite. Build and serve the
-      Pagefind index and actually run its browser assertions; a dev-server skip
-      does not verify search. Explain every skip. Any warning or coverage
+      Pagefind index and actually run its browser assertions:
+      `npm run test:search:built` does this on the build in `dist/`, and
+      `scripts/deploy.sh` runs it before every upload. Record its commit, exit
+      code and counts. A dev-server skip does not verify search. Explain
+      every skip. Any warning or coverage
       exception requires a linked, explicit human decision with reason, affected
       check, scope, and duration. Silence and acknowledgment are not permission.
       All past and future dependency exceptions expire thirty days after
@@ -280,13 +288,25 @@ preview server, or port 4321 is needed first. The development server's startup
 reads Terraform outputs and refreshes the build projections in the local
 database before Astro starts.
 
-The search tests need no built site or served Pagefind index.
-`tests/e2e/site-search.spec.ts` picks its pages by database query (a Texas
-agency, an agency outside Texas, a federal agency, a civil case linked to a
-Texas agency and a person profile), fetches each rendered page from the
-development server, builds a Pagefind index from them inside the test, and
-serves that index to the browser. A missing search asset fails the test; it
-does not skip.
+Search has two sets of browser tests.
+
+- On the development server, in `npm run test:e2e`:
+  `tests/e2e/site-search.spec.ts` picks its pages by database query (a Texas
+  agency, an agency outside Texas, a federal agency, a civil case linked to a
+  Texas agency and a person profile), fetches each rendered page from the
+  development server, builds a Pagefind index from them inside the test, and
+  serves that index to the browser. A missing search asset fails the test; it
+  does not skip.
+- On the built and served site: `npm run test:search:built`
+  (`scripts/test-built-search.mjs`) serves the existing `dist/` on a free
+  loopback port and runs `tests/built-site/site-search.spec.ts` against the
+  `dist/pagefind` index of that build. It picks its pages by the same database
+  queries, aborts every request to another host, and exits with Playwright's
+  exit code. It never builds: without `dist/index.html`,
+  `dist/pagefind/pagefind.js` and `dist/pagefind/pagefind-entry.json` it
+  exits 1. Run it after each `npm run build`. `scripts/deploy.sh` runs it
+  before every upload, with or without `--skip-build`, and a failure stops
+  the deploy. It is not part of `npm run validate`.
 
 `npm run validate` runs the whole suite through `npm run test`. Pass Playwright
 arguments after `--` for a scoped run, for example
@@ -304,6 +324,8 @@ One command deploys to any environment: `npm run deploy -- <environment>`.
 The environment is `prod`, `preview`, or any other environment that has
 Terraform outputs. Add `--skip-build` to upload the completed build already on
 disk, and `--dry-run` to see the upload destinations without publishing.
+Every deploy runs `npm run test:search:built` on the build in `dist/` before
+the upload; a failing search test stops the deploy.
 
 Set `PR_NUMBER` or `PREVIEW_NAME`, then run `npm run deploy -- preview`. The
 build uses that preview URL and the current commit as its release ID. To retry
