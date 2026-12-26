@@ -25,13 +25,13 @@ import LicenseTimeline from "#src/components/LicenseTimeline.astro";
 import PersonnelDeceasedNotice from "#src/components/PersonnelDeceasedNotice.astro";
 import PersonnelArrestProfiles from "#src/components/PersonnelArrestProfiles.astro";
 import { loadArrestProfilesForPersonnel } from "#src/lib/data/arrest-profiles.js";
-import PersonnelEducation from "#src/components/PersonnelEducation.astro";
 import {
   loadExplanationHrefs,
   loadLicensingForPersonnel,
   resolveLabels,
 } from "#src/lib/data/licensing.js";
 import { loadEducationForPersonnel } from "#src/lib/data/personnel-education.js";
+import { requireTrainingPage } from "#src/lib/personnel-training.js";
 import {
   buildContentPageNode,
   buildGovernmentOrganizationNode,
@@ -59,7 +59,13 @@ if (arrestProfiles.length > 1)
   );
 const [arrestProfile] = arrestProfiles;
 const licensing = await loadLicensingForPersonnel(data.officer.id);
-const education = await loadEducationForPersonnel(data.officer.id);
+// Courses show only on the training sub-page (owner, 2026-12-22); one is
+// read so a person with courses and no training page fails the build.
+requireTrainingPage(
+  data.officer.id,
+  await loadEducationForPersonnel(data.officer.id, { limit: 1, offset: 0 }),
+  data.topics,
+);
 const agenciesById = mapBy(data.agencies, "id");
 const history = normalizeAgencyHistory(data.agencyOfficers);
 const missingAgencyAssignment = history.find(
@@ -131,8 +137,9 @@ const civilCasesWithPaths = data.civilCases.map((caseItem) => ({
 }));
 const reportItems = data.reports;
 // A topic link is shown only when the topic page has a published page_path row.
-const reportsTopicPath = data.topicPaths.get("reports");
-const civilCasesTopicPath = data.topicPaths.get("civil-cases");
+const reportsTopicPath = data.topics.get("reports")?.path;
+const civilCasesTopicPath = data.topics.get("civil-cases")?.path;
+const trainingTopic = data.topics.get("training");
 
 const officerPath: string = data.page.page_path;
 if (!officerPath) {
@@ -327,6 +334,24 @@ const personnelMetricCards: MetricCardItem[] = [
     label: metricVisuals.reports.label,
     value: formatCount(reportCount),
   },
+  // Built like the Reports card (owner, 2026-12-22): the count is the
+  // training topic's record_count. With no training topic row the card is
+  // left off (owner, 2026-12-22).
+  ...(trainingTopic
+    ? [
+        {
+          action: {
+            href: trainingTopic.path,
+            kind: "link" as const,
+            label: "View details",
+          },
+          accent: metricVisuals.training.accent,
+          icon: metricVisuals.training.icon,
+          label: metricVisuals.training.label,
+          value: formatCount(trainingTopic.recordCount),
+        },
+      ]
+    : []),
 ];
 const siteUrl = getSiteUrl(Astro.site);
 const pageUrl = new URL(officerPath, siteUrl).toString();
@@ -494,37 +519,11 @@ const structuredData = {
   <MetricGrid metrics={personnelMetricCards} />
 
   <div class="personnel-section-grid">
-    <PersonnelArrestProfiles profiles={arrestProfiles} />
-    <CoverageLinks links={coverageLinks} />
-    {licensing.licenses.length ? (
-      <section class="personnel-panel">
-        <div class="personnel-panel-heading">
-          <h2>Licenses &amp; certification</h2>
-          <p>Licenses issued to this individual by a licensing authority.</p>
-        </div>
-        <PersonnelLicenseCards licenses={licensing.licenses} />
-      </section>
-    ) : null}
-
-    {licensing.timeline.length ? (
-      <section id="license-history" class="personnel-panel">
-        <div class="personnel-panel-heading">
-          <h2>License history</h2>
-          <p>Certification actions across all licenses, most recent first.</p>
-        </div>
-        <LicenseTimeline entries={licensing.timeline} />
-      </section>
-    ) : null}
-
-    {education.length ? (
-      <section class="personnel-panel">
-        <div class="personnel-panel-heading">
-          <h2>Education &amp; training</h2>
-          <p>Recorded courses, newest completion dates first.</p>
-        </div>
-        <PersonnelEducation records={education} />
-      </section>
-    ) : null}
+    <PersonnelAssignments
+      annotations={data.assignmentAnnotations}
+      assignmentHistory={assignmentHistory}
+      licensing={licensing}
+    />
 
     {civilCasesWithPaths.length ? (
       <section class="personnel-panel">
@@ -567,11 +566,28 @@ const structuredData = {
       </section>
     ) : null}
 
-    <PersonnelAssignments
-      annotations={data.assignmentAnnotations}
-      assignmentHistory={assignmentHistory}
-      licensing={licensing}
-    />
+    {licensing.licenses.length ? (
+      <section class="personnel-panel">
+        <div class="personnel-panel-heading">
+          <h2>Licenses &amp; certification</h2>
+          <p>Licenses issued to this individual by a licensing authority.</p>
+        </div>
+        <PersonnelLicenseCards licenses={licensing.licenses} />
+      </section>
+    ) : null}
+
+    {licensing.timeline.length ? (
+      <section id="license-history" class="personnel-panel">
+        <div class="personnel-panel-heading">
+          <h2>License history</h2>
+          <p>Certification actions across all licenses, most recent first.</p>
+        </div>
+        <LicenseTimeline entries={licensing.timeline} />
+      </section>
+    ) : null}
+
+    <PersonnelArrestProfiles profiles={arrestProfiles} />
+    <CoverageLinks links={coverageLinks} />
   </div>
 
   <div class="personnel-footer-actions">
@@ -695,56 +711,12 @@ const structuredData = {
     background: #dff5e7;
     border: 1px solid #b9e7c8;
     border-radius: 999px;
-    color: #087f3b;
+    color: #087d3a;
     display: inline-flex;
     font-size: 0.75rem;
     font-weight: 750;
     line-height: 1;
     padding: 0.25rem 0.55rem;
-  }
-
-  .personnel-license-cards {
-    display: grid;
-    gap: 0.85rem;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  }
-
-  .personnel-license-card {
-    background: var(--ipc-color-paper-raised, #fff);
-    border: 1px solid var(--ipc-color-rule, #d5deeb);
-    border-radius: 0.4rem;
-    padding: 0.85rem 0.95rem;
-  }
-
-  .personnel-license-card h3 {
-    color: var(--ipc-color-ink, #101926);
-    font-size: 0.95rem;
-    margin: 0 0 0.55rem;
-  }
-
-  .personnel-license-card dl {
-    display: grid;
-    gap: 0.4rem;
-    margin: 0;
-  }
-
-  .personnel-license-card dl div {
-    display: grid;
-    gap: 0.75rem;
-    grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
-  }
-
-  .personnel-license-card dt {
-    color: var(--ipc-color-ink-faint, #5b6472);
-    font-size: 0.78rem;
-    font-weight: 700;
-    margin: 0;
-  }
-
-  .personnel-license-card dd {
-    color: var(--ipc-color-ink, #101926);
-    font-size: 0.82rem;
-    margin: 0;
   }
 
   .personnel-section-grid {
@@ -859,6 +831,9 @@ const structuredData = {
   .personnel-profile-aside a {
     color: var(--ipc-color-teal);
     font-weight: 750;
+  }
+
+  .personnel-profile-aside a {
     text-decoration: none;
   }
 

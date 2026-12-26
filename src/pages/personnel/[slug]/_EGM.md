@@ -2,7 +2,7 @@
 
 ## Overview
 
-Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's profile: the headline agency assignment and status, metric cards, arrest records, coverage links, licenses, license history, education, civil cases and assignment history, plus buttons that carry prefill data to the site's forms. The page has no form of its own, no pagination and no client script of its own. The subdirectories hold the per-person topic pages.
+Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's profile: the headline agency assignment and status, metric cards, agencies (assignment history), civil cases, licenses, license history, arrest records and coverage links, in that order (courses are only on the training sub-page, owner, 2026-12-22), plus buttons that carry prefill data to the site's forms. The page has no form of its own, no pagination and no client script of its own. The subdirectories hold the per-person topic pages.
 
 ## Interface
 
@@ -16,13 +16,14 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The render loads the assigned agencies from `public.agency`, each with `page_path`: the path of its `public.page_path` row of page type `agency`, entity kind `Agency` and status `published`, or null. `[../../../lib/data/personnel.ts:page.path as page_path]`
 - The render loads the person's reports from `public.site_report_personnel` (one row per report), each with `path`: the path of its `public.page_path` row of page type `report` that is `published`, or null. `[../../../lib/data/personnel.ts:from public.site_report_personnel srp]`
 - The render loads the person's civil cases from `public.site_civil_case_scope` (scope level `personnel`), each with `path` from its `published` `public.page_path` row of page type `civil_case`, or null. `[../../../lib/data/personnel.ts:and scope.scope_level = 'personnel']`
-- The render loads the person's topic paths from `public.site_topic_page` rows with scope kind `personnel` and the person's path as `scope_path`, joined to the topic's own `public.page_path` row of page type `topic`, entity kind `Personnel` and status `published`; each topic maps to that stored path. `[../../../lib/data/personnel.ts:const topicPaths = new Map<PersonnelTopicKind, string>(]`
+- The render loads the person's topic paths from `public.site_topic_page` rows with scope kind `personnel` and the person's path as `scope_path`, joined to the topic's own `public.page_path` row of page type `topic`, entity kind `Personnel` and status `published`; each topic maps to that stored path and its `record_count` (`topics`). `[../../../lib/data/personnel.ts:const topics = new Map<]`
 - The render loads the active `public.data_annotation` rows whose subject is one of the person's `AgencyPersonnel` rows, ordered by id. `[../../../lib/data/personnel.ts:subject_kind = 'AgencyPersonnel']`
 - Civil cases are ordered by filed date (newest first), title, then cause number. `[../../../lib/data/personnel.ts:order by scope.filed_date desc, scope.title asc, scope.cause_number asc]`
 - Coverage links come from `loadCoverageLinksForOfficer` in `src/lib/data/coverage.js`. `[index.astro:const coverageLinks = await loadCoverageLinksForOfficer(data.officer.id);]`
 - Arrest profiles come from `loadArrestProfilesForPersonnel` in `src/lib/data/arrest-profiles.js`. `[index.astro:const arrestProfiles = await loadArrestProfilesForPersonnel(data.officer.id);]`
 - Licensing data comes from `loadLicensingForPersonnel` in `src/lib/data/licensing.js`. `[index.astro:const licensing = await loadLicensingForPersonnel(data.officer.id);]`
-- Education records come from `loadEducationForPersonnel` in `src/lib/data/personnel-education.js`. `[index.astro:const education = await loadEducationForPersonnel(data.officer.id);]`
+- The Training metric card, built like the Reports card (owner, 2026-12-22), shows the `training` topic's `site_topic_page.record_count` and links "View details" to that topic's path; with no `training` topic row the card is left off (owner, 2026-12-22). `[index.astro:const trainingTopic = data.topics.get("training");]`
+- The page shows no courses (owner, 2026-12-22). It reads one course with `loadEducationForPersonnel` (`src/lib/data/personnel-education.js`) and passes it to `requireTrainingPage` (`src/lib/personnel-training.js`), which throws when the person has courses but no published training page. `[index.astro:requireTrainingPage(]`
 - Agencies are indexed by id with `mapBy` from `src/lib/data.js`. `[index.astro:const agenciesById = mapBy(data.agencies, "id");]`
 - Assignment history is produced by `normalizeAgencyHistory` from `src/lib/data.js`. `[index.astro:const history = normalizeAgencyHistory(data.agencyOfficers);]`
 - The displayed name joins prefix, first name, middle name, last name and suffix, skipping empty parts. `[index.astro:data.officer.prefix,]`
@@ -50,11 +51,11 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The agencies metric card shows the count of distinct agencies in the assignment history and links to `#agency-assignments`. `[index.astro:href: "#agency-assignments",]`
 - The current salary metric card always shows `--`. `[index.astro:label: metricVisuals.currentSalary.label,]`
 - The civil cases metric card shows "active / total" from `open_civil_case_count` and `civil_case_count` of the person's `public.site_personnel_page` row, with the detail `metricLabels.activeTotal`. ``[index.astro:value: `${formatCount(activeCivilCaseCount)} / ${formatCount(civilCaseCount)}`,]``
-- The civil cases metric card links to the stored path of the person's `civil-cases` topic page, and has no link when that topic has no published path. `[index.astro:const civilCasesTopicPath = data.topicPaths.get("civil-cases");]`
+- The civil cases metric card links to the stored path of the person's `civil-cases` topic page, and has no link when that topic has no published path. `[index.astro:const civilCasesTopicPath = data.topics.get("civil-cases")?.path;]`
 - The liability costs metric card always shows `--`. `[index.astro:label: metricVisuals.liabilityCosts.label,]`
 - The arrests metric card shows the person's one arrest profile's `coverage.totalArrests`, with the detail "Recorded arrests", and links to `#arrest-records`; with no arrest profile it shows `--`. `[index.astro:formatCount(arrestProfile.coverage.totalArrests)]` `[index.astro:detail: "Recorded arrests",]`
 - More than one arrest profile for a person stops the build, because the card shows one profile's count. `[index.astro:the Arrests card shows one profile's count]`
-- The reports metric card shows `report_count` of the person's `public.site_personnel_page` row and links to the stored path of the person's `reports` topic page, and has no link when that topic has no published path. `[index.astro:const reportsTopicPath = data.topicPaths.get("reports");]`
+- The reports metric card shows `report_count` of the person's `public.site_personnel_page` row and links to the stored path of the person's `reports` topic page, and has no link when that topic has no published path. `[index.astro:const reportsTopicPath = data.topics.get("reports")?.path;]`
 - Metric labels, icons and accents come from `metricVisuals` and `metricLabels` in `src/lib/metric-vocabulary.js`; the card type is `MetricCardItem` from `src/components/metric-card-types.js`. `[index.astro:const personnelMetricCards: MetricCardItem[] = []`
 - Counts are formatted with `Intl.NumberFormat("en-US")`. `[index.astro:new Intl.NumberFormat("en-US").format(value);]`
 - Structured data is a schema.org `@graph` built with `buildWebSite`, `buildContentPageNode`, `buildPublisherOrganization`, `buildGovernmentOrganizationNode` and `buildPersonNode` from `src/lib/structured-data.js`. `[index.astro:buildWebSite(siteUrl),]`
@@ -77,7 +78,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The hero action bar holds a `PrefillNavButton` (`src/components/PrefillNavButton.astro`) "Suggest edit" to `/personnel/suggest-edit/` with the suggest-edit payload. `[index.astro:payload={suggestEditPrefillPayload}]`
 - The hero action bar holds a `PrefillNavButton` "Share an experience" to `/report/new/` with the report payload. `[index.astro:payload={reportNewPrefillPayload}]`
 - The portrait image has the alt text "Portrait of" plus the name. ``[index.astro:<img src={personnelImageSrc} alt={`Portrait of ${officerName}`} />]``
-- The hero aside always shows "Status" with the status label. `[index.astro:<span class="personnel-status-pill">{statusLabel}</span>]`
+- The hero aside always shows "Status" with the status label, in the green pill of the page's `:global(.personnel-status-pill)` rule. The license card pill shares the class and is neutral; `PersonnelLicenseCards.astro` styles it. `[index.astro:<span class="personnel-status-pill">{statusLabel}</span>]` `[index.astro::global(.personnel-status-pill) {]`
 - The hero aside shows "Badge Number" only when the headline row has a badge number. `[index.astro:<dt>Badge Number</dt>]`
 - The hero aside always shows the assignment label with the agency name, linked to the agency's published path only when `page_path` is not null. `[index.astro:<dt>{assignmentStatusLabel}</dt>]`
 - The hero aside shows "Assignment ended" only for a non-current headline with an end date. `[index.astro:<dt>Assignment ended</dt>]`
@@ -89,7 +90,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - The "Licenses & certification" section renders only when `licensing.licenses` is not empty; each card has the id `license-{id}` and shows the license type.
 - A license card shows "Status", "First awarded" and "Issued by" only when the matching value is present; "Issued by" links to `license.authority.href` and shows the abbreviation or the name. The `PersonnelLicenseCards` component renders the cards. `[index.astro:<PersonnelLicenseCards licenses={licensing.licenses} />]`
 - The "License history" section (id `license-history`) renders only when `licensing.timeline` is not empty, using `LicenseTimeline` (`src/components/LicenseTimeline.astro`) with the prop `entries`; an entry with license action details shows them in a "Details" block. `[index.astro:<section id="license-history" class="personnel-panel">]` `[index.astro:<LicenseTimeline entries={licensing.timeline} />]`
-- The "Education & training" section renders only when there are education records, using `PersonnelEducation` (`src/components/PersonnelEducation.astro`) with the prop `records`. `[index.astro:<PersonnelEducation records={education} />]`
+- Sections render in this order: agency assignments, civil cases, licenses, license history, arrest profiles, coverage; courses are only on the training sub-page (owner, 2026-12-22). `[index.astro:<div class="personnel-section-grid">]`
 - The "Civil Cases" section renders only when there are civil cases; its table shows at most the first four. `[index.astro:{civilCasesWithPaths.slice(0, 4).map((caseItem) => (]`
 - The civil case table columns are case name (a link when the case has a published path, text otherwise), filed date, court and cause number. `[index.astro:caseItem.caseUrl ? (]`
 - Renders `PersonnelAssignments` (`src/components/PersonnelAssignments.astro`) with the props `annotations`, `assignmentHistory` and `licensing`. `[index.astro:<PersonnelAssignments]`
@@ -101,10 +102,12 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - Renders `RecordDataNotes` (`src/components/RecordDataNotes.astro`) with `recordPath` set to the profile path. `[index.astro:<RecordDataNotes recordPath={officerPath} />]`
 - Imports the shared stylesheet `src/styles/civic-ledger.css`. `[index.astro:import "#src/styles/civic-ledger.css";]`
 - The page `<style>` block declares the panel, table and status-pill classes as `:global()` because `PersonnelAssignments.astro` also uses them. `[index.astro::global(.personnel-panel) {]`
-- [Personnel topic pages (`[topic]`)](./[topic]/_EGM.md): routes `/personnel/{slug}/reports/` and `/personnel/{slug}/civil-cases/`.
+- [Personnel topic pages (`[topic]`)](./[topic]/_EGM.md): routes `/personnel/{slug}/reports/`, `/personnel/{slug}/civil-cases/` and `/personnel/{slug}/training/`.
+- [Training pages 2 and up (`training/page`)](./training/page/_EGM.md): routes `/personnel/{slug}/training/page/{n}/`.
 
 ## Invariants
 
+- Courses without a published `training` topic stop the build. `[../../../lib/personnel-training.js:has courses but no published training page.]`
 - The render throws when the `slug` param is missing. `[index.astro:throw new Error("Personnel route requires a slug.");]`
 - The render throws when no published `public.site_personnel_page` row matches the path, or when no `public.personnel` row matches the slug. `[../../../lib/data/personnel.ts:has no published site_personnel_page row]`
 - The render throws when any assignment references an agency that the agency query did not return. `[index.astro:which the agency query (public.agency by id) did not return.]`

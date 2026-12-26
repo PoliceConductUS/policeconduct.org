@@ -60,7 +60,9 @@ test("record_url is set only for an attachment row with a published page", async
       await client.query<{ path: string }>(
         "select path from public.page_path where page_type = 'licensing_authority' and status = 'published'",
       )
-    ).rows.map((row) => row.path);
+    ).rows.map((row) => `${row.path}data-annotations/`);
+    // An authority's page lists no annotations; its annotations link to the
+    // data-annotations page under its published path.
     for (const entry of entries.filter(
       (entry) => entry.entity_kind === "LicensingAuthority",
     ))
@@ -159,7 +161,10 @@ test("active native annotations render in the public index and CSV", async ({
     "all",
   );
   await expect(page.locator('footer a[href="/data-annotations/"]')).toHaveText(
-    "Data notes",
+    "Data annotations",
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Data annotations",
   );
 
   const rows = page.locator("main table tbody tr");
@@ -253,9 +258,14 @@ const renderAnnotationFixture = async (
           ? loader
           : id === "#src/components/DataAnnotations.astro"
             ? notes
-            : id.startsWith("#src/")
-              ? chrome
-              : id,
+            : id === "#src/lib/data/search-states.js"
+              ? new URL(
+                  "../../scripts/search-states-fixture.mjs",
+                  import.meta.url,
+                ).href
+              : id.startsWith("#src/")
+                ? chrome
+                : id,
     );
     const { default: component } = await import(shell);
     const container = await experimental_AstroContainer.create();
@@ -344,12 +354,28 @@ test("record-page excluded_records annotations show the type label and stored me
       ],
     ),
   );
-  await expect(
-    page.getByRole("region", { name: "Source data annotations" }).locator("li"),
-  ).toHaveText(
+  const annotations = page.getByRole("region", {
+    name: "Source data annotations",
+  });
+  await expect(annotations.locator("li")).toHaveText(
     /^\s*Warning:\s*Explicitly excluded Agency: placeholder address\.\s*$/,
   );
+  await expect(annotations).toContainText("Data annotations");
+  await expect(annotations).not.toContainText("excluded_records");
+  await expect(annotations).not.toContainText("509914");
 });
+
+// The CSV has 9 columns. Each row is [source_record_id, record_url].
+const csvRecordLinks = (csv: string) => {
+  const cells = [...csv.matchAll(/"((?:[^"]|"")*)"/g)].map((match) =>
+    match[1].replaceAll('""', '"'),
+  );
+  expect(cells.length % 9).toBe(0);
+  return Array.from({ length: cells.length / 9 }, (_, row) => [
+    cells[row * 9 + 1],
+    cells[row * 9 + 2],
+  ]);
+};
 
 test("licensing authority pages list no annotations and link to their paginated data-annotations page", async ({
   page,
@@ -357,35 +383,57 @@ test("licensing authority pages list no annotations and link to their paginated 
 }) => {
   const { collectDataAnnotations } =
     await import("../../src/lib/data/data-annotations");
-  const byAuthority = Map.groupBy(
-    (await withDb(collectDataAnnotations)).filter(
-      (entry) => entry.entity_kind === "LicensingAuthority",
-    ),
-    (entry) => entry.record_url,
+  const filed = (await withDb(collectDataAnnotations)).filter(
+    (entry) => entry.entity_kind === "LicensingAuthority",
   );
-  const [authorityUrl, filed] = [...byAuthority].find(
-    ([url, entries]) => url !== null && entries.length > 50,
-  )!;
-  expect(authorityUrl).toMatch(/^\/[a-z-]+\/licensing-authority\/$/);
-  await page.goto(authorityUrl!);
+  for (const entry of filed)
+    expect(entry.record_url).toMatch(
+      /^\/[a-z-]+\/licensing-authority\/data-annotations\/$/,
+    );
+  const match = [...Map.groupBy(filed, (entry) => entry.record_url!)].find(
+    ([, entries]) => entries.length > 50,
+  );
+  expect(
+    match,
+    "local data needs an authority with more than 50 annotations filed on it",
+  ).toBeDefined();
+  const [subpageUrl, entries] = match!;
+  const authorityUrl = subpageUrl.slice(0, -"data-annotations/".length);
+  await page.goto(authorityUrl);
   await expect(
     page.getByRole("region", { name: "Source data annotations" }),
   ).toHaveCount(0);
-  await expect(
-    page.locator(`main a[href="${authorityUrl}data-annotations/"]`),
-  ).toHaveCount(1);
-  await page.goto(`${authorityUrl}data-annotations/`);
+  await expect(page.locator(`main a[href="${subpageUrl}"]`)).toHaveCount(1);
+  await expect(page.locator(`main a[href="${subpageUrl}"]`)).toHaveText(
+    "Source data annotations and downloads",
+  );
+  await page.goto(subpageUrl);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    ": data annotations",
+  );
   await expect(page.locator("main table tbody tr")).toHaveCount(50);
   await expect(
-    page.locator('nav[aria-label="Data notes pages"] a[href$="/page/2/"]'),
+    page.locator(
+      'nav[aria-label="Data annotations pages"] a[href$="/page/2/"]',
+    ),
   ).toHaveCount(1);
-  const csv = await (
-    await request.get(`${authorityUrl}data-annotations/data.csv`)
-  ).text();
-  for (const entry of filed) expect(csv).toContain(entry.source_record_id);
+  await expect(
+    page.locator('nav[aria-label="Filter data annotations"]'),
+  ).toHaveCount(1);
+  const links = csvRecordLinks(
+    await (await request.get(`${subpageUrl}data.csv`)).text(),
+  );
+  for (const entry of entries)
+    expect(
+      links.some(
+        ([sourceRecordId, recordUrl]) =>
+          sourceRecordId === entry.source_record_id && recordUrl === subpageUrl,
+      ),
+      `CSV row for ${entry.source_record_id}`,
+    ).toBe(true);
 });
 
-test("authority data-note index lists only notes on that authority and exports them all", async ({
+test("authority data-annotations index lists only annotations on that authority and exports them all", async ({
   page,
   request,
 }) => {
@@ -396,12 +444,11 @@ test("authority data-note index lists only notes on that authority and exports t
     (entry) => entry.entity_kind === "LicensingAuthority" && entry.record_url,
   );
   expect(owned.length).toBeGreaterThan(0);
-  const authorityUrl = owned[0].record_url!;
-  const notes = owned.filter((entry) => entry.record_url === authorityUrl);
-  const index = `${authorityUrl}data-annotations/`;
+  const index = owned[0].record_url!;
+  const annotations = owned.filter((entry) => entry.record_url === index);
   await page.goto(index);
   await expect(page.locator("main table tbody tr")).toHaveCount(
-    Math.min(50, notes.length),
+    Math.min(50, annotations.length),
   );
   await expect(
     page.getByRole("region", { name: "Source data annotations" }),
@@ -409,7 +456,8 @@ test("authority data-note index lists only notes on that authority and exports t
   const csv = await request.get(`${index}data.csv`);
   expect(csv.ok()).toBe(true);
   const exported = await csv.text();
-  for (const note of notes) expect(exported).toContain(note.source_record_id);
+  for (const annotation of annotations)
+    expect(exported).toContain(annotation.source_record_id);
 });
 
 test("record notes select only their exact canonical path and omit an empty section", async () => {

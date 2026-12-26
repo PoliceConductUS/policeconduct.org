@@ -31,6 +31,7 @@ export const metricLabels = {
   reports: "Reports",
   settlements: "Settlements",
   topChargeCategories: "Top Charge Categories",
+  training: "Training",
 } as const;
 
 export type MetricAccent = "blue" | "green" | "purple" | "red";
@@ -176,5 +177,11 @@ export const metricVisuals = {
     accent: "red",
     icon: "dollar",
     label: metricLabels.settlements,
+  },
+  // The same treatment as the Reports card (owner, 2026-12-22).
+  training: {
+    accent: "green",
+    icon: "file",
+    label: metricLabels.training,
   },
 } as const satisfies Partial<Record<MetricLabelKey, MetricVisual>>;

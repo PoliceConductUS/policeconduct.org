@@ -48,6 +48,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadAgencyDetail` left-joins the published `location` row in `public.page_path` for the agency's place, area and state paths. [agency-detail.ts:place_page.path as location_path] [agency-detail.ts:state_page.path as state_path]
 - `loadAgencyDetail` reads every phone row from `public.site_agency_phone`, ordered by `agency_phone_number_id`. [agency-detail.ts:order by agency_phone_number_id]
 - `loadAgencyDetail` reads all assignment rows, with the person's name, title, dates and report and adverse action counts, from `public.site_assignment` for the agency, ordered by `agency_personnel_id`. A person's link is the published `personnel` row in `public.page_path`. [agency-detail.ts:from public.site_assignment sa]
+- Each assignment row left-joins its own `public.agency_personnel` row and, through `agency_personnel.license_id`, `public.license` and `public.authority_license`. `rosterLicense(assignment)` returns that license's type and status as stored, `null` when `license_id` is null, and throws `agency_personnel {id} has license_id {license_id}, which public.license does not hold.` when the license row is missing. It never reads the person's other licenses. [agency-detail.ts:left join public.license l on l.id = ap.license_id] [agency-detail.ts:export const rosterLicense]
 - `loadAgencyDetail` reads the parent federal agency (`id`, `name`, `path`) from `public.site_agency_page` and the published `federal_agency` row in `public.page_path`. [agency-detail.ts:page.page_type = 'federal_agency']
 - `loadAgencyDetail` reads the agency's reports from `public.site_report_page` for the review ids linked through `public.review_personnel` to the agency's assignments, newest incident first. [agency-detail.ts:from public.site_report_page r]
 - `loadAgencyDetail` reads the agency's civil cases from `public.site_civil_case_scope` with `scope_level = 'agency'` and the agency's path, joined to `public.site_civil_case_page`. [agency-detail.ts:scope.scope_level = 'agency']
@@ -57,8 +58,8 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Each link also left-joins the person's published `personnel` row and the case agency's published `agency` row in `public.page_path`. The rows go to `buildStaffOtherJobCaseRows`. [agency-detail.ts:agency_path.path as case_agency_path]
 - `loadAgencyDetail` reads the agency's published `topic` rows in `public.page_path` (`entity_kind = 'Agency'`). [agency-detail.ts:topic.entity_id = $1]
 - `loadAgencyDetail` also calls `loadCoverageLinksForAgency(agencyId)`. [agency-detail.ts:loadCoverageLinksForAgency]
-- Derived fields returned by `loadAgencyDetail`: `employees`, `civilCases`, `staffOtherJobCivilCases`, `reportedReports`, `coverageLinks`, `agencyName`, `agencyState` (the stored `agency.state`), `agencySlug`, `categoryLabel`, `categoryPath`, `agencyPath`, `canonicalAgencyPath`, `administrativeArea`, `administrativeAreaPath`, `placeLabel`, `placePath`, `topicPaths` (`personnel`, `reports`, `civilCases`), and `counts` (`civilCases`, `staffOtherJobCivilCases`, `reports`, `personnel`, `currentPersonnel`, `formerPersonnel`, `uncertainPersonnel`, `coverage`). `personnel`, `currentPersonnel`, `formerPersonnel` and `uncertainPersonnel` are the agency's `public.site_agency_page` columns `personnel_count`, `current_personnel_count`, `former_personnel_count` and `unknown_personnel_count`. Each staff count counts distinct people, not `agency_personnel` rows. The site computes no staff count. [agency-detail.ts:administrativeAreaPath] [agency-detail.ts:data.agency.personnel_count as number]
-- `employees` has one item per person. Each has `entry` (the person's first assignment row: `id`, `personnel_id`, `badge_number`, `start_date`, `end_date`, `title`), `assignments` (all of the person's assignment rows at this agency, in sort order), `officer` (`id`, `first_name`, `last_name`, `path`), `reportCount`, `adverseActionCount` (`public.site_assignment.person_adverse_action_count`) and `rating` (always `null`). [agency-detail.ts:rating: null as number | null]
+- Derived fields returned by `loadAgencyDetail`: `employees`, `civilCases`, `staffOtherJobCivilCases`, `reportedReports`, `coverageLinks`, `agencyName`, `agencyState` (the stored `agency.state`), `agencySlug`, `categoryLabel`, `categoryPath`, `agencyPath`, `canonicalAgencyPath`, `administrativeArea`, `administrativeAreaPath`, `placeLabel`, `placePath`, `locationPathId` (the agency's own `public.agency.location_path_id`, read through the join `public.agency agency on agency.id = ap.agency_id`), `topicPaths` (`personnel`, `reports`, `civilCases`), and `counts` (`civilCases`, `staffOtherJobCivilCases`, `reports`, `personnel`, `currentPersonnel`, `formerPersonnel`, `uncertainPersonnel`, `coverage`). `personnel`, `currentPersonnel`, `formerPersonnel` and `uncertainPersonnel` are the agency's `public.site_agency_page` columns `personnel_count`, `current_personnel_count`, `former_personnel_count` and `unknown_personnel_count`. Each staff count counts distinct people, not `agency_personnel` rows. The site computes no staff count. [agency-detail.ts:administrativeAreaPath] [agency-detail.ts:data.agency.personnel_count as number]
+- `employees` has one item per person. Each has `entry` (the person's first assignment row: `id`, `personnel_id`, `badge_number`, `start_date`, `end_date`, `title`, `license`), `assignments` (all of the person's assignment rows at this agency, in sort order), `officer` (`id`, `first_name`, `last_name`, `path`), `reportCount`, `adverseActionCount` (`public.site_assignment.person_adverse_action_count`) and `rating` (always `null`). [agency-detail.ts:rating: null as number | null]
 - Each `civilCases` item is the case row plus `caseUrl` (its published page path or `null`) and `officers` (each with `id`, names, the assignment `title` and a `path` that is `null` when the person's page is not published). [agency-detail.ts:caseUrl: record.case_path]
 - Each `reportedReports` item has `id`, `title`, `incidentDate` and `url` (its published page path or `null`). [agency-detail.ts:url: report.path]
 - `staffOtherJobCivilCases` is the result of `buildStaffOtherJobCaseRows` on the staff-other-job links. It is a separate list with its own count and is never added to `civilCases`. [agency-detail.ts:const staffOtherJobCivilCases = buildStaffOtherJobCaseRows(]
@@ -130,7 +131,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `LocationMapPoint`: `lat`, `lng`. [build-payloads.ts:LocationMapPoint]
 - Type `LocationAgencyPayload`: `civilCases`, `id`, `name`, `path`, `personnel`, `reports`, `slug`, and optional `address`, `administrativeArea`, `city`, `mapPoint`. [build-payloads.ts:LocationAgencyPayload]
 - Type `LocationCoveragePayload`: `agencies`, `civilCases`, `personnel`, `reports`. [build-payloads.ts:LocationCoveragePayload]
-- Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `listPath`, `parentPagePath`, `path`, `state`, `stateLabel`, `statePagePath`, `topicPaths`, and optional `administrativeArea`, `administrativeAreaKind`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `mapBounds`, `parentPath`. [build-payloads.ts:LocationPagePayload]
+- Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `listPath`, `locationPathId`, `parentPagePath`, `path`, `state`, `stateLabel`, `statePagePath`, `topicPaths`, and optional `administrativeArea`, `administrativeAreaKind`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `mapBounds`, `parentPath`. [build-payloads.ts:LocationPagePayload]
 - `listPath` is the location's published `location_list` page path, or `null`. `parentPagePath` and `statePagePath` are the parent's and the state's path when that location page is published, or `null`. `topicPaths` maps each topic with a published `topic` page to that page's path. [build-payloads.ts:topicPaths: Partial<Record<LocationTopic, string>>;]
 - Types `StateMapRow` (`agencyCount`, `displayName`, `path`, `stateCode`), `ReportArchiveRow` (`path`, `reportPaths`, `scopeLevel`) and `ReportPageRoute`. [build-payloads.ts:export type ReportArchiveRow]
 - `buildLocationPayloads(rows, agencyRows, topicRows)` builds the location payloads from already-read rows and reads no database. [build-payloads.ts:export const buildLocationPayloads]
@@ -147,7 +148,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Constant `civicIndexCollator`: `Intl.Collator("en", { numeric: true, sensitivity: "base" })`. [civic-index.ts:export const civicIndexCollator]
 - Types `CivicIndexLevel`, `CivicIndexScope`, `CivicScopedTopicKind`, `CivicCoverageMetric`, `CivicTopicRole`, `VolunteerScope`. [civic-index.ts:export type CivicScopedTopicKind]
 - Types `CivicStatCell`, `CivicJumpCell`, `CivicPendingTopic`, `CivicIndexColumn`, `CivicIndexRow`, `CivicIndexMapPoint`. [civic-index.ts:export type CivicIndexMapPoint]
-- Type `CivicIndexModel`: `breadcrumbs`, `columns`, `coverage`, `description`, `drilldownLabel`, `indexLabel`, `jumpCell`, `jurisdictionLabel`, `level`, `map`, `pagePath`, `pendingTopics`, `rows`, `statCells`, `title`. [civic-index.ts:export type CivicIndexModel]
+- Type `CivicIndexModel`: `breadcrumbs`, `columns`, `coverage`, `description`, `drilldownLabel`, `indexLabel`, `jumpCell`, `jurisdictionLabel`, `level`, optional `locationPathId` (the location row's own `location_path_id`; the federal index has none), `map`, `pagePath`, `pendingTopics`, `rows`, `statCells`, `title`. [civic-index.ts:export type CivicIndexModel]
 - `buildHelpCollectHref(pagePath, scope, entitySlug)` returns a `/volunteer/` link with `source`, `scope` and the scope-named query values. [civic-index.ts:export const buildHelpCollectHref]
 - Type `CivicJumpCell`: `browse` (`{ href, label }`, or `null` when the location has no published `location_list` page), `count`, `label`, `options`, `placeholder`, `selectLabel`. [civic-index.ts:browse: { href: string; label: string } | null;]
 - `buildStatCells({ coverage, scope, topicPaths })` returns stat cells in the order agencies (left out for `place`), personnel, reports, civil cases. Each cell shows the recorded count, including 0. [civic-index.ts:export const buildStatCells]
@@ -190,7 +191,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `CivilCaseCoverageLink`: `id`, `title`, `url`. [civil-litigation-detail.ts:export type CivilCaseCoverageLink]
 - Type `CivilCaseDetailOfficer`: `id`, `title`, `first_name`, `last_name`, `path` (the published `personnel` `public.page_path` path, or null). [civil-litigation-detail.ts:export type CivilCaseDetailOfficer]
 - Type `CivilCaseDetailAgency`: `id`, `name`, `city`, `state`, `path` (the published `agency` `public.page_path` path, or null). [civil-litigation-detail.ts:export type CivilCaseDetailAgency]
-- Type `CivilCaseDetail`: `civilCase`, `officers`, `agencies`, `coverageLinks`. [civil-litigation-detail.ts:export type CivilCaseDetail]
+- Type `CivilCaseDetail`: `civilCase`, `officers`, `agencies`, `agencyLocationPathIds`, `coverageLinks`. [civil-litigation-detail.ts:export type CivilCaseDetail]
 - `loadCivilCaseDetail(path): Promise<CivilCaseDetail | null>` reads the case whose published `civil_case` `public.page_path` row has that path, from `public.site_civil_case_page` joined to `public.civil_cases` (for the complaint summary columns) and `public.location_path`. `location_path` is the incident location's published `location` page path, or null; `location_name` is always set. [civil-litigation-detail.ts:from public.site_civil_case_page v]
 - `loadCivilCaseDetail` reads the case's links from `public.civil_case_links`. [civil-litigation-detail.ts:from public.civil_case_links]
 - `loadCivilCaseDetail` reads the case's people from `public.site_civil_case_personnel`, each with its own published `personnel` `public.page_path` row left-joined. [civil-litigation-detail.ts:from public.site_civil_case_personnel v]
@@ -214,7 +215,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadDataAnnotations()` returns the result of `collectDataAnnotations` run through `withDb`. [data-annotations.ts:export function loadDataAnnotations()]
 - `collectDataAnnotations` runs one query that joins `public.site_annotation` to `public.data_annotation` on the annotation id. It returns one entry per `site_annotation` row, ordered by annotation id. [data-annotations.ts:from public.site_annotation s]
 - The same query reads each owner's label from its own table: `agency.name`, `civil_cases.title`, `federal_agency.name`, `licensing_authority.name`, `location_path.display_name`, the joined `personnel` name parts, or `reviews.title`. [data-annotations.ts:union all select 'Review', id, title from public.reviews]
-- `record_url` is the `path` of the `public.page_path` row whose `entity_kind` and `entity_id` equal the annotation's `site_annotation` values, whose `page_type` is that kind's own page type (`agency`, `civil_case`, `federal_agency`, `licensing_authority`, `location`, `personnel` or `report`), and whose `status` is `published`. With no such row it is `null`. [data-annotations.ts:and p.status = 'published']
+- `record_url` is `public.site_annotation.record_url` as stored: the page intake names for the annotation's attachment row, or `null` when that row has no published page. For a licensing authority intake stores the `data-annotations/` page under the authority's page. The site builds no annotation link and reads no `page_path` row for it. [data-annotations.ts:s.record_url, l.label as record_label]
 
 ### federal-agencies.ts
 
@@ -238,7 +239,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### licensing-authority.ts
 
-- Type `StateAuthority`: `id`, `name`, `abbreviation`, `website`, `statePath`, `statePagePath`, `stateName`, `path`. `statePagePath` is the state's published `location` page path, or `null`. [licensing-authority.ts:export type StateAuthority] [licensing-authority.ts:state_page.path as "statePagePath"]
+- Type `StateAuthority`: `id`, `name`, `abbreviation`, `website`, `statePath`, `statePagePath`, `stateName`, `path`, `locationPathId`. `statePagePath` is the state's published `location` page path, or `null`. [licensing-authority.ts:export type StateAuthority] [licensing-authority.ts:state_page.path as "statePagePath"]
 - Type `AuthorityRecords`: `licenses` (`licenseType`, `status`, `count`), `actions` (`action`, `count`, `latestDate`), `actionDetails` (`id`, `personnelName`, `personnelPath`, which is `null` unless the person's `page_path` row is published, `licenseTypes`, `action`, `actionDate`, `endDate`, `caseNumber`, `documentUrl`, `allegation`, `violation`, `finding`, `chiefAction`, `sanction`). [licensing-authority.ts:export type AuthorityRecords]
 - `requireStateAuthority(rows, statePath)` returns `rows[0]` or throws unless its `path` is the state path followed by `licensing-authority/`. [licensing-authority.ts:export const requireStateAuthority]
 - `loadStateAuthority(statePath)` reads `public.site_licensing_authority_page` joined to the authority's `public.page_path` row (`entity_kind` `LicensingAuthority`, `entity_id`, `page_type` `licensing_authority`, `status` `published`, same `path`) by exact `state_path` and returns the one authority. [licensing-authority.ts:from public.site_licensing_authority_page authority]
@@ -267,11 +268,11 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### personnel-education.ts
 
 - Type `EducationRecord`: `id`, `name`, `completionDate`, `credits`, `sponsorName`, `sponsorInstructor`. [personnel-education.ts:export type EducationRecord]
-- `loadEducationForPersonnel(personnelId)` returns the person's rows from `public.personnel_education`, newest completion date first. [personnel-education.ts:order by completion_date desc nulls last, id]
+- `loadEducationForPersonnel(personnelId, { limit, offset })` returns one page of the person's rows from `public.personnel_education`, newest completion date first. [personnel-education.ts:order by completion_date desc nulls last, id]
 
 ### personnel-topic-config.ts
 
-- Constant `personnelTopics` has the keys `civil-cases` and `reports`, each with `description`, `label` and `metric`. Labels and metrics come from `metric-vocabulary`. [personnel-topic-config.ts:export const personnelTopics]
+- Constant `personnelTopics` has the keys `civil-cases`, `reports` and `training`, each with `description`, `label` and `metric`. Labels and metrics come from `metric-vocabulary`. [personnel-topic-config.ts:export const personnelTopics]
 - Type `PersonnelTopic`: the keys of `personnelTopics`. [personnel-topic-config.ts:export type PersonnelTopic]
 
 ### personnel.ts
@@ -280,11 +281,12 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadPersonnelCountsByStatePath()` returns a map from `state_path` to `listed_personnel_count`, read from the intake view `public.site_personnel_state_count`. The view counts each listed person once, under the state `location_path` row that is the parent of the agency place's `administrative_area` parent; it uses the same rule as `loadPersonnelSummaries`, so the per-state counts add up to that list. [personnel.ts:export const loadPersonnelCountsByStatePath] [personnel.ts:from public.site_personnel_state_count]
 - `loadPersonnelStaticPaths()` returns one `{ params: { slug } }` per `public.page_path` row with page type `personnel` and status `published`, taking the slug from the stored path. [personnel.ts:export const loadPersonnelStaticPaths]
 - `loadPersonnelTopicStaticPaths()` returns one `{ params: { slug, topic } }` per `public.site_topic_page` row of scope kind `personnel` whose person page is published. [personnel.ts:export const loadPersonnelTopicStaticPaths]
+- `loadPersonnelTrainingPageStaticPaths()` returns `{ params: { slug, page } }` for pages 2 and up of each published person whose `training` row in `public.site_topic_page` has more than `PAGE_SIZE` records. [personnel.ts:export const loadPersonnelTrainingPageStaticPaths]
 - `loadPersonnelPage(slug)` and `loadPersonnelTopicPage(slug, topic)` reload the person by the path `/personnel/{slug}/` from `public.site_personnel_page`, `public.site_assignment`, `public.site_report_personnel`, `public.site_civil_case_scope` and `public.site_topic_page`; a report, civil case or agency is a link when its own `public.page_path` row, joined on `entity_kind`, `entity_id` and its `page_type`, is `published`. [personnel.ts:export const loadPersonnelPage]
 - `loadPersonnelPage` also reads the `public.personnel` row, the person's `public.agency_personnel` rows, their agencies from `public.agency`, and the active `AgencyPersonnel` rows of `public.data_annotation`. [personnel.ts:select * from public.personnel where id = $1]
-- `loadPersonnelPage` returns `topicPaths`, a map from topic to the path of the person's published `topic` row in `public.page_path` (`entity_kind = 'Personnel'`). [personnel.ts:and topic_path.entity_kind = 'Personnel']
-- `loadPersonnelTopicPage` returns `officer`, `personPath` (the person's published page path), `recordCount` (the `site_topic_page.record_count`), and the `reports` or `civilCases` rows of that topic. [personnel.ts:recordCount: Number(topicPage.record_count)]
-- Types `PersonnelTopicKind` (`reports` or `civil-cases`), `PersonnelReportRow` and `PersonnelCivilCaseRow`; each row's `path` is its published page path or `null`. [personnel.ts:export type PersonnelTopicKind]
+- `loadPersonnelPage` returns `topics`, a map from topic (`reports`, `civil-cases` or `training`) to the path of the person's published `topic` row in `public.page_path` (`entity_kind = 'Personnel'`) and its `site_topic_page.record_count`. [personnel.ts:and topic_path.entity_kind = 'Personnel']
+- `loadPersonnelTopicPage` returns `officer` (with its `id`), `topicPath` (the topic row's stored `path`), `personPath` (the person's published page path), `recordCount` (the `site_topic_page.record_count`), and the `reports` or `civilCases` rows of that topic; for `training` both are empty and the page loads its courses with `loadEducationForPersonnel`. [personnel.ts:recordCount: Number(topicPage.record_count)]
+- Types `PersonnelTopicKind` (`reports`, `civil-cases` or `training`), `PersonnelReportRow` and `PersonnelCivilCaseRow`; each row's `path` is its published page path or `null`. [personnel.ts:export type PersonnelTopicKind]
 
 ### release-news.ts
 
@@ -300,7 +302,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### report-archives.ts
 
 - Type `ReportArchiveScope`: `"state" | "county" | "place"`. [report-archives.ts:export type ReportArchiveScope]
-- `buildReportArchiveStaticPaths(archives, reports, scope, publishedPaths)` builds one entry per published archive row of `loadReportArchiveRows()` at that scope, and returns `{ params: { category, administrativeArea, place, parts }, props: { pagePath, breadcrumbs, reports, title } }` for each archive page. `publishedPaths` is the set from `loadPublishedLocationPagePaths()`. It reads no database. [report-archives.ts:export const buildReportArchiveStaticPaths] [report-archives.ts:publishedPaths: Set<string>,]
+- `buildReportArchiveStaticPaths(archives, reports, scope, publishedPaths)` builds one entry per published archive row of `loadReportArchiveRows()` at that scope, and returns `{ params: { category, administrativeArea, place, parts }, props: { locationPathId, pagePath, breadcrumbs, reports, title } }` for each archive page. `publishedPaths` is the set from `loadPublishedLocationPagePaths()`. It reads no database. [report-archives.ts:export const buildReportArchiveStaticPaths] [report-archives.ts:publishedPaths: Set<string>,]
 
 ### reports.ts
 
@@ -384,7 +386,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - A field is an internal reference when it is `id` or ends in `_id` and does not start with `source_`. For those fields `annotationDisplay` hides the values; the field name itself is shown as stored. [annotation-values.js:internalReferenceField]
 - `annotationDisplay` removes internal-reference keys from the evidence of every entry, whatever the entry's own field is. [annotation-values.js:.filter(([key]) => !internalReferenceField(key))]
 - `annotationDisplay` shows the stored message unchanged. [annotation-values.js:message: entry.message]
-- `annotationsCsv` quotes every data cell, joins lines with CRLF, and fills `replacement_value` only for corrections whose values are shown. [annotation-values.js:annotationsCsv]
+- `annotationsCsv` quotes every data cell, puts `'` in front of a cell that starts with `=`, `+`, `-` or `@` so a spreadsheet reads it as text, joins lines with CRLF, and fills `replacement_value` only for corrections whose values are shown. [annotation-values.js:annotationsCsv]
 
 ### annotation-views.ts
 
@@ -393,6 +395,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - A filter's `parts` is `source/{URL-encoded namespace}`, then `type/{type}`, joined with `/`; each is left out when it is not set. [annotation-views.ts:encodeURIComponent(provider)]
 - Each filter has at least one page. Page 1 has no `page/` segment. [annotation-views.ts:page/]
 - The page count and `paginateAnnotations` both use `PAGE_SIZE` from `src/lib/pagination`. [annotation-views.ts:PAGE_SIZE]
+- `annotationPages` builds the pages once per `authorityId` (once for the whole site when it is not given) and returns the stored result on later calls. It does not compare `entries`: every caller passes the one `loadDataAnnotations()` collection. [annotation-views.ts:annotationPagesByAuthority]
 
 ### arrest-beats.ts
 
@@ -487,7 +490,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Throws `Annotation owner requires {field}.` for a blank `id`, `entity_kind`, `entity_id` or `record_label`. [data-annotations.ts:Annotation owner requires]
 - Throws `Annotation {id} has more than one page.` when the query returns the same annotation twice. [data-annotations.ts:has more than one page]
-- An annotation whose attachment row has no published page of its own keeps `record_url` `null` and its `record_label`; it is listed in the index without a link. [data-annotations.ts:record_url: (row.record_url as string | null) ?? null]
+- An annotation whose attachment row has no published page of its own keeps `record_url` `null` and its `record_label`; it is listed in the index without a link. [data-annotations.ts:record_url: (row.record_url as string | null) ?? null,]
 - Entries are sorted by `source_namespace`, `entity_kind`, `canonical_id`, `field`, `type`, `source_record_id`, `message` in code-unit order. [data-annotations.ts:].join("\u0000")]
 - `source_provider` is the annotation's `source_namespace`. [data-annotations.ts:source_provider: annotation.source_namespace]
 
@@ -513,10 +516,11 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### licensing.ts
 
 - Throws `Invalid licensing authority state path for {id}.` when a license's authority is not on a one-segment state path. A license with no authority is allowed. [licensing.ts:Invalid licensing authority state path for ${row.authority_id}]
-- A license authority with no name gets an empty-string name. [licensing.ts:name: row.authority_name ?? ""]
-- The timeline is sorted newest first; entries with no date go last. [licensing.ts:const actionSortTime]
+- A license's authority name, abbreviation and website are returned as stored; a license with no authority returns `authority: null`. [licensing.ts:name: row.authority_name!,] [licensing.ts:abbreviation: row.authority_abbreviation,]
+- `sortLicenseTimeline(entries)` returns the timeline newest first; entries with no date go last, and entries with the same date are ordered by `license_action.id` in code-unit order. [licensing.ts:export const sortLicenseTimeline]
+- Throws `LicenseAction {id} has an action_date that does not parse: {value}` for an action date that is not a date. [licensing.ts:has an action_date that does not parse]
 - An unknown person returns empty `licenses` and `timeline`. [licensing.ts:licensesByPersonnel.get(personnelId) || []]
-- A person's licenses are ordered by first awarded date descending (missing dates last), then by license type. [licensing.ts:order by l.personnel_id, l.first_awarded desc nulls last, al.name]
+- A person's licenses are ordered by first awarded date descending (missing dates last), then by license type, then by `license.id`. [licensing.ts:order by l.personnel_id, l.first_awarded desc nulls last, al.name, l.id]
 - An authority's `href` on a license is the `path` of its published `page_path` row (`entity_kind` `LicensingAuthority`, `page_type` `licensing_authority`), or `null`, and the card then shows the name as text. [licensing.ts:authority_page.path as authority_href]
 - The full licensing load is loaded once per process; a rejected load is dropped so the next call loads again. [licensing.ts:let allLicensingPromise] [licensing.ts:allLicensingPromise = null;]
 
@@ -527,9 +531,9 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### personnel.ts
 
 - Summaries are sorted by last name, first name, suffix, then `id` with `Intl.Collator("en", { sensitivity: "base" })`. [personnel.ts:const nameCollator]
-- `loadPersonnelStaticPaths` and `loadPersonnelTopicStaticPaths` throw `Personnel page path {path} is malformed.` unless the path is `/personnel/{slug}/`; `loadPersonnelTopicStaticPaths` throws `Personnel topic {topic} is not a known topic.` for a topic other than `reports` and `civil-cases`. [personnel.ts:is malformed.] [personnel.ts:is not a known topic.]
+- `loadPersonnelStaticPaths`, `loadPersonnelTopicStaticPaths` and `loadPersonnelTrainingPageStaticPaths` throw `Personnel page path {path} is malformed.` unless the path is `/personnel/{slug}/`; `loadPersonnelTopicStaticPaths` throws `Personnel topic {topic} is not a known topic.` for a topic other than `reports`, `civil-cases` and `training`. [personnel.ts:is malformed.] [personnel.ts:is not a known topic.]
 - `loadPersonnelPage` throws `Personnel {slug} has no published site_personnel_page row.` and `Personnel {slug} not found.` when the `public.personnel` row is missing or has another slug. [personnel.ts:has no published site_personnel_page row.] [personnel.ts:not found.]
-- `loadPersonnelTopicPage` throws `Personnel {slug} has no published {topic} row in site_topic_page.` and `Personnel {slug} has no site_personnel_page row.` [personnel.ts:row in site_topic_page.] [personnel.ts:has no site_personnel_page row.]
+- `loadPersonnelTopicPage` throws `Personnel {slug} has no published {topic} row in site_topic_page.`, `Personnel topic route {path} does not match stored site_topic_page path {stored}.` and `Personnel {slug} has no site_personnel_page row.` [personnel.ts:row in site_topic_page.] [personnel.ts:does not match stored site_topic_page path] [personnel.ts:has no site_personnel_page row.]
 - Reports are ordered by incident date descending, title, then id; civil cases by filed date descending, title, then cause number. [personnel.ts:order by r.incident_date desc, r.title asc, r.id]
 
 ### release-news.ts
@@ -538,7 +542,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `selectCoverageLink` throws `Unknown assignment {id}` when an assignment is not in the `officers` map. [release-news.ts:Unknown assignment]
 - The occurrence used is always `article.occurrences[article.preferredUrl]`; its `namespace` and `sourceId` fall back to the article's. [release-news.ts:namespace: occurrence.namespace ?? article.namespace,]
 - Output `officers` are sorted by last name, first name, then `assignmentId`. [release-news.ts:a.assignmentId.localeCompare(b.assignmentId)]
-- The alias target for an article is the article's own `sourceId` when the article is in that namespace and the id is among its occurrences; otherwise the article adds no aliases. Every other occurrence source id maps to that target. [release-news.ts:if (target !== null && key !== target) aliases[key] = target;]
 
 ### report-archives.ts
 
@@ -573,16 +576,17 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Process-wide caches in `arrest-profiles.ts`: profiles by person and by agency. [arrest-profiles.ts:profilesByAgency]
 - Process-wide cache in `coverage.ts`: the full coverage load. [coverage.ts:cached ??= loadCoverage()]
 - Process-wide cache in `data-annotations.ts`: the collected annotations. [data-annotations.ts:collected ??= withDb(collectDataAnnotations)]
+- Process-wide cache in `annotation-views.ts`: the annotation pages, by authority id. [annotation-views.ts:annotationPagesByAuthority.set(key, pages)]
 - Process-wide cache in `licensing.ts`: all licensing. [licensing.ts:let allLicensingPromise]
 - Process-wide cache in `personnel-education.ts`: the set of people with education rows. [personnel-education.ts:let educatedPersonnelPromise]
 - Process-wide cache in `agency-detail.ts`: agency details by id, in production only. [agency-detail.ts:agencyDetailCache.set]
-- These files have no side effects at all: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `civic-index.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `types.ts`. [agency-civil-case-rows.ts:import type { loadAgencyDetail }]
+- These files have no side effects at all: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `arrest-beats.ts`, `civic-index.ts`, `personnel-topic-config.ts`, `release-news.ts`, `report-archives.ts`, `types.ts`. [agency-civil-case-rows.ts:import type { loadAgencyDetail }]
 
 ## Verification
 
 Commands are defined in the repository root `package.json`.
 
-- Run: `npm run test:data`. It runs `src/lib/data/assignment-status.test.mjs` (covers `assignment-status.js`), `src/lib/data/administrative-area-kind.test.mjs` (covers `administrative-area-kind.ts`), `src/lib/data/agency-civil-case-rows.test.mjs` (covers `agency-civil-case-rows.ts`), `scripts/report-detail.test.mjs`, `scripts/civil-case-detail.test.mjs` (covers `civil-litigation-detail.ts`), `scripts/release-news.test.mjs` (covers `release-news.ts`), `scripts/refresh-build-projections.test.mjs` and `src/lib/sitemap-lastmod.test.mjs`.
+- Run: `npm run test:data`. It runs `src/lib/data/assignment-status.test.mjs` (covers `assignment-status.js`), `src/lib/data/administrative-area-kind.test.mjs` (covers `administrative-area-kind.ts`), `src/lib/data/agency-civil-case-rows.test.mjs` (covers `agency-civil-case-rows.ts`), `scripts/report-detail.test.mjs`, `scripts/civil-case-detail.test.mjs` (covers `civil-litigation-detail.ts`), `scripts/release-news.test.mjs` (covers `release-news.ts`), `scripts/refresh-build-projections.test.mjs`, `src/lib/sitemap-lastmod.test.mjs` and `src/lib/data-version.test.mjs`.
 - In the same group, `scripts/report-detail.test.mjs` loads `src/lib/report-detail.ts`, which imports no file from this directory.
 - Run: `npm test`. It runs every test group. The groups that reference files in this directory are:
   - `test:data`, as above.
@@ -590,3 +594,15 @@ Commands are defined in the repository root `package.json`.
   - `test:client`: `scripts/ai-complaint-summary.test.mjs` covers `ai-complaint-summary.ts`.
   - `test:personal-data`: `scripts/scan-personal-data.test.mjs` references `summaries.ts`.
   - `test:e2e`: Playwright specs under `tests/e2e/` reference `agency-detail`, `annotation-values.js`, `arrest-beats`, `arrest-profiles`, `data-annotations`, `licensing`, `licensing-authority` and `personnel-education`.
+
+## Search state filter values
+
+- `search-states.ts` exports `loadSearchStateNames(locationPathIds): Promise<string[]>`: the distinct stored `display_name` values of the `level = 'state'` `public.location_path` rows that are an ancestor of, or the same row as, each given id. It reads `public.location_path` left-joined to `public.site_location_ancestor` (on `ancestor_level = 'state'`) and to the state's `public.location_path` row, once per process; the promise is cached and dropped when it rejects. [search-states.ts:export const loadSearchStateNames] [search-states.ts:left join public.site_location_ancestor ancestor] [search-states.ts:searchStateRowsCache = null;]
+- `searchStateNamesFromRows(rows, locationPathIds)` holds the rule with no database access: an id with no row throws `location_path_id {id} is not in public.location_path.`; an id whose row has no state ancestor adds no name; names keep their stored form and first-seen order. [search-states.ts:export const searchStateNamesFromRows] [search-states.ts:is not in public.location_path.]
+- No state name comes from a URL, a breadcrumb or `page_path.path`. Each page family supplies the `location_path_id` of its own record:
+  - `LocationPagePayload.locationPathId` is `public.site_location_page.location_path_id`. [build-payloads.ts:locationPathId: row.location_path_id,]
+  - `ReportSummaryPayload.locationPathId` is the `location_path_id` of the `public.location_path` row whose `path` equals `public.site_report_page.place_path`; a report whose place has no row throws. `loadReportSummaryByPath(path)` returns the summary with that exact `canonicalPath` and throws when there is none. [build-payloads.ts:left join public.location_path place on place.path = r.place_path] [build-payloads.ts:export const loadReportSummaryByPath]
+  - `ReportArchiveRow.locationPathId` is the `location_path_id` of the row whose `path` equals the archive's `scope_path` (`public.site_report_archive_page` or `public.site_topic_page`); an archive whose scope has no row throws. [build-payloads.ts:left join public.location_path scope on scope.path = a.scope_path] [build-payloads.ts:left join public.location_path scope on scope.path = t.scope_path]
+  - `StateAuthority.locationPathId` is `public.licensing_authority.location_path_id`. [licensing-authority.ts:la.location_path_id as "locationPathId"]
+  - `CivilCaseDetail.agencyLocationPathIds` holds the distinct `public.agency.location_path_id` of every agency linked to the case through `public.civil_case_personnel` and `public.agency_personnel`, with no `page_path` join, so an agency with no page still counts. `civil_cases.location_path_id` is not used. [civil-litigation-detail.ts:select distinct agency.location_path_id] [civil-litigation-detail.ts:from public.civil_case_personnel link]
+- Tests: `src/lib/data/search-states.test.mjs` (in `npm run test:data`) finds its rows by exact `location_path.path` and covers a state row, a place under a state, ids in two states, a row with no state ancestor, and an id a query confirms is absent. [search-states.test.mjs:an id that is not in location_path throws]

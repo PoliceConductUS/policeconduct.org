@@ -19,7 +19,7 @@ Static Astro page for the route `/[category]/`. It is a thin wrapper: it reloads
 - Subdirectory: [counties](./counties/_EGM.md) - list of counties in the state, with pagination.
 - Subdirectory: [fatal-force-incidents](./fatal-force-incidents/_EGM.md) - `fatal-force-incidents` topic page.
 - Subdirectory: [liability-costs](./liability-costs/_EGM.md) - `liability-costs` topic page.
-- Subdirectory: [licensing-authority](./licensing-authority/_EGM.md) - state licensing authority page, data notes pages and CSV download.
+- Subdirectory: [licensing-authority](./licensing-authority/_EGM.md) - state licensing authority page, data annotations pages and CSV download.
 - Subdirectory: [outcomes-by-income](./outcomes-by-income/_EGM.md) - `outcomes-by-income` topic page.
 - Subdirectory: [reports](./reports/_EGM.md) - report archives for the `"state"` scope.
 

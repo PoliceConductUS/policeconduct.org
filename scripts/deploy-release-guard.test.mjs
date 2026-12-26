@@ -153,6 +153,8 @@ if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
 const derive = (target) =>
   `node scripts/build-redirects.mjs ${target} --derive`;
 const write = (target) => `node scripts/build-redirects.mjs ${target} --write`;
+// The search tests on the build in dist/, built by this deploy or before it.
+const searchCheck = "npm run test:search:built";
 
 for (const [args, folder, bucket, selected] of [
   [["preview"], () => "pr-12", "preview", false],
@@ -175,6 +177,7 @@ for (const [args, folder, bucket, selected] of [
     const expected = [
       ...folderCheck,
       ...(args.includes("--skip-build") ? [] : ["npm run build"]),
+      searchCheck,
       derive(target),
       ...folderCheck,
       `aws s3 sync dist/ ${site}/ --delete --exclude .prerender/* --exclude .DS_Store --exclude */.DS_Store`,
@@ -228,6 +231,27 @@ for (const [fail, reached] of [
   });
 }
 
+for (const args of [
+  ["preview"],
+  ["preview", "--skip-build"],
+  ["prod"],
+  ["prod", "--skip-build"],
+]) {
+  test(`deploy ${args.join(" ")} stops before the upload when the search tests on the build fail`, () => {
+    const { status, calls, stderr } = deploy(args, { fail: searchCheck });
+    assert.equal(status, 42, stderr);
+    assert.equal(calls.at(-1), searchCheck);
+    assert.equal(
+      calls.includes("npm run build"),
+      !args.includes("--skip-build"),
+    );
+    assert.ok(
+      calls.every((call) => !/--derive|s3 sync|s3 cp|update-keys/.test(call)),
+      calls.join("\n"),
+    );
+  });
+}
+
 for (const [existing, args] of [
   ["prod", ["prod"]],
   ["private-prod", ["prod"]],
@@ -272,7 +296,7 @@ test("a build without its completion record uploads nothing", () => {
   });
   assert.equal(status, 1);
   assert.match(stderr, /Incomplete release/);
-  assert.deepEqual(calls, [derive("--preview pr-12")]);
+  assert.deepEqual(calls, [searchCheck, derive("--preview pr-12")]);
 });
 
 test("a failed preview upload publishes nothing", () => {
@@ -280,7 +304,10 @@ test("a failed preview upload publishes nothing", () => {
     fail: "s3 sync dist/",
   });
   assert.equal(status, 42);
-  assert.deepEqual(calls.slice(0, -1), [derive("--preview pr-12")]);
+  assert.deepEqual(calls.slice(0, -1), [
+    searchCheck,
+    derive("--preview pr-12"),
+  ]);
 });
 
 test("a production dry run derives and checks redirects and writes nothing", () => {
@@ -295,7 +322,7 @@ test("a production dry run derives and checks redirects and writes nothing", () 
     `aws s3api list-objects-v2 --bucket prod --prefix ${releaseId}/ --max-keys 1 --query KeyCount --output text`,
     `aws s3api list-objects-v2 --bucket private-prod --prefix builds/${releaseId}/ --max-keys 1 --query KeyCount --output text`,
   ];
-  assert.deepEqual(calls, [...check, derive(releaseId), ...check]);
+  assert.deepEqual(calls, [...check, searchCheck, derive(releaseId), ...check]);
 });
 
 test("named preview deploys reject reserved and oversized labels", () => {
@@ -311,7 +338,7 @@ test("main is an ordinary named preview", () => {
   const result = deploy(["preview", "--skip-build"], { previewName: "main" });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(
-    result.calls[1].startsWith("aws s3 sync dist/ s3://preview/main/ "),
+    result.calls[2].startsWith("aws s3 sync dist/ s3://preview/main/ "),
   );
 });
 

@@ -413,7 +413,7 @@ test("report incident date matches the UTC date in its canonical route", async (
   });
   await expect(fact.locator("dd")).toHaveText(
     new Intl.DateTimeFormat("en-US", {
-      month: "long",
+      month: "short",
       day: "numeric",
       year: "numeric",
       timeZone: "UTC",

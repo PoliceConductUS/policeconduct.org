@@ -115,6 +115,11 @@ test("personnel page displays every recorded arrest row and share", async ({
   await expect(section).toContainText(row.coverage.source);
   await expect(section).toContainText(row.coverage.firstMonth);
   await expect(section).toContainText(row.coverage.lastMonth);
+  // The residential-tract table is not shown, so its sentence is not either.
+  await expect(section).toContainText(
+    "Arrest-location beats use supplied polygons without historical boundary dates.",
+  );
+  await expect(section).not.toContainText("Residential tracts");
   for (const [key, buckets] of Object.entries(row.breakdowns).filter(
     ([key]) =>
       key !== "cells" &&

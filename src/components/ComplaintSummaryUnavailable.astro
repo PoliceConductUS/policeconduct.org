@@ -1,12 +1,13 @@
 ---
 import type { ComplaintSummaryUnavailability } from "#src/lib/data/ai-complaint-summary";
 interface Props {
-  unavailability: ComplaintSummaryUnavailability | null;
+  unavailability: ComplaintSummaryUnavailability;
 }
 const { unavailability } = Astro.props;
-const complaintAvailable = unavailability?.reason === "available_unsummarized";
+const courtDocumentsLabel = "Learn how you can help us get this complaint";
+const complaintAvailable = unavailability.reason === "available_unsummarized";
 const message =
-  unavailability?.reason === "missing_copy"
+  unavailability.reason === "missing_copy"
     ? "We don’t have a copy of the complaint, so we couldn’t automatically generate a summary."
     : complaintAvailable
       ? "The complaint is available, but we were unable to summarize it."
@@ -16,9 +17,14 @@ const message =
 <section aria-labelledby="complaint-summary-unavailable">
   <h2 id="complaint-summary-unavailable">Complaint summary</h2>
   <p>{message}</p>
-  {complaintAvailable && unavailability && (
+  {complaintAvailable && (
     <p>
       <a href={unavailability.sourceUrl}>Read the complaint</a>
+    </p>
+  )}
+  {unavailability.reason === "missing_copy" && (
+    <p>
+      <a href="/help-center/court-documents/">{courtDocumentsLabel}</a>.
     </p>
   )}
   <p>

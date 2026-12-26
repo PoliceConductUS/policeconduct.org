@@ -484,12 +484,18 @@ test("CLI compare returns 0 for match, 1 for drift, apply 0 only after verificat
     stdout: (s) => output.push(s),
     stderr: (s) => output.push(s),
   };
+  // The remote value that differs from the repository config, whichever
+  // state the config holds.
+  const driftedState =
+    config.googleSignalsSettings.state === "GOOGLE_SIGNALS_ENABLED"
+      ? "GOOGLE_SIGNALS_DISABLED"
+      : "GOOGLE_SIGNALS_ENABLED";
   assert.equal(await runCli(["compare"], options), 0);
-  state.googleSignalsSettings.state = "GOOGLE_SIGNALS_ENABLED";
+  state.googleSignalsSettings.state = driftedState;
   assert.equal(await runCli(["compare"], options), 1);
   assert.equal(await runCli(["apply"], options), 0);
   assert.equal(await runCli(["compare"], options), 0);
-  state.googleSignalsSettings.state = "GOOGLE_SIGNALS_ENABLED";
+  state.googleSignalsSettings.state = driftedState;
   options.fetchImpl = provider(state, { ignoreWrites: true }).fetchImpl;
   assert.equal(await runCli(["apply"], options), 2);
   options.fetchImpl = async () => {
@@ -632,6 +638,75 @@ test("CLI pull saves only complete validated reads and preserves local file on f
     assert.equal(await runCli(["pull"], options), 2);
     assert.equal(await readFile(configPath, "utf8"), saved);
     assert.ok(mock.calls.every((call) => call.method === "GET"));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("pull keeps form_submit_success un-marked when it is marked remotely", async () => {
+  const { mkdtemp, writeFile, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const directory = await mkdtemp(join(tmpdir(), "analytics-unmarked-"));
+  const configPath = join(directory, "analytics.json");
+  const volunteer = {
+    eventName: "volunteer_submitted",
+    countingMethod: "ONCE_PER_EVENT",
+  };
+  try {
+    const config = configuration();
+    config.keyEvents.push(volunteer);
+    await writeFile(configPath, JSON.stringify(config));
+    const mock = provider();
+    mock.state.keyEvents.push(
+      {
+        ...volunteer,
+        name: `${property}/keyEvents/24`,
+        custom: true,
+        deletable: true,
+      },
+      {
+        eventName: "form_submit_success",
+        countingMethod: "ONCE_PER_EVENT",
+        name: `${property}/keyEvents/25`,
+        custom: true,
+        deletable: true,
+      },
+    );
+    const output = [];
+    const options = {
+      configPath,
+      env: { GOOGLE_ANALYTICS_ACCESS_TOKEN: token },
+      fetchImpl: mock.fetchImpl,
+      stdout: (line) => output.push(line),
+      stderr: (line) => output.push(line),
+    };
+    const before = await readFile(configPath, "utf8");
+    assert.equal(await runCli(["pull"], options), 0);
+    const pulled = await readFile(configPath, "utf8");
+    assert.notEqual(pulled, before);
+    const saved = JSON.parse(pulled);
+    assert.deepEqual(saved.unmarkedKeyEvents, ["form_submit_success"]);
+    assert.deepEqual(
+      saved.keyEvents.map((row) => row.eventName),
+      ["purchase", "report_submitted", "volunteer_submitted"],
+    );
+    output.length = 0;
+    assert.equal(await runCli(["compare"], options), 1);
+    assert.match(output.join("\n"), /DELETE properties\/123\/keyEvents\/25/);
+    assert.ok(mock.calls.every((call) => call.method === "GET"));
+    assert.equal(await runCli(["push"], options), 0);
+    assert.deepEqual(
+      mock.calls
+        .filter((call) => call.method !== "GET")
+        .map((call) => [call.method, call.resource]),
+      [["DELETE", `${property}/keyEvents/25`]],
+    );
+    assert.deepEqual(
+      mock.state.keyEvents.map((row) => row.eventName),
+      ["report_submitted", "purchase", "volunteer_submitted"],
+    );
+    assert.equal(await runCli(["compare"], options), 0);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

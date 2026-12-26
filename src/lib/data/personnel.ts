@@ -1,4 +1,5 @@
 import { withDb } from "#src/lib/db.js";
+import { PAGE_SIZE } from "#src/lib/pagination.js";
 import type { PersonnelSummary } from "./types.js";
 
 const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
@@ -111,11 +112,11 @@ export const loadPersonnelStaticPaths = async (): Promise<
   });
 };
 
-export type PersonnelTopicKind = "reports" | "civil-cases";
+export type PersonnelTopicKind = "reports" | "civil-cases" | "training";
 
-// A person topic route is built exactly when its own page_path row (page_type
-// 'topic') is published, which site_topic_page reports with the scope it
-// belongs to.
+// Topic routes come from intake's site_topic_page, which lists only published
+// topic page_path rows (intake migration 20261222000000_site_topic_page_course_count);
+// the join keeps topics of published persons.
 export const loadPersonnelTopicStaticPaths = async (): Promise<
   { params: { slug: string; topic: PersonnelTopicKind } }[]
 > => {
@@ -140,10 +141,50 @@ export const loadPersonnelTopicStaticPaths = async (): Promise<
     if (parts.length !== 2 || parts[0] !== "personnel") {
       throw new Error(`Personnel page path ${scope_path} is malformed.`);
     }
-    if (topic !== "reports" && topic !== "civil-cases") {
+    if (
+      topic !== "reports" &&
+      topic !== "civil-cases" &&
+      topic !== "training"
+    ) {
       throw new Error(`Personnel topic ${topic} is not a known topic.`);
     }
     return { params: { slug: parts[1], topic } };
+  });
+};
+
+// Pages 2 and up of each person's training page, counted from the stored
+// record count. Page 1 is the topic route.
+export const loadPersonnelTrainingPageStaticPaths = async (): Promise<
+  { params: { slug: string; page: string } }[]
+> => {
+  const rows: { scope_path: string; record_count: number }[] = await withDb(
+    async (client) =>
+      (
+        await client.query(
+          `select topic.scope_path, topic.record_count
+           from public.site_topic_page topic
+           join public.page_path person
+             on person.page_type = 'personnel'
+            and person.entity_kind = 'Personnel'
+            and person.path = topic.scope_path
+            and person.status = 'published'
+           where topic.scope_kind = 'personnel'
+             and topic.topic = 'training'
+             and topic.record_count > $1
+           order by topic.path`,
+          [PAGE_SIZE],
+        )
+      ).rows,
+  );
+  return rows.flatMap(({ scope_path, record_count }) => {
+    const parts = scope_path.split("/").filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== "personnel") {
+      throw new Error(`Personnel page path ${scope_path} is malformed.`);
+    }
+    const lastPage = Math.ceil(Number(record_count) / PAGE_SIZE);
+    return Array.from({ length: lastPage - 1 }, (_, index) => ({
+      params: { slug: parts[1], page: String(index + 2) },
+    }));
   });
 };
 
@@ -271,11 +312,14 @@ export const loadPersonnelPage = async (slug: string) =>
     const civilCases: PersonnelCivilCaseRow[] = (
       await client.query(personnelCivilCasesSql, [path])
     ).rows;
-    // Each topic link is the topic's published page_path path.
-    const topicPaths = new Map<PersonnelTopicKind, string>(
+    // Each topic's published page_path path and its record_count.
+    const topics = new Map<
+      PersonnelTopicKind,
+      { path: string; recordCount: number }
+    >(
       (
         await client.query(
-          `select t.topic, topic_path.path
+          `select t.topic, topic_path.path, t.record_count
            from public.site_topic_page t
            join public.page_path topic_path
              on topic_path.path = t.path
@@ -285,10 +329,16 @@ export const loadPersonnelPage = async (slug: string) =>
            where t.scope_path = $1 and t.scope_kind = 'personnel'`,
           [path],
         )
-      ).rows.map((row: { topic: PersonnelTopicKind; path: string }) => [
-        row.topic,
-        row.path,
-      ]),
+      ).rows.map(
+        (row: {
+          topic: PersonnelTopicKind;
+          path: string;
+          record_count: number | string;
+        }) => [
+          row.topic,
+          { path: row.path, recordCount: Number(row.record_count) },
+        ],
+      ),
     );
     const assignmentAnnotations = agencyOfficers.length
       ? (
@@ -305,7 +355,7 @@ export const loadPersonnelPage = async (slug: string) =>
       agencies,
       reports,
       civilCases,
-      topicPaths,
+      topics,
       assignmentAnnotations,
     };
   });
@@ -336,9 +386,16 @@ export const loadPersonnelTopicPage = async (
         `Personnel ${slug} has no published ${topic} row in site_topic_page.`,
       );
     }
+    // The stored path is the source for links; it must be the built route.
+    const routePath = `${path}${topic}/`;
+    if (topicPage.path !== routePath) {
+      throw new Error(
+        `Personnel topic route ${routePath} does not match stored site_topic_page path ${topicPage.path}.`,
+      );
+    }
     const officer = (
       await client.query(
-        `select p.first_name, p.last_name
+        `select p.id, p.first_name, p.last_name
          from public.site_personnel_page pp
          join public.personnel p on p.id = pp.personnel_id
          where pp.path = $1`,
@@ -360,6 +417,8 @@ export const loadPersonnelTopicPage = async (
       officer,
       // The person's published page_path path; the join above requires it.
       personPath: topicPage.person_path as string,
+      // The topic's own stored path, used as the page's base path.
+      topicPath: topicPage.path as string,
       recordCount: Number(topicPage.record_count),
       reports,
       civilCases,

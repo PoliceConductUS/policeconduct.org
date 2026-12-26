@@ -1,7 +1,7 @@
 // The identity of a page is its record and the page's place below that record's
 // own page. A later redirect build reads it from the old page to find where the
 // page moved. See "Page identity" in
-// openspec/changes/atomic-sha-deploys/design.md.
+// openspec/changes/archive/2026-12-18-atomic-sha-deploys/design.md.
 
 // page_type values of a record's own page. Every other type is a page below one.
 const ownPageTypes = new Set([

@@ -1,0 +1,144 @@
+---
+import PageShell from "#src/layouts/PageShell.astro";
+import { buildWebPage, getSiteUrl } from "#src/lib/structured-data.js";
+
+const pagePath = "/help-center/court-documents/";
+const pageTitle = "Help Us Get Court Documents | PoliceConduct.org";
+const pageDescription =
+  "How to get a missing complaint from PACER and share it on CourtListener with RECAP, a free browser add-on.";
+const siteUrl = getSiteUrl(Astro.site);
+const pageUrl = new URL(pagePath, siteUrl).toString();
+const structuredData = buildWebPage({
+  siteUrl,
+  pageUrl,
+  name: pageTitle,
+  description: pageDescription,
+});
+---
+
+<PageShell
+  title={pageTitle}
+  description={pageDescription}
+  pagePath={pagePath}
+  canonicalUrl={pagePath}
+  structuredData={structuredData}
+  breadcrumbs={[
+    { label: "Home", href: "/" },
+    { label: "Help Center", href: "/help-center/" },
+    { label: "Court documents", href: pagePath, current: true },
+  ]}
+  heading="Help Us Get Court Documents"
+  lede="Many court documents cost money. You can help make them free for everyone."
+>
+  <section class="py-vh-2">
+    <h2 class="ipc-section-title mb-3">What is a complaint?</h2>
+    <p class="mb-0">
+      A complaint is the first document filed in a lawsuit. It says who is being
+      sued and why. An amended complaint is a later, changed version that
+      replaces it.
+    </p>
+  </section>
+
+  <section class="py-vh-2">
+    <h2 class="ipc-section-title mb-3">Why some complaints are missing</h2>
+    <p class="mb-0">
+      Documents of federal court cases are on PACER, the courts’ own website.
+      PACER charges by the page for most documents. CourtListener, run by the
+      nonprofit Free Law Project, shares court documents for free, but only the
+      ones someone has already bought and shared. The civil cases on our site
+      come from CourtListener. When it does not have a case’s complaint, we
+      cannot summarize the lawsuit, and we may miss officers it names.
+    </p>
+  </section>
+
+  <section class="py-vh-2">
+    <h2 class="ipc-section-title mb-3">Share what you buy: install RECAP</h2>
+    <p class="mb-0">
+      RECAP is a free add-on for your web browser on a computer, from Free Law
+      Project. It does not work on a phone. With RECAP on, most documents you
+      buy on PACER are added to CourtListener, where anyone can read them for
+      free. It also shows you when a document is already free, so you do not pay
+      for it.
+      <a
+        href="https://free.law/recap/"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Get RECAP (external link, opens in a new tab)"
+      >
+        Get RECAP (external)
+      </a>
+    </p>
+  </section>
+
+  <section class="py-vh-2">
+    <h2 class="ipc-section-title mb-3">Get a missing complaint</h2>
+    <p>
+      These steps work only when our case page’s “Open source” link goes to
+      CourtListener. State court documents are not on PACER.
+    </p>
+    <p>
+      Before you start, on a computer, open a free PACER account and install
+      RECAP.
+      <a
+        href="https://pacer.uscourts.gov/register-account"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Open a PACER account (external link, opens in a new tab)"
+      >
+        Open a PACER account (external)
+      </a>
+    </p>
+    <ol>
+      {/* prettier-ignore */}
+      <li>
+        Find the case under <a href="/civil-cases/">Civil cases</a> on our site.
+        On our page for the case, use the Open source link next to Primary
+        source to open the case on
+        <a
+          href="https://www.courtlistener.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="CourtListener (external link, opens in a new tab)"
+        >
+          CourtListener (external)</a
+        >.
+      </li>
+      <li>
+        Find the complaint in the list of documents. It is usually document 1.
+        If the list has an amended complaint, get the latest one instead: it is
+        the one we read.
+      </li>
+      <li>
+        If the complaint is not free, use CourtListener’s link to buy it on
+        PACER, with RECAP turned on. PACER charges by the page (see What it
+        costs). RECAP then adds it to CourtListener.
+      </li>
+    </ol>
+    <p class="mb-0">You do not need to send it to us.</p>
+  </section>
+
+  <section class="py-vh-2">
+    <h2 class="ipc-section-title mb-3">What it costs</h2>
+    <p class="mb-0">
+      PACER charges by the page for most documents, with a limit on what one
+      document can cost. If you spend only a little in three months, PACER does
+      not bill you.
+      <a
+        href="https://pacer.uscourts.gov/pacer-pricing-how-fees-work"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="See PACER's prices (external link, opens in a new tab)"
+      >
+        See PACER's prices (external)
+      </a>
+    </p>
+  </section>
+
+  <section class="py-vh-2">
+    <h2 class="ipc-section-title mb-3">Prefer to give money?</h2>
+    <p class="mb-0">
+      Donations can help us buy court documents and make them free on
+      CourtListener. <a href="/donate/">Donate</a>
+    </p>
+  </section>
+</PageShell>

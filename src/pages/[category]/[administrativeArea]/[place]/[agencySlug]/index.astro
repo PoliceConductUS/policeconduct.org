@@ -17,6 +17,7 @@ import {
   loadAgencyDetailByRouteParams,
   loadAgencyLocationStaticPaths,
 } from "#src/lib/data/agency-detail.js";
+import { formatIncidentDate } from "#src/lib/format.js";
 import type { ReportNewPrefill } from "#src/lib/forms/prefill";
 import {
   buildContentPageNode,
@@ -215,7 +216,7 @@ const recentReportItems: RecentItem[] = data.reportedReports.map(
   (report: { incidentDate: string; title?: string; url: string | null }) => ({
     href: report.url,
     title: report.title!,
-    meta: `Report · Incident ${formatDate(report.incidentDate)}`,
+    meta: `Report · Incident ${formatIncidentDate(report.incidentDate)}`,
     sortDate: new Date(report.incidentDate).getTime(),
   }),
 );
@@ -290,6 +291,7 @@ const structuredData = {
   ]}
   eyebrow="Department profile"
   heading={agencyName}
+  searchLocationPathIds={[data.locationPathId]}
 >
   <PrefillBootstrap />
   <Fragment slot="header">

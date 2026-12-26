@@ -14,9 +14,9 @@ The data comes from the intake change `import-arrest-records` (owner decisions, 
 
 - `police_beat`: one row per official beat polygon (`agency_id`, `code`, `name`, `geometry`).
 - `arrest.police_beat_id`: the beat that intake places each arrest in, by its location.
-- The views `arrest_coverage` and `arrest_breakdown`: counts per agency and per `agency_personnel`, with an arrest-beat dimension.
+- The views `site_arrest_coverage` and `site_arrest_breakdown`: counts per agency and per `agency_personnel`, with an arrest-beat dimension.
 
-Intake places each arrest in a patrol beat by its location, including beats the city marks inactive (owner decision Q34). A map draws exactly the beats that appear in its `arrest_breakdown` beat rows, each with its `police_beat` boundary. A grouped view has no rows for beats with no arrests, so the site filters nothing. When arrests have no beat, intake records an annotation on the agency (owner decision Q34), and the agency page shows it through the existing `RecordDataNotes` component.
+Intake places each arrest in a patrol beat by its location, including beats the city marks inactive (owner decision Q34). A map draws exactly the beats that appear in its `site_arrest_breakdown` beat rows, each with its `police_beat` boundary. A grouped view has no rows for beats with no arrests, so the site filters nothing. When arrests have no beat, intake records an annotation on the agency (owner decision Q34), and the agency page shows it through the existing `RecordDataNotes` component.
 
 A personnel map shows one `agency_personnel` row's counts (one agency assignment). Its boundaries come from the `police_beat` rows that the breakdown rows name. The site follows recorded relationships only and never matches records by source, months, names or codes (AGENTS.md "The Site Is A View Of The Database").
 
@@ -28,7 +28,7 @@ A personnel map shows one `agency_personnel` row's counts (one agency assignment
 
 - Maps on city, county, state or federal pages.
 - Plotting individual arrest locations.
-- Showing any other arrest-record field. The website build reads arrest data only through `arrest_coverage`, `arrest_breakdown`, `police_beat` and the arrest annotations (intake `import-arrest-records` design D7).
+- Showing any other arrest-record field. The website build reads arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat` and the arrest annotations (intake `import-arrest-records` design D7).
 
 ## Alternatives Considered
 
@@ -47,7 +47,7 @@ A personnel map shows one `agency_personnel` row's counts (one agency assignment
 - Page size: boundary size to be measured and recorded in verify.md (tasks.md 4.7).
 - Inactive beats: after intake places arrests in inactive beats (tasks.md 2.1), an inactive beat with arrests is drawn with its count, and no beat shows a false zero.
 - Overlapping beats: an arrest inside both an inactive and an active polygon cannot be placed and counts as not mapped; tasks.md 4.7 measures how often.
-- Multi-person bookings: the agency map uses the agency scope of `arrest_coverage` and `arrest_breakdown`; intake test planned (tasks.md 2.1).
+- Multi-person bookings: the agency map uses the agency scope of `site_arrest_coverage` and `site_arrest_breakdown`; intake test planned (tasks.md 2.1).
 - Small personnel counts: counts shown as recorded, with the total and not-mapped count.
 - Missing or inconsistent data: the site build stops with an error when beat counts plus the not-mapped count differ from the total, when a beat count is below 1, or when a beat row has no `police_beat` boundary (tasks.md 3.1, 3.2).
 
@@ -61,4 +61,4 @@ Landing order: `import-arrest-records` must be on intake `main` and loaded into 
 
 A separate code change already removed the site-side matching (by source and months) from `src/lib/data/arrest-profiles.ts`. Today personnel pages show no beat map; agency maps use the agency's own row. Tasks 3.2 and 3.7 move both to the new views.
 
-This change modifies only "Agency arrest display is deferred" in `arrest-records`; `show-neighborhood-income` owns "Personnel profiles preserve current import count units", including the beat-map sentence. That change still names `arrest_profile.agency_arrest_profile_id` and must move to the new views too (tasks.md 3.8).
+This change modifies only "Agency arrest display is deferred" in `arrest-records`; `show-neighborhood-income` owns "Personnel profiles preserve current import count units", including the beat-map sentence. That change no longer uses `arrest_profile.agency_arrest_profile_id` (tasks.md 3.8).

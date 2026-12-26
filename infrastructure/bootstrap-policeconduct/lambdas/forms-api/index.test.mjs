@@ -438,7 +438,9 @@ test("origin header casing does not change the verdict", async () => {
   }
 });
 
-test("personnel suggestions and edits reach normal reCAPTCHA validation", async () => {
+test("personnel suggestions and edits reach normal reCAPTCHA validation", async (t) => {
+  setEnv(t, { RECAPTCHA_SITE_KEY: "fixture", RECAPTCHA_PROJECT_ID: "test" });
+  t.mock.method(console, "info", () => {});
   for (const formName of ["personnelNew", "officerEdit"]) {
     const response = await __testables.submitForm(
       {
@@ -766,13 +768,12 @@ test("the release lookup does not wait for reCAPTCHA, and its failure does not o
 //
 // The requirement these cover is not "an email got sent". It is that whoever
 // works the queue can tell a DSAR from a volunteer signup by looking at the
-// subject line, without opening the object, and can tell a first arrival from a
-// verification transition. Both of those are subject-line facts, so they are
-// testable without AWS.
+// subject line, without opening the object. That is a subject-line fact, so it
+// is testable without AWS.
 
 test("a DSAR is marked in the subject line", () => {
   const subject = __testables.submissionNotificationSubject({
-    eventType: "received",
+    eventType: "verified",
     formName: "dataSubjectAccessRequest",
     submissionId: "sub_abc123",
   });
@@ -793,7 +794,7 @@ test("form types without a statutory clock are not marked as DSARs", () => {
     "civilLitigationNew",
   ]) {
     const subject = __testables.submissionNotificationSubject({
-      eventType: "received",
+      eventType: "verified",
       formName,
       submissionId: "sub_abc123",
     });
@@ -804,28 +805,11 @@ test("form types without a statutory clock are not marked as DSARs", () => {
   }
 });
 
-test("received and verified are distinguishable in the subject line", () => {
-  const received = __testables.submissionNotificationSubject({
-    eventType: "received",
-    formName: "dataSubjectAccessRequest",
-    submissionId: "sub_abc123",
-  });
-  const verified = __testables.submissionNotificationSubject({
-    eventType: "verified",
-    formName: "dataSubjectAccessRequest",
-    submissionId: "sub_abc123",
-  });
-
-  assert.notEqual(received, verified);
-  assert.ok(received.includes("received"));
-  assert.ok(verified.includes("VERIFIED"));
-});
-
 test("preview submissions are labelled so a drill is never read as a real request", () => {
   process.env.NOTIFICATION_ENV_LABEL = "preview";
   try {
     const subject = __testables.submissionNotificationSubject({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
     });
@@ -838,7 +822,7 @@ test("preview submissions are labelled so a drill is never read as a real reques
 
 test("the subject stays inside the SNS 100-character ASCII limit", () => {
   const subject = __testables.submissionNotificationSubject({
-    eventType: "received",
+    eventType: "verified",
     formName: "dataSubjectAccessRequest",
     submissionId: "x".repeat(400),
   });
@@ -850,7 +834,7 @@ test("the subject stays inside the SNS 100-character ASCII limit", () => {
 
 test("the notification body carries routing facts and no submission content", () => {
   const body = __testables.submissionNotificationBody({
-    eventType: "received",
+    eventType: "verified",
     formName: "dataSubjectAccessRequest",
     submissionId: "sub_abc123",
     bucket: "policeconduct-submissions-942370948729",
@@ -892,7 +876,7 @@ test("a missing topic is reported, not swallowed", async () => {
 
   try {
     const result = await __testables.publishSubmissionNotification({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -926,7 +910,7 @@ test("an unconfigured recipient list is reported, not swallowed", async () => {
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -964,7 +948,7 @@ test("the notification email goes to every configured recipient with a DSAR subj
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -1006,7 +990,7 @@ test("a Resend failure is captured rather than thrown at the submitter", async (
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "contact",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -1042,7 +1026,7 @@ test("a misconfigured transport names the missing variable and leaks no key mate
 
   try {
     const result = await __testables.sendSubmissionNotificationEmail({
-      eventType: "received",
+      eventType: "verified",
       formName: "dataSubjectAccessRequest",
       submissionId: "sub_abc123",
       bucket: "b",
@@ -1083,14 +1067,15 @@ test("a misconfigured transport names the missing variable and leaks no key mate
 test("receipts are written beside submissions, never underneath them", () => {
   const key = __testables.notificationReceiptKey({
     submissionId: "sub_abc123",
-    eventType: "received",
+    eventType: "verified",
     occurredAt: "2026-09-16T12:00:00.000Z",
   });
 
-  assert.equal(key, "notifications/2026-09-16/sub_abc123-received.json");
-  // A receipt under submissions/ would match the S3 event filter and notify
-  // about itself, forever. It would also break the INS-20 invariant that a
-  // count over submissions/<date>/ is a complete count of real submissions.
+  assert.equal(key, "notifications/2026-09-16/sub_abc123-verified.json");
+  // A receipt under submissions/status/ would match the S3 event filter and
+  // notify about itself, forever. A receipt anywhere under submissions/ would
+  // also break the INS-20 invariant that a count over submissions/<date>/ is a
+  // complete count of real submissions.
   assert.ok(!key.startsWith("submissions/"));
 });
 
@@ -1591,6 +1576,55 @@ function mockValidRecaptcha(t) {
   );
 }
 
+test("submitting a form does not notify staff before confirmation", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN:
+      "arn:aws:sns:us-east-1:123456789012:test",
+  });
+  mockValidRecaptcha(t);
+  let snsCalls = 0;
+  t.mock.method(SNSClient.prototype, "send", async () => {
+    snsCalls += 1;
+    return { MessageId: "test" };
+  });
+  const lines = [];
+  for (const level of ["error", "warn", "info"]) {
+    t.mock.method(console, level, (...args) => lines.push(args.join(" ")));
+  }
+
+  await withVerificationStore(null, async ({ store, sent }) => {
+    const submit = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName: "contact",
+          releaseId: "prod-temp",
+          recaptchaToken: "test-token",
+          data: { email: "person@example.org" },
+        },
+      }),
+    );
+    assert.equal(submit.statusCode, 200, submit.body);
+
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].to, ["person@example.org"]);
+    assert.equal(snsCalls, 0);
+    assert.deepEqual(
+      [...store.keys()].filter((key) => key.startsWith("notifications/")),
+      [],
+    );
+    assert.deepEqual(
+      lines.filter((line) => line.includes("forms.notify.")),
+      [],
+    );
+  });
+});
+
 function getEvent(path, queryStringParameters) {
   return {
     ...apiEvent({ method: "GET", path }),
@@ -1887,6 +1921,97 @@ test("a verification record written before submissionKey existed notifies staff 
   });
 });
 
+// Confirm one link twice while the first PutObjectCommand under
+// `failingPrefix` throws once. `afterFirst` runs between the two requests.
+async function confirmTwiceWithOneFailedWrite(t, failingPrefix, afterFirst) {
+  setEnv(t, {
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN:
+      "arn:aws:sns:us-east-1:123456789012:test",
+    SUBMISSIONS_BUCKET: "test-submissions-bucket",
+    SUBMISSIONS_KMS_KEY_ID: "test-kms-key",
+  });
+  let snsPublishes = 0;
+  t.mock.method(SNSClient.prototype, "send", async () => {
+    snsPublishes += 1;
+    return { MessageId: "test" };
+  });
+  t.mock.method(console, "error", () => {});
+  const { record, secret } = verificationFixture({});
+  const recordKey = "submissions/verify/verif_abc.json";
+  const statusKey = "submissions/status/sub_abc.json";
+
+  await withVerificationStore(record, async ({ store, sent }) => {
+    const storeSend = S3Client.prototype.send;
+    let failed = false;
+    S3Client.prototype.send = async function (command) {
+      if (
+        !failed &&
+        command?.constructor?.name === "PutObjectCommand" &&
+        String(command.input.Key).startsWith(failingPrefix)
+      ) {
+        failed = true;
+        throw new Error("test S3 write failure");
+      }
+      return storeSend.call(this, command);
+    };
+    const notified = () => ({
+      snsPublishes,
+      staffEmails: sent.filter((mail) => mail.to.includes("staff@example.org"))
+        .length,
+      receipts: [...store.keys()].filter((key) =>
+        key.startsWith("notifications/"),
+      ).length,
+    });
+
+    const first = await handler(
+      verifyEvent("/forms/verify-link", `verif_abc.${secret}`),
+    );
+    assert.equal(first.statusCode, 500, first.body);
+    assert.ok(failed, "the chosen write failed");
+    afterFirst({ store, recordKey, statusKey, notified });
+
+    const second = await handler(
+      verifyEvent("/forms/verify-link", `verif_abc.${secret}`),
+    );
+    assert.equal(second.statusCode, 200, second.body);
+    assert.ok(store.get(recordKey).usedAt, "the record is marked used");
+    assert.equal(store.get(statusKey).status, "in_review");
+    assert.deepEqual(notified(), {
+      snsPublishes: 1,
+      staffEmails: 1,
+      receipts: 1,
+    });
+  });
+}
+
+test("status write fails", async (t) => {
+  await confirmTwiceWithOneFailedWrite(
+    t,
+    "submissions/status/",
+    ({ store, recordKey, statusKey }) => {
+      assert.equal(store.get(recordKey).usedAt, null);
+      assert.equal(store.has(statusKey), false);
+    },
+  );
+});
+
+test("used-record write fails", async (t) => {
+  await confirmTwiceWithOneFailedWrite(
+    t,
+    "submissions/verify/",
+    ({ store, statusKey, notified }) => {
+      assert.equal(store.get(statusKey).status, "in_review");
+      assert.deepEqual(notified(), {
+        snsPublishes: 0,
+        staffEmails: 0,
+        receipts: 0,
+      });
+    },
+  );
+});
+
 test("every error-level forms.notify line has a CloudWatch alarm, and no alarm reads a line the code does not log", async () => {
   const source = await readFile(
     new URL("./index.mjs", import.meta.url),
@@ -1907,4 +2032,499 @@ test("every error-level forms.notify line has a CloudWatch alarm, and no alarm r
     (match) => match[1],
   );
   assert.deepEqual([...new Set(logged)].sort(), alarmed.sort());
+});
+
+// reCAPTCHA assessment retention (openspec change
+// retain-recaptcha-assessment-results).
+
+const SECRET_TOKEN = "token-value-never-stored";
+const SECRET_FIELD = "rejected-field-value-never-logged";
+
+function captureLogs(t) {
+  const lines = [];
+  for (const level of ["info", "warn", "error"]) {
+    t.mock.method(console, level, (line) =>
+      lines.push({ level, text: String(line) }),
+    );
+  }
+  return {
+    lines,
+    entries: (msg) =>
+      lines
+        .filter(({ text }) => text.includes(`"msg":"${msg}"`))
+        .map(({ level, text }) => ({ level, ...JSON.parse(text) })),
+  };
+}
+
+function captureSubmissionPuts(t) {
+  const puts = [];
+  t.mock.method(S3Client.prototype, "send", async (command) => {
+    if (command.constructor.name === "PutObjectCommand") {
+      puts.push({ key: command.input.Key, body: command.input.Body });
+    }
+    return {};
+  });
+  return puts;
+}
+
+function mockAssessment(t, result) {
+  t.mock.method(
+    RecaptchaEnterpriseServiceClient.prototype,
+    "createAssessment",
+    async () => {
+      if (result instanceof Error) throw result;
+      return [result];
+    },
+  );
+}
+
+function assessmentSubmitEvent(options = {}) {
+  const token = "token" in options ? options.token : SECRET_TOKEN;
+  return apiEvent({
+    method: "POST",
+    path: "/api/forms/submit",
+    origin: "https://www.policeconduct.org",
+    body: {
+      formName: "contact",
+      releaseId: "prod-temp",
+      dataVersion: "000014",
+      ...(token === undefined ? {} : { recaptchaToken: token }),
+      data: { email: "person@example.org", message: SECRET_FIELD },
+    },
+  });
+}
+
+const FULL_ASSESSMENT = {
+  name: "projects/test/assessments/abc123",
+  event: {
+    token: SECRET_TOKEN,
+    siteKey: "fixture",
+    userIpAddress: "203.0.113.10",
+  },
+  tokenProperties: {
+    valid: true,
+    invalidReason: "INVALID_REASON_UNSPECIFIED",
+    action: "contactSubmit",
+    hostname: "policeconduct.org",
+    createTime: { seconds: "1797267791", nanos: 500000000 },
+  },
+  riskAnalysis: {
+    score: 0.9,
+    reasons: [2, "LOW_CONFIDENCE_SCORE"],
+    extendedVerdictReasons: ["EXTENDED_A"],
+    challenge: "PASSED",
+  },
+  accountDefenderAssessment: { labels: ["PROFILE_MATCH"] },
+  fraudPreventionAssessment: { transactionRisk: 0.1 },
+};
+
+test("an accepted submission stores the sanitized assessment and the threshold applied", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    RECAPTCHA_MIN_SCORE: "0.3",
+  });
+  mockAssessment(t, FULL_ASSESSMENT);
+  const logs = captureLogs(t);
+  const puts = captureSubmissionPuts(t);
+  const response = await handler(assessmentSubmitEvent());
+  assert.equal(response.statusCode, 200, response.body);
+
+  const submission = puts.find(({ key }) =>
+    /^submissions\/\d{4}-\d{2}-\d{2}\/contact\//.test(key),
+  );
+  const record = JSON.parse(submission.body);
+  const { verifiedAt, ...rest } = record.recaptcha;
+  assert.ok(!Number.isNaN(Date.parse(verifiedAt)));
+  assert.deepEqual(rest, {
+    success: true,
+    score: 0.9,
+    minimumScore: 0.3,
+    action: "contactSubmit",
+    expectedAction: "contactSubmit",
+    hostname: "policeconduct.org",
+    challengeTimestamp: "2026-12-14T17:03:11.500Z",
+    reasons: ["UNEXPECTED_ENVIRONMENT", "LOW_CONFIDENCE_SCORE"],
+    extendedVerdictReasons: ["EXTENDED_A"],
+    challenge: "PASSED",
+    name: "projects/test/assessments/abc123",
+  });
+  for (const { body } of puts) {
+    assert.ok(!body.includes(SECRET_TOKEN), "no token in S3");
+    assert.ok(!body.includes('"fixture"'), "no site key in S3");
+    assert.ok(!body.includes("siteKey"), "no event block in S3");
+  }
+  for (const { text } of logs.lines) {
+    assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
+    assert.ok(!text.includes("fixture"), `no site key in ${text}`);
+  }
+});
+
+for (const value of [undefined, ""]) {
+  test(`an ${value === undefined ? "unset" : "empty"} RECAPTCHA_MIN_SCORE applies 0.5`, async (t) => {
+    setEnv(t, {
+      ...RECAPTCHA_TEST_CONFIG,
+      RESEND_API_KEY: "re_test_123",
+      RECAPTCHA_MIN_SCORE: value,
+    });
+    mockAssessment(t, {
+      tokenProperties: { valid: true, action: "contactSubmit" },
+      riskAnalysis: { score: 0.5 },
+    });
+    captureLogs(t);
+    const puts = captureSubmissionPuts(t);
+    const response = await handler(assessmentSubmitEvent());
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(JSON.parse(puts[0].body).recaptcha.minimumScore, 0.5);
+  });
+}
+
+test("sanitizeAssessment leaves out empty provider defaults and never throws", () => {
+  const { sanitizeAssessment } = __testables;
+  const context = {
+    minimumScore: 0,
+    expectedAction: "contactSubmit",
+    verifiedAt: "2026-12-22T17:03:12.412Z",
+  };
+  const base = {
+    tokenProperties: { valid: true, action: "contactSubmit", hostname: "" },
+    riskAnalysis: {},
+    name: "",
+  };
+  const keys = new Set([
+    "success",
+    "score",
+    "minimumScore",
+    "action",
+    "expectedAction",
+    "hostname",
+    "challengeTimestamp",
+    "verifiedAt",
+    "reasons",
+    "extendedVerdictReasons",
+    "challenge",
+    "name",
+  ]);
+  for (const createTime of [
+    null,
+    undefined,
+    {},
+    { seconds: 0 },
+    { seconds: "0" },
+    { seconds: "not a number" },
+  ]) {
+    const stored = sanitizeAssessment(
+      { ...base, tokenProperties: { ...base.tokenProperties, createTime } },
+      context,
+    );
+    assert.deepEqual(
+      stored,
+      {
+        success: true,
+        score: 0,
+        minimumScore: 0,
+        action: "contactSubmit",
+        expectedAction: "contactSubmit",
+        verifiedAt: "2026-12-22T17:03:12.412Z",
+      },
+      JSON.stringify(createTime),
+    );
+  }
+  const withTime = sanitizeAssessment(
+    {
+      ...base,
+      tokenProperties: {
+        ...base.tokenProperties,
+        createTime: { seconds: 1797267791 },
+      },
+      riskAnalysis: {
+        reasons: [],
+        extendedVerdictReasons: [],
+        challenge: 0,
+        score: 0.7,
+      },
+    },
+    context,
+  );
+  assert.equal(withTime.challengeTimestamp, "2026-12-14T17:03:11.000Z");
+  assert.deepEqual(withTime.reasons, []);
+  assert.deepEqual(withTime.extendedVerdictReasons, []);
+  assert.equal(withTime.challenge, "CHALLENGE_UNSPECIFIED");
+  assert.equal(withTime.score, 0.7);
+  const unknown = sanitizeAssessment(
+    { ...base, riskAnalysis: { reasons: [999], challenge: 999 } },
+    context,
+  );
+  assert.deepEqual(unknown.reasons, ["999"]);
+  assert.equal(unknown.challenge, "999");
+  for (const stored of [withTime, unknown]) {
+    for (const key of Object.keys(stored)) assert.ok(keys.has(key), key);
+  }
+  const full = sanitizeAssessment(FULL_ASSESSMENT, {
+    ...context,
+    minimumScore: 0.5,
+  });
+  assert.deepEqual(new Set(Object.keys(full)), keys);
+  assert.doesNotThrow(() => sanitizeAssessment({}, context));
+  assert.doesNotThrow(() => sanitizeAssessment(null, context));
+});
+
+test("a missing score is stored as the 0 the check compared", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    RECAPTCHA_MIN_SCORE: "0",
+  });
+  mockAssessment(t, {
+    tokenProperties: { valid: true, action: "contactSubmit" },
+  });
+  captureLogs(t);
+  const puts = captureSubmissionPuts(t);
+  const response = await handler(assessmentSubmitEvent());
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(JSON.parse(puts[0].body).recaptcha.score, 0);
+});
+
+for (const [label, assessment, token, expected] of [
+  [
+    "a missing token",
+    null,
+    "",
+    {
+      level: "info",
+      category: "policy",
+      error: "Missing reCAPTCHA token.",
+    },
+  ],
+  [
+    "an absent token field",
+    null,
+    undefined,
+    {
+      level: "info",
+      category: "policy",
+      error: "Missing reCAPTCHA token.",
+    },
+  ],
+  [
+    "an invalid token with an enum-number reason",
+    { tokenProperties: { valid: false, invalidReason: 3 } },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "Invalid reCAPTCHA token.",
+      details: { invalidReason: "EXPIRED" },
+    },
+  ],
+  [
+    "an invalid token",
+    { tokenProperties: { valid: false, invalidReason: "MALFORMED" } },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "Invalid reCAPTCHA token.",
+      details: { invalidReason: "MALFORMED" },
+    },
+  ],
+  [
+    "a wrong action",
+    { tokenProperties: { valid: true, action: "otherSubmit" } },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "Invalid reCAPTCHA action.",
+      details: { action: "otherSubmit", expectedAction: "contactSubmit" },
+    },
+  ],
+  [
+    "a low score",
+    {
+      tokenProperties: { valid: true, action: "contactSubmit" },
+      riskAnalysis: { score: 0.1 },
+    },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "reCAPTCHA risk score too low.",
+      details: { score: 0.1, minimumScore: 0.5 },
+    },
+  ],
+  [
+    "a low score with Google's reasons",
+    {
+      tokenProperties: { valid: true, action: "contactSubmit" },
+      riskAnalysis: { score: 0.1, reasons: [2, "LOW_CONFIDENCE_SCORE"] },
+    },
+    SECRET_TOKEN,
+    {
+      level: "info",
+      category: "policy",
+      error: "reCAPTCHA risk score too low.",
+      details: {
+        score: 0.1,
+        minimumScore: 0.5,
+        reasons: ["UNEXPECTED_ENVIRONMENT", "LOW_CONFIDENCE_SCORE"],
+      },
+    },
+  ],
+  [
+    "a provider error",
+    Object.assign(new Error("deadline exceeded"), { code: 4 }),
+    SECRET_TOKEN,
+    {
+      level: "error",
+      category: "operational",
+      error: "Failed to verify reCAPTCHA Enterprise.",
+      details: { providerError: "deadline exceeded", code: 4 },
+    },
+  ],
+]) {
+  test(`${label} logs one categorized rejection and keeps its response`, async (t) => {
+    setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RECAPTCHA_MIN_SCORE: undefined });
+    if (assessment) mockAssessment(t, assessment);
+    const logs = captureLogs(t);
+    const puts = captureSubmissionPuts(t);
+    const response = await handler(assessmentSubmitEvent({ token }));
+    assert.equal(response.statusCode, 400, response.body);
+    assert.deepEqual(JSON.parse(response.body), { error: expected.error });
+    assert.deepEqual(puts, []);
+    const failed = logs.entries("forms.submit.recaptcha_failed");
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0].level, expected.level);
+    assert.equal(failed[0].category, expected.category);
+    assert.equal(failed[0].error, expected.error);
+    if (expected.details) {
+      assert.deepEqual(failed[0].details, expected.details);
+    }
+    for (const { text } of logs.lines) {
+      assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
+      assert.ok(!text.includes(SECRET_FIELD), `no form value in ${text}`);
+      assert.ok(!text.includes("fixture"), `no site key in ${text}`);
+    }
+  });
+}
+
+test("email confirmation leaves the stored assessment untouched", async (t) => {
+  setEnv(t, {
+    ...RECAPTCHA_TEST_CONFIG,
+    RESEND_API_KEY: "re_test_123",
+    SUBMISSION_NOTIFICATION_RECIPIENTS: "staff@example.org",
+    SUBMISSION_NOTIFICATIONS_TOPIC_ARN: undefined,
+  });
+  mockAssessment(t, FULL_ASSESSMENT);
+  captureLogs(t);
+  await withVerificationStore(null, async ({ store, sent }) => {
+    const submit = await handler(assessmentSubmitEvent());
+    assert.equal(submit.statusCode, 200, submit.body);
+    const submissionKey = [...store.keys()].find((key) =>
+      /^submissions\/\d{4}-\d{2}-\d{2}\/contact\/[^/]+\.json$/.test(key),
+    );
+    const before = JSON.stringify(store.get(submissionKey));
+    assert.ok(store.get(submissionKey).recaptcha);
+    const token = decodeURIComponent(
+      /\/verify\/\?token=([^\s]+)/.exec(sent[0].text)[1],
+    );
+    const verify = await handler(verifyEvent("/forms/verify-link", token));
+    assert.equal(verify.statusCode, 200, verify.body);
+    assert.equal(JSON.stringify(store.get(submissionKey)), before);
+  });
+});
+
+test("every allowed form stores the assessment with its own expected action", async (t) => {
+  setEnv(t, { ...RECAPTCHA_TEST_CONFIG, RESEND_API_KEY: "re_test_123" });
+  t.mock.method(
+    RecaptchaEnterpriseServiceClient.prototype,
+    "createAssessment",
+    async (request) => [
+      {
+        tokenProperties: {
+          valid: true,
+          action: request.assessment.event.expectedAction,
+        },
+        riskAnalysis: { score: 0.9 },
+      },
+    ],
+  );
+  captureLogs(t);
+  for (const formName of __testables.ALLOWED_FORM_NAMES) {
+    const puts = captureSubmissionPuts(t);
+    const response = await handler(
+      apiEvent({
+        method: "POST",
+        path: "/api/forms/submit",
+        origin: "https://www.policeconduct.org",
+        body: {
+          formName,
+          releaseId: "prod-temp",
+          dataVersion: "000014",
+          recaptchaToken: SECRET_TOKEN,
+          data: {},
+        },
+      }),
+    );
+    assert.equal(response.statusCode, 200, `${formName}: ${response.body}`);
+    const submission = puts.find(
+      ({ key }) =>
+        key.startsWith(`submissions/`) && key.includes(`/${formName}/`),
+    );
+    const { recaptcha } = JSON.parse(submission.body);
+    assert.equal(recaptcha.success, true, formName);
+    assert.equal(recaptcha.expectedAction, `${formName}Submit`, formName);
+    assert.equal(recaptcha.action, `${formName}Submit`, formName);
+  }
+});
+
+test("a Long challenge time is stored, and non-string hostname or name is left out", () => {
+  const longSeconds = {
+    low: 1797267791,
+    high: 0,
+    unsigned: false,
+    toNumber: () => 1797267791,
+    toString: () => "1797267791",
+  };
+  const stored = __testables.sanitizeAssessment(
+    {
+      name: 42,
+      tokenProperties: {
+        valid: true,
+        action: "contactSubmit",
+        hostname: { host: "x" },
+        createTime: { seconds: longSeconds, nanos: 0 },
+      },
+    },
+    {
+      minimumScore: 0.5,
+      expectedAction: "contactSubmit",
+      verifiedAt: "2026-12-22T17:03:12.412Z",
+    },
+  );
+  assert.equal(stored.challengeTimestamp, "2026-12-14T17:03:11.000Z");
+  assert.equal("hostname" in stored, false);
+  assert.equal("name" in stored, false);
+});
+
+test("a provider error message is logged with the token redacted", async (t) => {
+  setEnv(t, RECAPTCHA_TEST_CONFIG);
+  mockAssessment(
+    t,
+    Object.assign(new Error(`3 INVALID_ARGUMENT: bad token ${SECRET_TOKEN}`), {
+      code: 3,
+    }),
+  );
+  const logs = captureLogs(t);
+  captureSubmissionPuts(t);
+  const response = await handler(assessmentSubmitEvent());
+  assert.equal(response.statusCode, 400, response.body);
+  const [failed] = logs.entries("forms.submit.recaptcha_failed");
+  assert.equal(
+    failed.details.providerError,
+    "3 INVALID_ARGUMENT: bad token [redacted]",
+  );
+  for (const { text } of logs.lines) {
+    assert.ok(!text.includes(SECRET_TOKEN), `no token in ${text}`);
+  }
 });

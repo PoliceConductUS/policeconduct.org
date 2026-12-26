@@ -1,0 +1,8 @@
+## Decisions
+
+1. **One topic template.** `PersonnelTopicPage.astro` renders reports, civil cases and training. Training page 1 is the topic route; later pages have their own route.
+2. **Page numbers come from the database.** `site_topic_page.record_count` gives the number of pages, so listing the routes loads no courses.
+3. **No search.** Pages sorted newest first are short enough to read. A search across pages would need a data file for each person.
+4. **Missing training page stops the build.** A person with courses and no published training page would hide records.
+5. **No courses on the profile.** Courses live only on the training sub-page, titled "Training" in its title, breadcrumb and heading, the one label `metricLabels.training` shared with the card (owner, 2026-12-22, replacing the five-course preview of 2026-12-19). License history stays with the licenses; Arrests and news coverage follow the licenses. The profile reads one course only so a person with courses and no training page fails the build. The profile gets a Training metric card, labelled "Training", built like the Reports card with its accent and icon (owner, 2026-12-22): its value is the `training` topic's `record_count` from `loadPersonnelPage`'s `topics`, and its "View details" link is the topic's path. With no `training` topic row the card is left off (owner, 2026-12-22).
+6. **The training pages trust the count.** The number of training pages and the card's value come from `site_topic_page.record_count`; nothing checks it against the courses in `personnel_education`. A wrong count from intake would build too few or too many pages without an error (owner, 2026-12-22).

@@ -97,46 +97,6 @@ loading anything yourself; writing into an in-flight rebuild corrupts it.
 was re-initialized, and `$INTAKE_WORKSPACE/command/` records which command did
 it.
 
-## Google Analytics settings
-
-`config/analytics.json` records the managed settings for the existing property
-and web stream: custom dimensions, key events and their counting methods, event
-creation rules, data retention, enhanced measurement, and data redaction.
-
-Supply an authorized OAuth access token through `GOOGLE_ANALYTICS_ACCESS_TOKEN`
-in your shell. The Analytics Admin API must be enabled for the token's project,
-and the account must have access to this property. Comparison accepts the
-`https://www.googleapis.com/auth/analytics.readonly` or
-`https://www.googleapis.com/auth/analytics.edit` scope. Applying changes requires
-`analytics.edit` and permission to edit the property. These commands do not log
-in, read stored credentials, or change your Cloud CLI account. Keep the token
-out of files, commits, and command history.
-
-```bash
-npm run analytics:compare
-npm run analytics:apply
-```
-
-Compare reads all pages of live settings and reports managed differences without
-changing Google Analytics. Its exit code is `0` for a match, `1` for differences,
-and `2` for an error. Apply reads and plans changes first, then creates or patches
-managed resources and reads them back to verify the result. Apply exits `0` only
-for a verified result or a match, and `2` for an error. A matching apply does not
-write anything. Apply is explicit; it does not run during builds or deployment.
-
-Only listed resources and fields are managed. Dimensions are matched by scope
-and parameter name, key events by event name, and creation rules by destination
-event name. Ambiguous matches fail. Unlisted resources and fields stay in place;
-dimensions and creation rules are never archived or deleted. The only event that
-may be unmarked as a key event is `form_submit_success`. Other key events,
-including Google's default events, stay in place. Rule conditions and redaction
-query keys compare without regard to order; parameter mutations keep their order.
-
-Traffic filters and internal-traffic definitions remain manual Google Analytics
-Admin settings. The internal-traffic filter stays in **Testing**, with no IP
-rules; team visits to production remain included. These commands do not manage
-tags, website events, users, access, consent, or other property settings.
-
 ## PR merge checklist
 
 `package.json` defines the executable gates. Keep this checklist and the PR
@@ -144,7 +104,7 @@ template synchronized whenever those scripts change. All items below apply to
 the final PR head, including documentation-only PRs.
 
 - [ ] Use `mise exec -- node --version` and `mise exec -- npm --version` to record
-      the configured runtime (`mise.toml`, currently Node 26.13.1). Install with
+      the configured runtime (`mise.toml`, currently Node 26.15.1). Install with
       `mise exec -- npm ci`; use the nested lockfile for any nested package.
       Compare every installed package version to its `package-lock.json` entry
       (including transitive packages); do not borrow shared `node_modules`.
@@ -170,7 +130,12 @@ the final PR head, including documentation-only PRs.
 | CSS tests                | `test:css`: built CSS purging                                              |
 | Personal-data tests      | `test:personal-data`: scanner regressions                                  |
 | Coverage tests           | `test:coverage`: coverage calculations                                     |
-| Browser tests            | `test:e2e`: all Playwright suites, including built-index search            |
+| Browser tests            | `test:e2e`: all Playwright suites, on the development server               |
+
+`npm run validate` does not serve a built site. Search on the built and served
+site is checked by `npm run test:search:built` after each `npm run build` and
+before each deploy (owner, 2026-12-24); see
+[End-to-End Form Tests](#end-to-end-form-tests).
 
 - [ ] Resolve every error and warning on the final PR head immediately,
       including pre-existing findings. Preserve unrelated work in progress;
@@ -189,8 +154,11 @@ the final PR head, including documentation-only PRs.
       Never change production data, publish personnel, or commit credentials,
       absolute home paths, or private data to make a test pass.
 - [ ] Report passed/failed/skipped counts for each suite. Build and serve the
-      Pagefind index and actually run its browser assertions; a dev-server skip
-      does not verify search. Explain every skip. Any warning or coverage
+      Pagefind index and actually run its browser assertions:
+      `npm run test:search:built` does this on the build in `dist/`, and
+      `scripts/deploy.sh` runs it before every upload. Record its commit, exit
+      code and counts. A dev-server skip does not verify search. Explain
+      every skip. Any warning or coverage
       exception requires a linked, explicit human decision with reason, affected
       check, scope, and duration. Silence and acknowledgment are not permission.
       All past and future dependency exceptions expire thirty days after
@@ -269,9 +237,11 @@ Build metadata is derived from git state automatically:
 - `GIT_COMMIT_SHA` defaults to the current git commit.
 - `GIT_COMMIT_DIRTY` defaults to `1` when tracked or untracked changes exist.
 
-The current layout does not emit these values as page meta tags. Record the
-build's commit and clean/dirty state in the verification evidence; compare served
-artifacts with that build rather than assuming a page exposes its source SHA.
+The footer shows the first 12 characters of the release ID, with `-dirty`
+added for a dirty build. The release ID is `RELEASE_ID` when set, otherwise the
+current git commit (`src/lib/release-id.js`); a build with neither fails. The
+layout does not emit these values as page meta tags. Record the build's commit
+and clean/dirty state in the verification evidence.
 
 Production deploys also attach build metadata to each uploaded S3 object as
 `build-commit` and `build-dirty`. `build.json` is not part of the standard
@@ -311,27 +281,37 @@ Optional tuning for large sites:
 
 ## End-to-End Form Tests
 
-Required search coverage needs generated assets. With the intended local database,
-intake fixtures, environment, and Playwright browsers configured, generate the
-HTML needed by the tests and its Pagefind index, then serve on loopback before
-the full validation gate. A full build is one way to prepare those assets:
+`npm run test:e2e` (`scripts/run-e2e.mjs`) always starts its own development
+server for this checkout on a free loopback port, runs Playwright against it,
+and stops it when the run ends. It never reuses a running server, so no build,
+preview server, or port 4321 is needed first. The development server's startup
+reads Terraform outputs and refreshes the build projections in the local
+database before Astro starts.
 
-```bash
-mise exec -- npm run build
-mise exec -- npm run preview -- --host 127.0.0.1 --port 4321
-# In another terminal with the same configured environment:
-mise exec -- npm run validate
-```
+Search has two sets of browser tests.
 
-The browser runner reuses the server on port 4321. Confirm it serves this head's
-matching generated HTML and index, not an unrelated or stale process. Existing
-assets may be reused when their source matches the final head (for example,
-a documentation-only change). `npm run build:search-index` generates the index
-from rendered `dist/` HTML. Required browser assertions must actually run;
-preparing their assets does not make the complete build or sitemap a merge gate. Without a built server the runner
-starts the development server, which cannot satisfy required Pagefind coverage;
-missing search assets fail instead of skipping. Scoped `npm run test:e2e -- ...`
-runs remain useful development feedback only.
+- On the development server, in `npm run test:e2e`:
+  `tests/e2e/site-search.spec.ts` picks its pages by database query (a Texas
+  agency, an agency outside Texas, a federal agency, a civil case linked to a
+  Texas agency and a person profile), fetches each rendered page from the
+  development server, builds a Pagefind index from them inside the test, and
+  serves that index to the browser. A missing search asset fails the test; it
+  does not skip.
+- On the built and served site: `npm run test:search:built`
+  (`scripts/test-built-search.mjs`) serves the existing `dist/` on a free
+  loopback port and runs `tests/built-site/site-search.spec.ts` against the
+  `dist/pagefind` index of that build. It picks its pages by the same database
+  queries, aborts every request to another host, and exits with Playwright's
+  exit code. It never builds: without `dist/index.html`,
+  `dist/pagefind/pagefind.js` and `dist/pagefind/pagefind-entry.json` it
+  exits 1. Run it after each `npm run build`. `scripts/deploy.sh` runs it
+  before every upload, with or without `--skip-build`, and a failure stops
+  the deploy. It is not part of `npm run validate`.
+
+`npm run validate` runs the whole suite through `npm run test`. Pass Playwright
+arguments after `--` for a scoped run, for example
+`npm run test:e2e -- tests/e2e/site-search.spec.ts`. Scoped runs are
+development feedback only.
 
 These tests mock reCAPTCHA and `/api/forms/*` responses to keep runs stable and
 independent from external services.
@@ -344,6 +324,8 @@ One command deploys to any environment: `npm run deploy -- <environment>`.
 The environment is `prod`, `preview`, or any other environment that has
 Terraform outputs. Add `--skip-build` to upload the completed build already on
 disk, and `--dry-run` to see the upload destinations without publishing.
+Every deploy runs `npm run test:search:built` on the build in `dist/` before
+the upload; a failing search test stops the deploy.
 
 Set `PR_NUMBER` or `PREVIEW_NAME`, then run `npm run deploy -- preview`. The
 build uses that preview URL and the current commit as its release ID. To retry

@@ -62,6 +62,8 @@ export type LocationPagePayload = {
   level: "state" | "administrative_area" | "place";
   /** The published location_list page_path path, or null. */
   listPath: string | null;
+  /** The location row's own location_path_id. */
+  locationPathId: string;
   mapBounds?: LocationMapBounds | null;
   parentPath?: string | null;
   /** The parent location's path when its page is published, else null. */
@@ -83,6 +85,8 @@ export type StateMapRow = {
 };
 
 export type ReportArchiveRow = {
+  /** The location_path_id of the archive's own scope location. */
+  locationPathId: string;
   path: string;
   reportPaths: string[];
   scopeLevel: "administrative_area" | "place" | "state";
@@ -98,6 +102,8 @@ export type ReportSummaryPayload = {
   administrativeAreaName: string;
   administrativeAreaSlug: string;
   locationPath: string;
+  /** The location_path_id of the report's place. */
+  locationPathId: string;
   longitude?: number | null;
   month: string;
   slug: string;
@@ -123,6 +129,7 @@ type LocationRow = {
   display_name: string;
   level: LocationPagePayload["level"];
   list_path: string | null;
+  location_path_id: string;
   map_latitude: number | null;
   map_longitude: number | null;
   map_max_latitude: number | null;
@@ -259,6 +266,7 @@ export const buildLocationPayloads = (
       displayName: row.display_name,
       level: row.level,
       listPath: row.list_path,
+      locationPathId: row.location_path_id,
       mapBounds: mapBoundsFor(row),
       parentPath: row.parent_path,
       parentPagePath: publishedOrNull(row.parent_path),
@@ -316,7 +324,8 @@ export const loadLocationBuildPayloads = async () => {
     const locations = (
       await client.query<LocationRow>(
         `
-          select l.path, l.level, l.display_name, l.parent_path, l.state_name,
+          select l.path, l.location_path_id, l.level, l.display_name,
+                 l.parent_path, l.state_name,
                  l.state_segment, l.area_name, l.area_segment, l.agency_count,
                  l.current_personnel_count, l.report_count, l.civil_case_count,
                  l.child_count, l.map_latitude, l.map_longitude,
@@ -383,6 +392,7 @@ export const loadReportSummaryBuildPayloads = async () => {
         day: string;
         incident_date: string;
         latitude: number | null;
+        location_path_id: string | null;
         longitude: number | null;
         month: string;
         path: string;
@@ -402,8 +412,9 @@ export const loadReportSummaryBuildPayloads = async () => {
                  r.longitude, report_path.path, r.place_path, r.place_name,
                  r.place_segment, r.place_level, r.area_name, r.area_segment,
                  r.state_name, r.state_segment, r.incident_date::text,
-                 r.year, r.month, r.day
+                 r.year, r.month, r.day, place.location_path_id
           from public.site_report_page r
+          left join public.location_path place on place.path = r.place_path
           join public.page_path report_path
             on report_path.page_type = 'report'
            and report_path.entity_kind = 'Review'
@@ -419,6 +430,11 @@ export const loadReportSummaryBuildPayloads = async () => {
           `Report ${report.review_id} is at ${report.place_level} level, not a place.`,
         );
       }
+      if (report.location_path_id === null) {
+        throw new Error(
+          `Report ${report.review_id} place ${report.place_path} has no location_path row.`,
+        );
+      }
       return {
         address: report.address,
         administrativeAreaName: report.area_name,
@@ -429,6 +445,7 @@ export const loadReportSummaryBuildPayloads = async () => {
         incidentDate: report.incident_date,
         latitude: report.latitude,
         locationPath: report.place_path,
+        locationPathId: report.location_path_id,
         longitude: report.longitude,
         month: report.month,
         placeName: report.place_name,
@@ -446,6 +463,18 @@ export const loadReportSummaryBuildPayloads = async () => {
   });
 
   return reportSummaryPayloadCache;
+};
+
+// The report summary whose published `report` page_path row has this exact
+// path. A report page with no summary row fails.
+export const loadReportSummaryByPath = async (path: string) => {
+  const report = (await loadReportSummaryBuildPayloads()).find(
+    (candidate) => candidate.canonicalPath === path,
+  );
+  if (!report) {
+    throw new Error(`Report ${path} has no report summary row.`);
+  }
+  return report;
 };
 
 // One row per report page with a published `report` page_path row: the route
@@ -517,12 +546,14 @@ export const loadReportArchiveRows = async () => {
   reportArchiveCache ??= withDb(async (client) => {
     const dated = (
       await client.query<{
+        location_path_id: string | null;
         path: string;
         scope_level: ReportArchiveRow["scopeLevel"];
       }>(
         `
-          select a.path, a.scope_level
+          select a.path, a.scope_level, scope.location_path_id
           from public.site_report_archive_page a
+          left join public.location_path scope on scope.path = a.scope_path
           where exists (
             select 1 from public.page_path archive_path
             where archive_path.path = a.path
@@ -535,13 +566,15 @@ export const loadReportArchiveRows = async () => {
     ).rows;
     const base = (
       await client.query<{
+        location_path_id: string | null;
         path: string;
         scope_kind: ReportArchiveRow["scopeLevel"];
         scope_path: string;
       }>(
         `
-          select t.path, t.scope_kind, t.scope_path
+          select t.path, t.scope_kind, t.scope_path, scope.location_path_id
           from public.site_topic_page t
+          left join public.location_path scope on scope.path = t.scope_path
           where t.topic = 'reports'
             and t.scope_kind in ('state', 'administrative_area', 'place')
             and exists (
@@ -568,6 +601,17 @@ export const loadReportArchiveRows = async () => {
         `,
       )
     ).rows;
+    const scopeLocationPathId = (row: {
+      location_path_id: string | null;
+      path: string;
+    }) => {
+      if (row.location_path_id === null) {
+        throw new Error(
+          `Report archive ${row.path} has no location_path row for its scope.`,
+        );
+      }
+      return row.location_path_id;
+    };
     const byArchive = new Map<string, string[]>();
     const byScope = new Map<string, string[]>();
     for (const link of links) {
@@ -584,11 +628,13 @@ export const loadReportArchiveRows = async () => {
     }
     return [
       ...base.map((row): ReportArchiveRow => ({
+        locationPathId: scopeLocationPathId(row),
         path: row.path,
         reportPaths: byScope.get(row.scope_path) ?? [],
         scopeLevel: row.scope_kind,
       })),
       ...dated.map((row): ReportArchiveRow => ({
+        locationPathId: scopeLocationPathId(row),
         path: row.path,
         reportPaths: byArchive.get(row.path) ?? [],
         scopeLevel: row.scope_level,

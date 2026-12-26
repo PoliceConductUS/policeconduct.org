@@ -90,7 +90,17 @@ of this directory.
   `{ label, href }`); default slot between the prop-driven actions and the
   "More actions" menu. `[EntityActionBar.astro:ActionItem]`
 - `MastheadSearch`: no props; a `role="search"` form that submits `q` by GET to
-  `/find-records/`. `[MastheadSearch.astro:data-site-search-input]`
+  `/find-records/`. After the input it renders the State control
+  (`[data-site-search-state]`): a visible `<label>` "State" and a native
+  `<select name="state">` whose only built option is "All states" (empty
+  value). The control is rendered `hidden`, and the component stylesheet keeps
+  it `display: none` while hidden; `src/lib/client/site.js` fills and shows
+  it. The results panel is positioned against the form, so it opens below the
+  input and the State control: one row on desktop, a column below 768px.
+  `[MastheadSearch.astro:data-site-search-input]`
+  `[MastheadSearch.astro:<div class="masthead-search-state" data-site-search-state hidden>]`
+  `[MastheadSearch.astro:<option value="">All states</option>]`
+  `[MastheadSearch.astro:.masthead-search-state[hidden] {]`
 - `PageHeader`: props `title`, optional `eyebrow`, optional `description`;
   default slot and a named `actions` slot. `[PageHeader.astro:hasActions]`
 - `Pagination`: props `basePath`, `currentPage`, `lastPage`; shows a window of
@@ -128,7 +138,8 @@ of this directory.
 ### Agency, personnel and record components
 
 - `AgencyPersonnelList`: props `employees` (one item per person, each with
-  nested `assignments` (`title`, `start_date`, `end_date`), optional `officer`
+  nested `assignments` (`title`, `start_date`, `end_date`, optional `license`
+  with `licenseType` and `status`), optional `officer`
   (`first_name`, `last_name`, `path`), optional `reportCount`, and required
   `adverseActionCount`) and `counts` (`personnel`, `currentPersonnel`,
   `formerPersonnel`, `uncertainPersonnel`); renders the whole agency roster
@@ -176,8 +187,17 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   license with the id `license-{id}`. "Issued by" links to
   `license.authority.href` when it is set and is plain text otherwise.
   `[PersonnelLicenseCards.astro:license.authority.href ? (]`
+- `PersonnelLicenseCards` holds the card styles in its own `<style>` block.
+  The license status pill is neutral: text `--ipc-color-ink-soft`, border
+  `--ipc-color-rule-strong`, background `--ipc-color-paper-raised`. A license
+  with no stored status has no pill.
+  `[PersonnelLicenseCards.astro:.personnel-license-card .personnel-status-pill {]`
+  `[PersonnelLicenseCards.astro:{license.status ? (]`
 - `PersonnelEducation`: prop `records: EducationRecord[]`.
   `[PersonnelEducation.astro:EducationRecord]`
+- `PersonnelTopicPage`: props `slug`, `topic`, `currentPage`; the page of a
+  person's reports, civil cases or training.
+  `[PersonnelTopicPage.astro:currentPage: number;]`
 - `UsaChoroplethMap`: props `stats` (`code`, `count`, optional `href`,
   `hoverLabel`), optional `title`, `subtitle`, `emptyLabel`,
   `interactionLabel`, `federalPanel`, `headerAction`.
@@ -198,7 +218,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[CivicScopedRowsTable.astro:renderTable && !empty]`
   `[CivicScopedRowsTable.astro:records.totalCount.toLocaleString("en-US")]`
 - `ComplaintSummaryUnavailable`: prop
-  `unavailability: ComplaintSummaryUnavailability | null`; the message depends
+  `unavailability: ComplaintSummaryUnavailability` (required); the message depends
   on `reason` (`missing_copy`, `available_unsummarized`, or anything else).
   `[ComplaintSummaryUnavailable.astro:available_unsummarized]`
 - `CivilCaseParties`: props `officers: CivilCaseDetailOfficer[]` and
@@ -215,7 +235,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   error" and "Correction"; any other type is labeled "Correction".
   `[DataAnnotations.astro:parseAnnotations]`
   `[../lib/data/annotation-values.js:export function annotationNoteLabel(entry)]`
-- `RecordDataNotes`: prop `recordPath`; shows the data notes whose
+- `RecordDataNotes`: prop `recordPath`; shows the data annotations whose
   `record_url` equals `recordPath`. `[RecordDataNotes.astro:recordPath]`
 - `ReportDisclaimer`: no props; fixed text linking to
   `/legal-notice/terms-of-service`.
@@ -285,7 +305,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[AgencyStaffOtherJobCases.astro:{" — while at "}]`
   `[AgencyStaffOtherJobCases.astro:agency.href ? (]`
 - `AgencyReportsPage` wraps `AgencyTopicPage` with `topicSlug="reports"`, lists
-  `pageReports` with a `formatShortDate` incident date when the report has
+  `pageReports` with a `formatIncidentDate` (UTC day) incident date when the report has
   one, and adds `Pagination`
   when `lastPage > 1`. `[AgencyReportsPage.astro:topicSlug="reports"]`
 - `AgencyTopicPage` passes a six-item breadcrumb trail (Home, category,
@@ -363,7 +383,9 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   and links to `summary.source.sourcePage`.
   `[AiComplaintSummary.astro:summary.source.sourcePage]`
 - `ComplaintSummaryUnavailable` links to `unavailability.sourceUrl` only for
-  `available_unsummarized`, and always links to `/donate/`.
+  `available_unsummarized`, links to `/help-center/court-documents/` only for
+  `missing_copy` (before the donation sentence), and always links to
+  `/donate/`.
   `[ComplaintSummaryUnavailable.astro:unavailability.sourceUrl]`
 - `CoverageLinks` renders a `data-page-part="news"` section with one list item
   per link (title, `source_name`, `published_at`, `summary`, `notes`, officers)
@@ -407,8 +429,8 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[LicenseActionDetails.astro:Details]`
   `[LicenseActionDetails.astro:{details.documentUrl && (]`
 - `PersonnelEducation` renders one card per record (name, completion date,
-  credits, sponsor, instructor) under controls that start `hidden`.
-  `[PersonnelEducation.astro:data-education-controls hidden]`
+  credits, sponsor, instructor), in the order given.
+  `[PersonnelEducation.astro:data-education-id={record.id}]`
 - `PersonnelAssignments` renders columns Agency, Role, License, Start Date and
   End Date; a null date shows an empty cell; the Start Date cell shows the
   assignment's labels with `RecordLabels`; `DataAnnotations` is
@@ -440,6 +462,10 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[StatCell.astro:props.empty ?? (value == null || value === "")]`
 - `DataAnnotationIndex` does not link the record label when the entry field is
   `excluded_records`. `[DataAnnotationIndex.astro:excluded_records]`
+- `AgencyPersonnelList` shows, on each assignment's context line, the type
+  and status of that assignment's `license` as stored, after the title and
+  dates, and nothing for an assignment with no license.
+  `[AgencyPersonnelList.astro:assignment.license?.licenseType,]`
 - `AgencyPersonnelList` renders a name without a link when the officer has no
   `path`; names and titles are shown as stored.
   `[AgencyPersonnelList.astro:roster-name--inert]`
@@ -556,8 +582,6 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[AgencyPersonnelList.astro:data-roster-input]`
 - `LicensingAuthorityRecords` filters and pages license action details in the
   browser, 10 per page. `[LicensingAuthorityRecords.astro:data-action-detail-browser]`
-- `PersonnelEducation` filters and pages education records in the browser, 10
-  per page. `[PersonnelEducation.astro:data-education-browser]`
 - `CivicAgencyHierarchyPage` hides hierarchy items that do not match the
   filter input in the browser.
   `[CivicAgencyHierarchyPage.astro:data-civic-hierarchy-filter-input]`
@@ -580,3 +604,24 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - Run: `npm run test:e2e` (specs under `tests/e2e/` exercise the rendered
   components in the browser).
 - Run: `npm test` for the full chain.
+
+## Search state filter values
+
+- `CivicIndexPage`, `CivicScopedOverviewPage` (and `CivicScopedIndexPage`
+  through it) and `CivicChildIndexPage` pass `model.locationPathId` to
+  `PageShell` as `searchLocationPathIds`, or an empty list when the model has
+  none (the federal index). `[CivicIndexPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+  `[CivicScopedOverviewPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+  `[CivicChildIndexPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+- `AgencyTopicPage` requires `data.locationPathId` (the agency's own
+  `location_path_id`) and passes it; `AgencyCivilCasesPage` and
+  `AgencyReportsPage` pass their `data` through unchanged.
+  `[AgencyTopicPage.astro:searchLocationPathIds={[data.locationPathId]}]`
+- `ReportArchivePage` requires the prop `locationPathId` (the archive's own
+  scope location) and passes it.
+  `[ReportArchivePage.astro:searchLocationPathIds={[locationPathId]}]`
+- `WatchPage` requires the prop `searchLocationPathIds` (its parent record's
+  ids) and passes it through.
+  `[WatchPage.astro:searchLocationPathIds={searchLocationPathIds}]`
+- `CivicAgencyHierarchyPage` and `PersonnelTopicPage` pass none: a federal
+  agency has no state, and personnel pages are not searchable.

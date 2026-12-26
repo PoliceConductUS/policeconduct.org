@@ -2,7 +2,7 @@
 
 ### Requirement: Named count maps
 
-Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts and the period SHALL come from the views `arrest_coverage` and `arrest_breakdown`, and boundaries from `police_beat`, as defined by the intake requirements in capability `arrest-records` (intake change `import-arrest-records`). Each map SHALL provide its recorded period and the count of arrests not mapped to a patrol beat. The count list SHALL remain available without JavaScript.
+Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts and the period SHALL come from the views `site_arrest_coverage` and `site_arrest_breakdown`, and boundaries from `police_beat`, as defined by the intake requirements in capability `arrest-records` (intake change `import-arrest-records`). Each map SHALL provide its recorded period and the count of arrests not mapped to a patrol beat. The count list SHALL remain available without JavaScript.
 
 #### Scenario: Missing location
 
@@ -16,7 +16,7 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 
 #### Scenario: No beat data
 
-- **WHEN** a scope has no arrest-beat rows in `arrest_breakdown`
+- **WHEN** a scope has no arrest-beat rows in `site_arrest_breakdown`
 - **THEN** no beat map is shown for that scope
 
 #### Scenario: JavaScript off
@@ -26,7 +26,7 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 
 ### Requirement: Beats drawn
 
-A map SHALL draw exactly the beats in its scope's `arrest_breakdown` arrest-beat rows, whether the city marks the beat active or inactive. A grouped view has no row for a beat with no arrests.
+A map SHALL draw exactly the beats in its scope's `site_arrest_breakdown` arrest-beat rows, whether the city marks the beat active or inactive. A grouped view has no row for a beat with no arrests.
 
 #### Scenario: Beat with no arrests
 
@@ -59,7 +59,7 @@ Each map SHALL state that the boundaries are one supplied snapshot with no dates
 
 ### Requirement: Beat count checks
 
-The beat counts plus the not-mapped count SHALL add up to the scope's distinct bookings in `arrest_coverage`. The site build SHALL stop with an error when they do not, when a beat count is below 1, or when an arrest-beat row has no `police_beat` row with a Polygon or MultiPolygon geometry.
+The beat counts plus the not-mapped count SHALL add up to the scope's distinct bookings in `site_arrest_coverage`. The site build SHALL stop with an error when they do not, when a beat count is below 1, or when an arrest-beat row has no `police_beat` row with a Polygon or MultiPolygon geometry.
 
 #### Scenario: Counts do not add up
 
@@ -78,11 +78,11 @@ The beat counts plus the not-mapped count SHALL add up to the scope's distinct b
 
 ### Requirement: Personnel map scope
 
-A personnel map SHALL show the counts of one `agency_personnel` row from the personnel scope of `arrest_coverage` and `arrest_breakdown`, with the boundaries of the `police_beat` rows those beat rows name. The site SHALL NOT match records by source, months, names, codes or any other value.
+A personnel map SHALL show the counts of one `agency_personnel` row from the personnel scope of `site_arrest_coverage` and `site_arrest_breakdown`, with the boundaries of the `police_beat` rows those beat rows name. The site SHALL NOT match records by source, months, names, codes or any other value.
 
 #### Scenario: Assignment with arrests
 
-- **WHEN** a person has an `agency_personnel` row with arrest-beat rows in `arrest_breakdown`
+- **WHEN** a person has an `agency_personnel` row with arrest-beat rows in `site_arrest_breakdown`
 - **THEN** the personnel page shows a map for that assignment with its own counts and the `police_beat` boundaries those rows name
 
 #### Scenario: Assignment without arrests
@@ -92,7 +92,7 @@ A personnel map SHALL show the counts of one `agency_personnel` row from the per
 
 ### Requirement: Agency totals and scope
 
-Agency maps SHALL use the agency scope of `arrest_coverage` and `arrest_breakdown`, which counts every booking of the agency once, never the sum of personnel counts. Maps SHALL appear only on personnel and agency pages.
+Agency maps SHALL use the agency scope of `site_arrest_coverage` and `site_arrest_breakdown`, which counts every booking of the agency once, never the sum of personnel counts. Maps SHALL appear only on personnel and agency pages.
 
 #### Scenario: Multi-person booking
 

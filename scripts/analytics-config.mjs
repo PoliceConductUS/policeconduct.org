@@ -540,6 +540,11 @@ export async function reconcileAnalytics({
             ? ["eventName", "countingMethod"]
             : ruleFields;
       snapshot[spec.kind] = state[spec.kind]
+        .filter(
+          (row) =>
+            spec.kind !== "keyEvents" ||
+            !config.unmarkedKeyEvents.includes(row.eventName),
+        )
         .map((row) => {
           const selected = pick(row, names);
           if (spec.kind === "customDimensions" && row.scope !== "USER")
@@ -550,9 +555,7 @@ export async function reconcileAnalytics({
         })
         .sort((a, b) => spec.identity(a).localeCompare(spec.identity(b)));
     }
-    snapshot.unmarkedKeyEvents = config.unmarkedKeyEvents.filter(
-      (name) => !state.keyEvents.some((row) => row.eventName === name),
-    );
+    snapshot.unmarkedKeyEvents = [...config.unmarkedKeyEvents];
     for (const spec of singletons) {
       snapshot[spec.kind] = pick(state[spec.kind], spec.fields);
       for (const key of spec.fields) {
@@ -561,7 +564,8 @@ export async function reconcileAnalytics({
       }
     }
     validateConfig(snapshot);
-    // A pull must produce a configuration that compares cleanly to this read.
+    // A pull compares cleanly to this read except for key events listed in
+    // unmarkedKeyEvents that are marked remotely; compare reports those as drift.
     return { changes: [], config: snapshot };
   }
   const operations = plan(state);

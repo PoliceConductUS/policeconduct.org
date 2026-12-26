@@ -168,7 +168,7 @@ test("a license action carries its details to the license history and adverse ac
   }
 });
 
-test("education loader keeps recorded date text, numeric credits, and stable newest-first order", async () => {
+test("education loader keeps recorded date text, numeric credits, stable newest-first order, and loads one page", async () => {
   const { loadEducationForPersonnel } =
     await import("../../src/lib/data/personnel-education");
   const {
@@ -188,10 +188,14 @@ test("education loader keeps recorded date text, numeric credits, and stable new
     [person.personnel_id],
   );
 
-  const actual = await loadEducationForPersonnel(person.personnel_id);
-  expect(actual).toHaveLength(expected.length);
+  // A page of 5 from offset 3 is rows 4 to 8 of the full order.
+  const actual = await loadEducationForPersonnel(person.personnel_id, {
+    limit: 5,
+    offset: 3,
+  });
+  expect(actual).toHaveLength(5);
   expect(actual).toEqual(
-    expected.map((row) => ({
+    expected.slice(3, 8).map((row) => ({
       id: row.id,
       name: row.name,
       completionDate: row.completion_date,
@@ -200,5 +204,10 @@ test("education loader keeps recorded date text, numeric credits, and stable new
       sponsorInstructor: row.sponsor_instructor,
     })),
   );
-  expect(await loadEducationForPersonnel("no-such-personnel-id")).toEqual([]);
+  expect(
+    await loadEducationForPersonnel("no-such-personnel-id", {
+      limit: 5,
+      offset: 0,
+    }),
+  ).toEqual([]);
 });

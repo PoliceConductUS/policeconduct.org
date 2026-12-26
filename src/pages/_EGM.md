@@ -45,12 +45,12 @@
 - `agency`: [./agency/EGM.md](./agency/_EGM.md)
 - `civil-cases`: [./civil-cases/EGM.md](./civil-cases/_EGM.md)
 - `data-and-methods`: [./data-and-methods/EGM.md](./data-and-methods/_EGM.md) - static page `/data-and-methods/`.
-- `data-annotations`: [./data-annotations/EGM.md](./data-annotations/_EGM.md) - data notes index pages and their CSV export.
+- `data-annotations`: [./data-annotations/EGM.md](./data-annotations/_EGM.md) - data annotations index pages and their CSV export.
 - `donate`: [./donate/EGM.md](./donate/_EGM.md) - donation page with Stripe links and a frequency switch.
 - `federal`: [./federal/EGM.md](./federal/_EGM.md)
 - `find-records`: [./find-records/EGM.md](./find-records/_EGM.md) - record finder page and its JSON data endpoint.
 - `frequently-asked-questions`: [./frequently-asked-questions/EGM.md](./frequently-asked-questions/_EGM.md) - FAQ accordions and `FAQPage` structured data.
-- `help-center`: [./help-center/EGM.md](./help-center/_EGM.md) - static report-writing guidance.
+- `help-center`: [./help-center/EGM.md](./help-center/_EGM.md) - static report-writing guidance, and `court-documents/` with how to get a missing complaint.
 - `legal-notice`: [./legal-notice/EGM.md](./legal-notice/_EGM.md)
 - `news`: [./news/EGM.md](./news/_EGM.md)
 - `partner`: [./partner/EGM.md](./partner/_EGM.md)

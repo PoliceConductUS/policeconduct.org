@@ -19,7 +19,8 @@ Callers and packaging:
 - `../../scripts/deploy-forms-api.sh` releases code only, from the same file set.
 - `../../scripts/apply.sh` runs `npm ci --omit=dev` here before Terraform.
 - Repo root `package.json` script `test:lambda` installs dependencies here and
-  runs `index.test.mjs` and `dependency-runtime.test.mjs`.
+  runs `index.test.mjs`, `recaptcha-config.test.mjs` and
+  `dependency-runtime.test.mjs`.
 
 Throughout this file, `<support contact>` stands for the support email address
 that the user-facing messages in `index.mjs` contain.
@@ -139,14 +140,21 @@ requestId }`, decided before route matching. `[index.mjs:method === "POST" && !a
   - 400 `Missing required formName.` `[index.mjs:"Missing required formName."]`
   - 400 `Unsupported formName.` `[index.mjs:"Unsupported formName."]`
   - 400 `Invalid draftId.` when a given `draftId` is not one safe key segment. `[index.mjs:reason: "invalid_draft_id"]`
-  - 400 with the reCAPTCHA error: `Missing RECAPTCHA_PROJECT_ID`,
-    `Missing RECAPTCHA_SITE_KEY`, `Missing reCAPTCHA token.`,
+  - 500 (the handler's catch) when `RECAPTCHA_PROJECT_ID` or
+    `RECAPTCHA_SITE_KEY` is missing, or `RECAPTCHA_MIN_SCORE` is set and not a
+    finite number. These settings are read before the token, in that order.
+    They log `forms.request.error` and report to Sentry, and log no
+    `forms.submit.recaptcha_failed`. An unset or empty `RECAPTCHA_MIN_SCORE`
+    means `0.5`. `[index.mjs:function recaptchaConfig]` `[index.mjs:RECAPTCHA_MIN_SCORE is not a number]`
+  - 400 with the reCAPTCHA error: `Missing reCAPTCHA token.`,
     `Invalid reCAPTCHA token.`, `Invalid reCAPTCHA action.`,
     `reCAPTCHA risk score too low.` or `Failed to verify reCAPTCHA Enterprise.` `[index.mjs:"reCAPTCHA risk score too low."]` `[index.mjs:"Failed to verify reCAPTCHA Enterprise."]`
-  - 500 (the handler's catch) when the reCAPTCHA client cannot be built, when
+  - 500 (the handler's catch) when the reCAPTCHA client cannot be built
+    (after `forms.submit.recaptcha_failed` with `category: "operational"` at
+    error, then `forms.request.error`), when
     the sender address, email API key or HMAC secret is missing
     (`verificationConfig`, read before the submission object is written), or
-    when the submission object write fails. `[index.mjs:const client = await getRecaptchaClient();]` `[index.mjs:if (error.$metadata?.httpStatusCode === 404) return false;]`
+    when the submission object write fails. `[index.mjs:client = await getRecaptchaClient();]` `[index.mjs:if (error.$metadata?.httpStatusCode === 404) return false;]`
   - 200 `{ message, requestId, verificationFailureReason, verificationPending:
 false }` when the submission was stored but the confirmation email could not
     be prepared or sent. Reasons: `missing_email`, `invalid_email`,
@@ -213,9 +221,9 @@ pending`). `[index.mjs:async function getSubmissionStatus]` `[index.mjs:function
 | `SUBMISSIONS_VERIFY_PREFIX`            | `<SUBMISSIONS_PREFIX>verify/`                   | default applies only when unset                                        |
 | `RELEASE_DATA_BUCKET`                  | none                                            | 500 `Missing RELEASE_DATA_BUCKET`                                      |
 | `FORMS_API_VERSION`                    | none                                            | 500 `Missing FORMS_API_VERSION`                                        |
-| `RECAPTCHA_PROJECT_ID`                 | none                                            | 400 `Missing RECAPTCHA_PROJECT_ID`                                     |
-| `RECAPTCHA_SITE_KEY`                   | none                                            | 400 `Missing RECAPTCHA_SITE_KEY`                                       |
-| `RECAPTCHA_MIN_SCORE`                  | `0.5`                                           | parsed with `Number`; a non-numeric value lets every finite score pass |
+| `RECAPTCHA_PROJECT_ID`                 | none                                            | thrown (500), reported to Sentry                                       |
+| `RECAPTCHA_SITE_KEY`                   | none                                            | thrown (500), reported to Sentry                                       |
+| `RECAPTCHA_MIN_SCORE`                  | `0.5` (unset or empty)                          | parsed with `Number`; a non-numeric value is thrown (500)              |
 | `RECAPTCHA_SERVICE_ACCOUNT_EMAIL`      | none                                            | thrown (500)                                                           |
 | `RECAPTCHA_WIF_PROVIDER_RESOURCE_NAME` | none                                            | thrown (500)                                                           |
 | `RECAPTCHA_WIF_AUDIENCE`               | none                                            | thrown (500); must end with the provider resource name                 |
@@ -274,8 +282,17 @@ Citations for the table, one per variable: `[index.mjs:process.env.DRAFTS_BUCKET
   `submittedFormName`. `[index.mjs:submittedFormName]`
 - Submission: `<SUBMISSIONS_PREFIX><UTC date>/<formName>/<submissionId>.json` in
   `SUBMISSIONS_BUCKET`, body `{ submissionId, receivedAt, sourceIp, userAgent,
-payload: { formName, releaseId, dataVersion, data } }`, with `formsApiVersion`
-  (the commit of the running forms API) beside `receivedAt`. `[index.mjs:${prefix}${receivedDate}/${formName}/${submissionId}.json]`
+payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
+  `formsApiVersion` (the commit of the running forms API) beside `receivedAt`. `[index.mjs:${prefix}${receivedDate}/${formName}/${submissionId}.json]`
+  - `recaptcha` is the sanitized assessment (`sanitizeAssessment`, an
+    allow-list): `success` (`true`), `score` and `action` as compared,
+    `minimumScore` (the threshold applied), `expectedAction`, `verifiedAt`, and
+    when Google returned them `hostname`, `challengeTimestamp` (ISO 8601 from
+    `tokenProperties.createTime`), `reasons` (enum names),
+    `extendedVerdictReasons`, `challenge` and `name` (the assessment resource
+    name). The token, site key and `event` block are never copied. Objects
+    written before this field existed have no `recaptcha`. Email confirmation
+    never rewrites the submission object. `[index.mjs:function sanitizeAssessment]` `[index.mjs:recaptcha: recaptcha.assessment]`
 - Status: `<SUBMISSIONS_PREFIX>status/<submissionId>.json`, body
   `{ status, statusChangedAt, verificationId }`. `[index.mjs:${prefix}status/${submissionId}.json]`
 - Verification record: `<SUBMISSIONS_VERIFY_PREFIX><verificationId>.json`, with
@@ -342,7 +359,7 @@ payload: { formName, releaseId, dataVersion, data } }`, with `formsApiVersion`
   address, email API key or HMAC secret. `[index.mjs:function verificationConfig]`
 - The only status this Lambda writes is `in_review`, on successful email
   confirmation; absence of a status object reads as `pending`. `[index.mjs:"in_review"]`
-- Order on verify: verification record, status object, staff notification,
+- Order on verify: status object, verification record, staff notification,
   success log, response. `[index.mjs:Notify staff after the verified record and review status are persisted]`
 - Staff are notified only for the `verified` event. `[index.mjs:if (eventType !== "verified") return;]`
 - Staff notification order is fixed and every step is non-fatal: SNS publish,
@@ -417,6 +434,14 @@ payload: { formName, releaseId, dataVersion, data } }`, with `formsApiVersion`
     `forms.submit.draft_mark_submitted_failed`, `forms.submit.success`,
     `forms.submit.verification_email_not_sent`,
     `forms.submit.verification_email_failed`. `[index.mjs:forms.submit.verification_email_not_sent]` `[index.mjs:forms.submit.verification_email_failed]` `[index.mjs:forms.submit.recaptcha_failed]`
+  - `forms.submit.recaptcha_failed` carries `category`: `policy` at info for a
+    missing token, invalid token (`details.invalidReason`), wrong action
+    (`details.action`, `details.expectedAction`) or low score (`details.score`,
+    `details.minimumScore`, and `details.reasons` as enum names when Google
+    returned them); `operational` at error for a `createAssessment`
+    error (`details.providerError` with the token replaced by `[redacted]`, and
+    `details.code` when present) or a
+    client-build failure. It never holds the token or `data` values. `[index.mjs:category: "operational"]` `[index.mjs:category: recaptcha.category]`
   - Verify and status: `forms.verify.success`, `forms.verify.resend_sent`,
     `forms.verify.resend_failed`, `forms.status.pending_fallback`. `[index.mjs:forms.verify.resend_sent]` `[index.mjs:forms.verify.resend_failed]`
   - Staff notification: `forms.notify.topic_not_configured`,
@@ -452,5 +477,6 @@ payload: { formName, releaseId, dataVersion, data } }`, with `formsApiVersion`
 ## Verification
 
 - Run: `npm run test:lambda` (installs this package's dependencies with `npm ci`
-  and runs `index.test.mjs` and `dependency-runtime.test.mjs` under `c8`).
+  and runs `index.test.mjs`, `recaptcha-config.test.mjs` and
+  `dependency-runtime.test.mjs` under `c8`).
 - Run: `npm test` for the full chain.

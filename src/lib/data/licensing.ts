@@ -55,11 +55,6 @@ export type PersonnelLicensing = {
   timeline: LicenseTimelineEntry[];
 };
 
-const trimOrNull = (value: unknown): string | null => {
-  const text = String(value ?? "").trim();
-  return text ? text : null;
-};
-
 type RawLicense = {
   id: string;
   personnel_id: string;
@@ -124,7 +119,7 @@ const loadAllLicensing = () => {
              and authority_page.entity_id = la.id
              and authority_page.page_type = 'licensing_authority'
              and authority_page.status = 'published'
-            order by l.personnel_id, l.first_awarded desc nulls last, al.name
+            order by l.personnel_id, l.first_awarded desc nulls last, al.name, l.id
           `,
         )
       ).rows;
@@ -260,8 +255,32 @@ const licenseActionDetails = (row: RawAction): LicenseActionDetails | null => {
     : null;
 };
 
-const actionSortTime = (value: string | null): number =>
-  value ? new Date(value).getTime() || 0 : Number.NEGATIVE_INFINITY;
+// An entry with no date sorts after every dated entry. A date that does not
+// parse fails the build.
+const actionSortTime = (entry: LicenseTimelineEntry): number => {
+  if (entry.actionDate === null) return Number.NEGATIVE_INFINITY;
+  const time = new Date(entry.actionDate).getTime();
+  if (Number.isNaN(time)) {
+    throw new Error(
+      `LicenseAction ${entry.id} has an action_date that does not parse: ${entry.actionDate}`,
+    );
+  }
+  return time;
+};
+
+// Newest first, undated last; entries with the same date are ordered by
+// license_action.id.
+export const sortLicenseTimeline = (
+  entries: LicenseTimelineEntry[],
+): LicenseTimelineEntry[] => {
+  const times = new Map(entries.map((entry) => [entry, actionSortTime(entry)]));
+  return [...entries].sort((a, b) => {
+    const timeA = times.get(a)!;
+    const timeB = times.get(b)!;
+    if (timeA !== timeB) return timeA < timeB ? 1 : -1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+};
 
 export const loadLicensingForPersonnel = async (
   personnelId: string,
@@ -278,17 +297,13 @@ export const loadLicensingForPersonnel = async (
     authority: row.authority_id
       ? {
           id: row.authority_id,
-          name: row.authority_name ?? "",
-          abbreviation: trimOrNull(row.authority_abbreviation),
-          website: trimOrNull(row.authority_website),
+          name: row.authority_name!,
+          abbreviation: row.authority_abbreviation,
+          website: row.authority_website,
           href: row.authority_href,
         }
       : null,
   }));
-
-  const licenseTypeById = new Map(
-    licenseRows.map((row) => [row.id, row.license_type]),
-  );
 
   const timeline: LicenseTimelineEntry[] = [];
   for (const license of licenseRows) {
@@ -305,14 +320,9 @@ export const loadLicensingForPersonnel = async (
         actionDate: row.action_date ? String(row.action_date) : null,
         status: row.status,
         licenseId: row.license_id,
-        licenseType: licenseTypeById.get(row.license_id) ?? "",
+        licenseType: license.license_type,
       });
     }
   }
-  // Merge across the person's licenses -> newest first (undated last).
-  timeline.sort(
-    (a, b) => actionSortTime(b.actionDate) - actionSortTime(a.actionDate),
-  );
-
-  return { licenses, timeline };
+  return { licenses, timeline: sortLicenseTimeline(timeline) };
 };

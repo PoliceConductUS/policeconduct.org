@@ -4,13 +4,15 @@ import { civicIndexCollator } from "#src/lib/data/civic-index.js";
 
 // The full agency roster on one page — a scannable research surface, not a bare
 // phone book. Every officer shows a quiet context line (rank · stored dates ·
-// reports); a name filter and an A–Z jump rail make a
+// the assignment's license · reports); a name filter and an A–Z jump rail make a
 // several-thousand-name roster navigable without pagination. Personnel are only
 // listed at the agency level.
 type AssignmentLike = {
   end_date?: string | null;
   start_date?: string | null;
   title?: string | null;
+  // The license this assignment links, as stored; null when it links none.
+  license?: { licenseType: string; status: string | null } | null;
 };
 // One entry per person; the person's assignment rows at this agency are nested.
 type EmployeeLike = {
@@ -65,7 +67,12 @@ const rows: RosterRow[] = employees.map((employee) => {
           : startYear
             ? `from ${startYear}`
             : null;
-    return [assignment.title || null, tenure];
+    return [
+      assignment.title || null,
+      tenure,
+      assignment.license?.licenseType,
+      assignment.license?.status,
+    ];
   });
   const reportCount = Number(employee.reportCount || 0);
   const reports =

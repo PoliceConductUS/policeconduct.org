@@ -17,6 +17,7 @@ const pages = [
   "civil-cases/suggest-edit",
   "report/new",
   "frequently-asked-questions",
+  "help-center/court-documents",
   "donate",
   "volunteer",
   "news/2025/01/19/institute-for-police-conduct-begins-soft-launch",
@@ -71,6 +72,7 @@ const data = {
   administrativeAreaPath: "/example-state/example-county/",
   categoryLabel: "Example State",
   categoryPath: "/example-state/",
+  locationPathId: "fixture-location",
   placeLabel: "Example Place",
   placePath: "/example/place/",
   reportedReports: [report],
@@ -104,6 +106,10 @@ import ReportDisclaimer from "#src/components/ReportDisclaimer.astro";
             "#src/lib/data/page-identity.js": path.join(
               root,
               "scripts/page-identity-fixture.mjs",
+            ),
+            "#src/lib/data/search-states.js": path.join(
+              root,
+              "scripts/search-states-fixture.mjs",
             ),
             "#src": path.join(root, "src"),
           },

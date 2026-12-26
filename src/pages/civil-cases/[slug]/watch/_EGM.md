@@ -15,7 +15,8 @@ Astro dynamic page for the routes `/civil-cases/{slug}/watch/{videoId}/`. It ser
 - The render reloads the case by the path `/civil-cases/{slug}/` with `loadCivilCaseDetail`, which returns the case only when its `civil_case` `public.page_path` row with that path is published. ``[[videoId].astro:const data = await loadCivilCaseDetail(`/civil-cases/${slug}/`);]``
 - The render picks the video with `requireWatchVideo(data.coverageLinks, videoId!)` from `src/lib/video.js`. `[[videoId].astro:const video = requireWatchVideo(data.coverageLinks, videoId!);]`
 - The parent path is `/civil-cases/{slug}/`, using the slug stored on the loaded case. ``[[videoId].astro:const parentPath = `/civil-cases/${data.civilCase.slug}/`;]``
-- Renders `WatchPage` (`src/components/WatchPage.astro`) with the props `video`, `videos`, `parentTitle`, `parentPath` and `watchPath`. `[[videoId].astro:<WatchPage]`
+- Renders `WatchPage` (`src/components/WatchPage.astro`) with the props `video`, `videos`, `parentTitle`, `parentPath`, `watchPath` and `searchLocationPathIds`. `[[videoId].astro:<WatchPage]`
+- `WatchPage` prop `searchLocationPathIds` is the case's `agencyLocationPathIds`, the same ids the case page passes. `[[videoId].astro:searchLocationPathIds={data.agencyLocationPathIds}]`
 - `WatchPage` prop `videos` is the case's coverage links filtered to embeddable videos. `[[videoId].astro:videos={data.coverageLinks.filter((link) => getVideoEmbedUrl(link.url))}]`
 - `WatchPage` prop `parentTitle` is the civil case title. `[[videoId].astro:parentTitle={data.civilCase.title}]`
 

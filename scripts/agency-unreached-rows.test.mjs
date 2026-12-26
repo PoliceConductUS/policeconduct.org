@@ -14,6 +14,7 @@ const agencyData = `{
   administrativeAreaPath: "/example-state/example-county/",
   categoryLabel: "Example State",
   categoryPath: "/example-state/",
+  locationPathId: "fixture-location",
   placeLabel: "Example Place",
   placePath: "/example/place/",
 }`;
@@ -206,6 +207,10 @@ test("unreached related rows render as text and rosters list one entry per perso
               root,
               "scripts/page-identity-fixture.mjs",
             ),
+            "#src/lib/data/search-states.js": path.join(
+              root,
+              "scripts/search-states-fixture.mjs",
+            ),
             "#src": path.join(root, "src"),
           },
         },
@@ -220,6 +225,11 @@ test("unreached related rows render as text and rosters list one entry per perso
       /<a [^>]*href="\/civil-cases\/a\/"[^>]*>\s*Reached Case\s*<\/a>/,
     );
     assert.match(cases, /Unreached Case/);
+    // The agency's location id becomes one search state filter value.
+    assert.equal(
+      cases.match(/data-pagefind-filter="state:Example State"/g)?.length,
+      1,
+    );
     assert.doesNotMatch(cases, /<a [^>]*>\s*Unreached Case\s*<\/a>/);
     for (const [href, name] of [
       ["/civil-cases/c/", "Reached Other Job Case"],
@@ -374,6 +384,10 @@ test("federal agency topic cards link only to published topic pages", async () =
             "#src/lib/data/page-identity.js": path.join(
               root,
               "scripts/page-identity-fixture.mjs",
+            ),
+            "#src/lib/data/search-states.js": path.join(
+              root,
+              "scripts/search-states-fixture.mjs",
             ),
             "#src": path.join(root, "src"),
           },

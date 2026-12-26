@@ -240,6 +240,57 @@ test("exclusions display their original subject and the note label for their typ
   );
 });
 
+test("annotation labels come from the stored type", () => {
+  assert.deepEqual(
+    ["warning", "error", "correction"].map((type) =>
+      annotationNoteLabel({ ...annotation, type }),
+    ),
+    ["Warning", "Data error", "Correction"],
+  );
+});
+
+test("CSV cells that start with a formula character are exported as text", () => {
+  const cells = (entry) =>
+    [
+      ...annotationsCsv([entry])
+        .split("\r\n")
+        .slice(1)
+        .join("\r\n")
+        .matchAll(/"((?:[^"]|"")*)"/g),
+    ].map((match) => match[1].replaceAll('""', '"'));
+  const entry = {
+    ...annotation,
+    canonical_id: "assignment",
+    entity_kind: "AgencyPersonnel",
+    record_label: "Example Officer",
+    source_provider: "=SUM(1)",
+    source_record_id: "+1",
+    record_url: "-1",
+    value: "@x",
+  };
+  const csv = annotationsCsv([entry]);
+  for (const cell of [`"'=SUM(1)"`, `"'+1"`, `"'-1"`, `"'@x"`])
+    assert.ok(csv.includes(cell), cell);
+  assert.deepEqual(cells(entry).slice(0, 5), [
+    "'=SUM(1)",
+    "'+1",
+    "'-1",
+    "end_date",
+    "'@x",
+  ]);
+  const plain = 'He said "stop", then left,\nand came back';
+  assert.equal(
+    cells({
+      ...entry,
+      source_provider: "provider.a",
+      source_record_id: "assignment-1",
+      record_url: "/personnel/example/",
+      value: plain,
+    })[4],
+    plain,
+  );
+});
+
 test("public notes show the stored field and message without internal identifier values", () => {
   const entry = {
     ...annotation,
@@ -296,7 +347,7 @@ test("reference values and internal evidence identifiers are absent from public 
   assert.ok(!csv.includes("canonical_id"));
 });
 
-test("the annotation collector reads site_annotation and page_path, not build_page_payload", async () => {
+test("the annotation collector reads record_url from site_annotation and builds no link", async () => {
   const { collectDataAnnotations } =
     await import("../../src/lib/data/data-annotations.ts");
   const statements = [];
@@ -322,6 +373,12 @@ test("the annotation collector reads site_annotation and page_path, not build_pa
         rows: [
           row("a", "Agency", null),
           row("p", "Personnel", "/personnel/x/"),
+          row(
+            "l",
+            "LicensingAuthority",
+            "/tx/licensing-authority/data-annotations/",
+          ),
+          row("u", "LicensingAuthority", null),
         ],
       };
     },
@@ -329,14 +386,14 @@ test("the annotation collector reads site_annotation and page_path, not build_pa
   const entries = await collectDataAnnotations(client);
   assert.equal(statements.length, 1);
   assert.match(statements[0], /public\.site_annotation/);
-  assert.match(statements[0], /public\.page_path/);
-  assert.match(statements[0], /p\.page_type = /);
-  assert.match(statements[0], /p\.status = 'published'/);
-  assert.doesNotMatch(statements[0], /build_page_payload/);
+  assert.match(statements[0], /s\.record_url/);
+  assert.doesNotMatch(statements[0], /page_path|page_type|build_page_payload/);
   assert.deepEqual(
     entries.map((entry) => [entry.source_record_id, entry.record_url]),
     [
       ["a", null],
+      ["l", "/tx/licensing-authority/data-annotations/"],
+      ["u", null],
       ["p", "/personnel/x/"],
     ],
   );

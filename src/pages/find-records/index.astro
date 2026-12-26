@@ -183,6 +183,7 @@ const finderGroups = [
       }
       reportedNoResultQueries.add(query);
       window.__IPC_ANALYTICS__?.track?.("coverage_search_no_results", {
+        search_source: "record_finder",
         page_path: window.location.pathname,
         query_length: query.length,
         result_count: 0,
@@ -232,6 +233,7 @@ const finderGroups = [
         window.__IPC_ANALYTICS__?.track?.("search_result_selected", {
           search_source: "record_finder",
           result_category: category,
+          result_count: completedSearch?.resultCount ?? 0,
         });
       });
 

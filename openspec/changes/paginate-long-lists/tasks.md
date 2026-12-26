@@ -1,7 +1,7 @@
 ## 1. Prerequisites
 
-- [ ] 1.1 In a task branch created as a child of the current stack leaf (on 2026-11-22 the leaf is `ddl-openspec`, the PR #58 branch), confirm: `src/lib/alpha-navigation.ts` is absent; `AgencyCivilCasesPage.astro` pages at `PAGE_SIZE`; `src/pages/[category]/counties/page/[...page].astro` has no `paginate(`; the site-decisions removal is committed (`AgencyPersonnelList.astro` does not import `getAssignmentStatus`, and `agency-detail.ts` has no primary-license query); and `surface-license-discipline-data` tasks 4.5 and 8.1 (8.1 replaced 4.6) are merged into the stack. Pass: all five hold.
-- [ ] 1.2 Confirm the owner's dated approval of this change is recorded in `design.md` Open Questions. Pass: approval line present; otherwise stop.
+- [ ] 1.1 On the leaf branch of the stack (AGENTS.md "Workflow Standards"; `ddl-openspec` merged as PR #58), confirm: `src/lib/alpha-navigation.ts` is absent; `AgencyCivilCasesPage.astro` pages at `PAGE_SIZE`; `src/pages/[category]/counties/page/[...page].astro` has no `paginate(`; the site-decisions removal is committed (`AgencyPersonnelList.astro` does not import `getAssignmentStatus`, and `agency-detail.ts` has no primary-license query); and `surface-license-discipline-data` tasks 4.5 and 8.1 (8.1 replaced 4.6) are merged into the stack. Pass: all five hold.
+- [ ] 1.2 On hold (owner, 2026-12-23: "Hold, I will read it"). No approval is recorded, so no task in this change starts. Task text: Confirm the owner's dated approval of this change is recorded in `design.md` Open Questions. Pass: approval line present; otherwise stop.
 
 ## 2. Before-measurements
 
