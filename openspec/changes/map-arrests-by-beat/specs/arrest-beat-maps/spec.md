@@ -2,7 +2,7 @@
 
 ### Requirement: Named count maps
 
-Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat`. A map SHALL show its recorded period and the rows the database has, with no row for arrests with no beat, no total line, and no count computed by the site. The count list SHALL remain available without JavaScript.
+Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat`. A map SHALL show its recorded period and the rows the database has, with no row for arrests with no beat, no total line, and no count computed by the site. A map and its count list SHALL show the beats in the order of `police_beat.code`, compared as `Intl.Collator("en", { numeric: true })` compares them. The count list SHALL remain available without JavaScript.
 
 #### Scenario: Arrest with no beat
 
@@ -18,6 +18,11 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 
 - **WHEN** a booking has one incident in one beat and another incident in a second beat
 - **THEN** each of the two beats shows a count that includes that booking, as `site_arrest_breakdown` stores it
+
+#### Scenario: Beat order
+
+- **WHEN** a scope has `arrest_beat` rows for the beats with the codes 22, 9 and 21
+- **THEN** the map's count list shows them in the order 9, 21, 22
 
 #### Scenario: Annotation for arrests with no beat
 
@@ -36,17 +41,17 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 
 ### Requirement: Personnel arrests with no beat
 
-A personnel page SHALL say how many of an `agency_personnel` scope's arrests have no beat when the scope's `site_arrest_coverage.arrest_without_beat_count` is above zero: under the count list of the scope's map, or alone in the assignment's arrest section when the scope has no map. The site SHALL NOT compute that count.
+A personnel page SHALL say how many of an `agency_personnel` scope's arrests have no beat when the scope's `site_arrest_coverage.arrest_without_beat_count` is above zero: directly under the count list of the scope's map and outside the list's `<details>` element, or alone in the assignment's arrest section when the scope has no map. The site SHALL NOT compute that count.
 
 #### Scenario: Personnel arrests with no beat
 
 - **WHEN** `site_arrest_coverage.arrest_without_beat_count` is 165 for the `agency_personnel` scope of a personnel map
-- **THEN** the map shows "No police beat is recorded for 165 of this officer's arrests." under its count list, with JavaScript on and off
+- **THEN** the assignment's arrest section shows "No police beat is recorded for 165 of this officer's arrests." directly under the map's count list, with the list closed or open and with JavaScript on and off
 
 #### Scenario: Every personnel arrest has a beat
 
 - **WHEN** that stored count is 0
-- **THEN** the personnel map shows no sentence about arrests with no beat
+- **THEN** the assignment's arrest section shows no sentence about arrests with no beat
 
 #### Scenario: No arrest of the assignment has a beat
 
@@ -79,7 +84,7 @@ Each map SHALL state that the boundaries are one supplied snapshot with no dates
 #### Scenario: Agency map caption
 
 - **WHEN** a visitor opens an agency page with a beat map
-- **THEN** the map shows its recorded period as month and year (for example "January 2024 to December 2024") and states that the boundaries are one snapshot with no dates
+- **THEN** the map's caption is "Agency arrests", and the map shows its recorded period as month and year (for example "January 2024 to December 2024") and states that the boundaries are one snapshot with no dates
 
 #### Scenario: Agency map source
 
@@ -88,7 +93,7 @@ Each map SHALL state that the boundaries are one supplied snapshot with no dates
 
 ### Requirement: Beat count checks
 
-The site build SHALL stop with an error when a beat count is below 1, or when an `arrest_beat` row names no `police_beat` row with a Polygon or MultiPolygon geometry. The site SHALL NOT require the beat counts to add up to the scope's `arrest_count` in `site_arrest_coverage`: a booking counts once in each beat any of its incidents has, and a booking with no beat is in no row.
+The site build SHALL stop with an error when a beat count is below 1, when the `bucket` of an `arrest_beat` row is the ID of no `police_beat` row, or when that `police_beat` row has no Polygon or MultiPolygon geometry. Each error SHALL name its row: the beat code, or the `bucket` when no `police_beat` row is found. The site SHALL NOT require the beat counts to add up to the scope's `arrest_count` in `site_arrest_coverage`: a booking counts once in each beat any of its incidents has, and a booking with no beat is in no row.
 
 #### Scenario: Counts do not add up to the total
 
@@ -98,12 +103,17 @@ The site build SHALL stop with an error when a beat count is below 1, or when an
 #### Scenario: Zero count
 
 - **WHEN** an `arrest_beat` row has a count below 1
-- **THEN** the site build stops with an error that names the beat code
+- **THEN** the site build stops with the error `Invalid arrest beat count {code}`, which names the beat code
 
 #### Scenario: Missing boundary
 
-- **WHEN** the `bucket` of an `arrest_beat` row is the ID of no `police_beat` row, or that row has no Polygon or MultiPolygon geometry
-- **THEN** the site build stops with an error that names the breakdown row
+- **WHEN** the `bucket` of an `arrest_beat` row is the ID of no `police_beat` row
+- **THEN** the site build stops with the error `Missing police beat for arrest breakdown row {bucket}`, which names the row's `bucket`
+
+#### Scenario: Invalid boundary
+
+- **WHEN** the `police_beat` row of an `arrest_beat` row has no Polygon or MultiPolygon geometry
+- **THEN** the site build stops with the error `Invalid arrest beat boundary {code}`, which names the beat code
 
 ### Requirement: Personnel map scope
 
@@ -112,9 +122,9 @@ A personnel map SHALL show the counts of one `agency_personnel` row from the per
 #### Scenario: Assignment with arrests
 
 - **WHEN** a person has an `agency_personnel` row with `arrest_beat` rows in `site_arrest_breakdown`
-- **THEN** the personnel page shows a map for that assignment with its own counts and the `police_beat` boundaries those rows name
+- **THEN** the personnel page shows a map inside that assignment's arrest section, with its own counts and the `police_beat` boundaries those rows name
 
-#### Scenario: Assignment without arrests
+#### Scenario: Assignment with no beat rows
 
 - **WHEN** a person's `agency_personnel` row has no `arrest_beat` rows
 - **THEN** the personnel page shows no beat map for that assignment

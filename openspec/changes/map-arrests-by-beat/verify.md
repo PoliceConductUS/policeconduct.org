@@ -2,9 +2,9 @@
 
 ## Scope
 
-Maps are wired only to personnel and agency pages. Maps on city, county, state and federal pages are not part of this change.
+Maps are wired to agency pages today. Personnel pages get theirs in tasks.md 3.7. Maps on city, county, state and federal pages are not part of this change.
 
-## Evidence (recorded 2026-11-19, before the 2026-11-22 spec edits and tasks 3.1-3.9)
+## Evidence (recorded 2026-11-19, before the 2026-11-22 spec edits and tasks.md section 3)
 
 Results below were recorded against the old JSON contract (`arrest_profile.breakdowns`); they show zero-count boundaries and are replaced by section 4 of tasks.md.
 
@@ -18,9 +18,9 @@ Results below were recorded against the old JSON contract (`arrest_profile.break
 
 ## Limits
 
-The local database had zero agency and personnel arrest profiles on 2026-11-19, so actual personnel/agency page validation awaits the import in tasks.md section 4.
+The local database had zero agency and personnel arrest profiles on 2026-11-19, so actual personnel/agency page validation awaits tasks.md section 4. On 2026-12-28 the shared local database holds the Irving data and both views are filled (tasks.md section 2).
 
-Intake build/typecheck remain blocked by existing SourceNameToCanonicalIdLedger.readSourceName errors in unchanged cache code/tests (tasks.md 2.1). The intake CLI runs through `tsx`, so these errors do not block loading data.
+On 2026-11-19 intake build and typecheck were blocked by SourceNameToCanonicalIdLedger.readSourceName errors in unchanged cache code and tests. On 2026-12-27 intake `npm run typecheck` passes on the intake branch `owner-list-fixes` (tasks.md section 2).
 
 ## Current state
 
