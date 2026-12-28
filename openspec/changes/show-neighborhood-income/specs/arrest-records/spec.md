@@ -35,7 +35,7 @@ Personnel arrest sections SHALL render the `site_arrest_breakdown` dimensions `y
 
 - **WHEN** a booking has no value in a dimension, such as no arrest time
 - **THEN** it is in no row of that dimension, and the display adds no Unknown row for it
-- **AND** the section says "Source wording is kept as recorded." and does not name unknown groups
+- **AND** the section says "Source wording is kept as recorded." and does not contain the words "unknown groups"
 
 ## ADDED Requirements
 

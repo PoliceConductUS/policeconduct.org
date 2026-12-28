@@ -17,9 +17,10 @@ This change has no design.md, so this note stands here. The proposal, tasks.md a
 ## What Changes
 
 - Replace the income-matching table with a table of arrests by estimated household income range: one row for each income band the database has for the agency assignment. The table has no row for arrests with no income band.
-- Columns: Estimated household income, Count, Percentage, and Share of agency arrests, with an info icon that explains Share of agency arrests. The table shows the six bands and their counts only; it has no Total row (owner, 2026-12-27: "No Total row").
+- Columns as shipped: Estimated household income, Count and Percentage. A fourth column, Share of agency arrests, with an info icon that explains it, is added once intake supplies the agency count for each band in the assignment's months (see Intake work). The table's caption is "Estimated household income". The table shows the stored band rows and their counts only; it has no Total row (owner, 2026-12-27: "No Total row").
 - Percentage is the row's count divided by the scope's `site_arrest_coverage.arrest_count` (owner, 2026-12-27: "Percent of all arrests"). Both numbers are stored; the site divides and formats them, as it does for Share of agency arrests. Irving agency scope: "$50,000–$74,999" has 16,248 of 41,211 arrests, 39.4%, and the six rows add up to 70.8%.
-- Under the table the page says how many of the assignment's arrests have no neighborhood income: "No neighborhood income is recorded for N of this officer's arrests." N is the scope's stored `site_arrest_coverage.arrest_without_income_band_count`; the sentence shows only when the count is above zero. An assignment that has arrests and no `income_band` rows has no income table, and its arrest section shows the sentence alone (owner, 2026-12-28: "Show the sentence alone").
+- A note under the table says what the income of a row is: the Census estimate of median household income of the census tract of the arrested person's home address, as the arrest record lists that address. It is not the arrested person's own income and not where the arrest took place ("Text a visitor sees", "Income table note").
+- Under the table and its note the page says how many of the assignment's arrests have no neighborhood income: "No neighborhood income is recorded for N of this officer's arrests." N is the scope's stored `site_arrest_coverage.arrest_without_income_band_count`; the sentence shows only when the count is above zero. An assignment that has arrests and no `income_band` rows has no income table, and its arrest section shows the sentence alone (owner, 2026-12-28: "Show the sentence alone").
 - The arrest section names its source, as the other sections do (owner, 2026-12-27: "Yes, intake adds the source"). The line reads `Source: {source_namespace}`, shown as stored, with no date (owner, 2026-12-28: "Source only"); for Irving, "Source: gov/irvingtx/arrests". The column `site_arrest_coverage.source_namespace` is built on intake `owner-list-fixes` (intake PR #107, commit cb13afce, not merged). The page shows the stored text as it is (`gov/irvingtx/arrests`); a reader-facing source name is not stored and was not asked for.
 - Share of agency arrests is the personnel member's share of the agency's arrests in that row, in the assignment's months. Its explanation opens "Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row." (owner, 2026-12-28: "Say arresting officer"). Intake supplies the agency count for each row; it is not built yet (see Intake work).
 - Every count is a stored `arrest_count` from `site_arrest_breakdown`. The site never matches records, never counts arrests, never computes a missing-data row or a total, and never filters by month.
@@ -62,7 +63,7 @@ A separate code change removed the site-side matching (by source and months) fro
 
 The owner answered each question on its own card. Figures are the Irving agency scope on 2026-12-27.
 
-1. Asked: "Income table on an agency or officer page: should it have a Total row? For Irving the six income rows add up to 29,159 (one booking counts in two bands), 29,158 bookings have a neighborhood income, and the agency has 41,211 arrests in all. For the beat list you chose no total line." Owner, 2026-12-27: "No Total row". The table shows the six bands and their counts only.
+1. Asked: "Income table on an agency or officer page: should it have a Total row? For Irving the six income rows add up to 29,159 (one booking counts in two bands), 29,158 bookings have a neighborhood income, and the agency has 41,211 arrests in all. For the beat list you chose no total line." Owner, 2026-12-27: "No Total row". The table shows the stored band rows and their counts only.
 2. Asked: "Income table: the design has a Percentage column. Example row for Irving: '$50,000–$74,999' has 16,248 arrests. Out of all 41,211 arrests that is 39.4%, and the six rows then add up to 70.8% because 12,053 arrests have no neighborhood income. What should the Percentage column show?" Owner, 2026-12-27: "Percent of all arrests". The chosen option read: "16,248 of 41,211 = 39.4%. Uses a number already in the database. The column adds up to 70.8% for Irving, and the page says how many arrests have no neighborhood income." Percentage is the row's count divided by the scope's `site_arrest_coverage.arrest_count`. The page says how many of the scope's arrests have no neighborhood income, from a per-scope count that intake adds to `site_arrest_coverage`.
 3. Share of agency arrests: the explanation text and the Total row. Not an owner quote: the main session settled both parts from the owner's answers 1 and 2 on 2026-12-27.
    - With no Total row, the Total row's Share has nothing to apply to.
@@ -79,6 +80,13 @@ The owner answered each question on its own card. Figures are the Irving agency 
 5. Asked: "One officer page would show months two ways. The beat map says 'January 2020 to April 2026'. The arrest section above it says '2020-01 to 2026-04'. Which form should the arrest pages use?" Owner, 2026-12-28: "January 2020 everywhere". The income table's note is on the same page, so the comparison months it names read as month and year (**Comparison months**).
 6. The charge tables. Owner, 2026-12-28: "keep it as text (as it was before) and standardization will happen later". The three tables of charges by offense keep the charge text as stored, read from the `charge_literal` rows of `site_arrest_breakdown`; this change's delta of "Personnel profiles preserve current import count units" names that dimension. The record is in map-arrests-by-beat design.md, "Answered on 2026-12-28" and "Charge tables".
 7. Irving's `District` column is filled on 6,867 of 41,211 arrests and has 331 values, of which 26 match a police beat code; the file does not say what it means. Asked: "Want me to take the district table off the officer's arrest section until Irving answers, and remove the 'No district is recorded' annotation I just added?" Owner, 2026-12-28: "yes, remove the district table and the annotation". The district table is removed from the personnel arrest section until Irving PD says what `District` means, and intake removed the `arrest_without_district` annotation. The site reads no `source_district` rows; this change's delta of "Personnel profiles preserve current import count units" no longer names that dimension. The record is in map-arrests-by-beat design.md, "Answered on 2026-12-28", item 11.
+
+## Settled by the main session on 2026-12-28
+
+Not owner quotes. Both came from the EGM review of this change, pass 1.
+
+1. The `--` rule for a zero agency count is dropped as unreachable, with its scenario, its note sentence and the **Zero denominator** task. An officer's arrests in a band are part of the agency's count for that band in the same months, so the agency count is never zero where the officer has a row.
+2. Whose neighborhood the income describes is a question of fact, answered from what intake stores, so nothing is asked of the owner. A row's band comes from `census_tract_household_income.estimate` of `arrest_incident.residential_tract_geoid`: the census tract of `arrest_incident.arrestee_home_address`, which is the Irving workbook's `Booking_Address` as the source wrote it (intake `import-arrest-records` design D1). The estimate is the Census ACS median household income (table B19013; every stored row has `vintage` `ACS2024_Current`). So the income is that of the neighborhood of the arrested person's recorded home address. It is not the arrested person's own income, and not the place of the arrest. A booking whose incidents list home addresses in two bands counts once in each. The income-table note says so.
 
 ## Text a visitor sees
 
@@ -97,30 +105,48 @@ For the owner to read.
 | Share of agency arrests explanation, new sentence              | Only agency arrests in the same months count.                                                             | Page copy                                                                                                                                                                                         |
 | Income table note, comparison months                           | the same recorded months (January 2024 to January 2024).                                                  | Page copy; the months are the stored `site_arrest_coverage.first_month` and `last_month`, formatted (owner, 2026-12-28: "January 2020 everywhere"). Built with the Share of agency arrests column |
 
+Income table (**Income table**; the structure is in tasks.md):
+
+- Summary line of the table's `<details>`: "Estimated household income (N groups)", where N is the number of rows. The same form as the count tables.
+- Caption: "Estimated household income".
+- Column headers as shipped: "Estimated household income", "Count", "Percentage". Row labels are the stored `household_income_band.label`.
+
+Income table note (a `<p>` after the table, inside the table's `<details>`; the no-income sentence comes after the `<details>`):
+
+1. Ships with **Income table** (five sentences, page copy): "Each row counts arrests by the household income of the neighborhood where the arrested person's home address is. The home address comes from the arrest record. The neighborhood is the census tract that address is in, and the income is the Census estimate of the middle (median) yearly household income there. It is not the arrested person's own income, and it is not where the arrest took place. An arrest whose record lists home addresses in more than one income range counts once in each."
+2. Waits on the Share of agency arrests column, added at the end of the note (**Comparison months**, **Different totals**): "Share of agency arrests is this officer's arrests in a row as a share of the agency's arrests in that row, in the same recorded months (January 2024 to January 2024). Percentage and Share of agency arrests divide by different totals." The months are the stored `first_month` and `last_month`, formatted.
+
+Share of agency arrests column (**Share column**; waits on intake):
+
+- Column header: "Share of agency arrests". Info button: the letter "i", with the accessible name "About Share of agency arrests".
+- Explanation the button opens: "Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row. Only agency arrests in the same months count. This uses a different total than Percentage, so do not compare the two columns."
+
+Other text:
+
 - The personnel sentence shows only when the stored count is above zero. The number is shown the way the page shows its other counts (`toLocaleString("en-US")`). The site does not compute it.
 - Percentage is shown with one decimal place, like Share of agency arrests (for example 39.4%).
 - The source line shows the stored text as it is (`gov/irvingtx/arrests`). A reader-facing source name is not stored and was not asked for.
-- Order inside an assignment's arrest section: the count tables, then the income table and its sentence, then the beat map and its sentence (owner, 2026-12-28: "Tables, income, then map").
+- Order inside an assignment's arrest section: the count tables, then the income table with its note and its sentence, then the beat map and its sentence (owner, 2026-12-28: "Tables, income, then map").
 - The rest of the arrest section's text (the introduction, the months, the charge tables) is in map-arrests-by-beat design.md, "Text a visitor sees".
 
 ## What waits on what
 
 Task names are the bold names in tasks.md.
 
-- Fully specified, and buildable once intake PR #107 is on intake `main` (**Intake rows**) and map-arrests-by-beat tasks 3.1, 3.2 and 3.11 are committed: **Income table** (the rows, Count, Percentage, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is built on that branch), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored.
-- Waiting on the agency's count for each band in the assignment's months, which intake has not built (intake `import-arrest-records` open question 3): **Share column**, **Zero denominator**, **Different totals** and **Comparison months**.
+- Fully specified, and buildable once intake PR #107 is on intake `main` (**Intake rows**) and map-arrests-by-beat tasks 3.1, 3.2 and 3.11 are committed: **Income table** (the rows, Count, Percentage, the caption, the note, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is built on that branch), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored, and **Real data check** reads it on the Irving agency page.
+- Waiting on the agency's count for each band in the assignment's months, which intake has not built (intake `import-arrest-records` open question 3): **Share column**, **Different totals** and **Comparison months**.
 - Waiting with the commit of map-arrests-by-beat tasks 3.1, 3.2 and 3.11: **Source line** (`site_arrest_coverage.source_namespace` is built on that branch; **Intake additions** is done). That commit waits only on intake PR #107 reaching intake `main`.
-- Waiting on the owner: nothing. The popover ID of **Share column** uses `profile.id`, which is the scope's `agency_personnel_id` (map-arrests-by-beat design.md "Settled by the main session on 2026-12-28", item 2). The order of the income table and the beat map is decided ("Answered on 2026-12-28", item 4), so neither change waits on the other for it.
+- Waiting on the owner: nothing. The two items the EGM review of pass 1 listed for the owner are settled ("Settled by the main session on 2026-12-28"). The popover ID of **Share column** uses `profile.id`, which is the scope's `agency_personnel_id` (map-arrests-by-beat design.md "Settled by the main session on 2026-12-28", item 2). The order of the income table and the beat map is decided ("Answered on 2026-12-28", item 4), so neither change waits on the other for it.
 - **Real data check**, **Delta coordination** and **Full validate** wait on all of the above.
 
 ## Open Questions
 
-None in this change. Every question is answered ("Answered on 2026-12-27", "Answered on 2026-12-28"), and map-arrests-by-beat has none open either (its design.md "Open questions"). Intake's open question 3 (agency counts limited to an assignment's months) is open in intake, not here; the Share of agency arrests column waits on it ("Not there yet").
+None in this change. Every question is answered ("Answered on 2026-12-27", "Answered on 2026-12-28", "Settled by the main session on 2026-12-28"), and map-arrests-by-beat has none open either (its design.md "Open questions"). Intake's open question 3 (agency counts limited to an assignment's months) is open in intake, not here; the Share of agency arrests column waits on it ("Not there yet").
 
 ## Alternatives Considered
 
-- Show the agency's own spread across ranges instead of the personnel member's share: not chosen. The owner kept the share and asked for a clearer name and an info icon ([owner decision Q39](../../../.egm-reviews/owner-decisions-round1.md)).
-- A No recorded date row for undated arrests ([owner decision Q38](../../../.egm-reviews/owner-decisions-round1.md)): withdrawn. `arrest.arrest_date` is `not null` in what intake built, so no booking is without a date.
+- Show the agency's own spread across ranges instead of the personnel member's share: not chosen. The owner kept the share and asked for a clearer name and an info icon (owner decision Q39, EGM review round 1).
+- A No recorded date row for undated arrests (owner decision Q38, EGM review round 1): withdrawn. `arrest.arrest_date` is `not null` in what intake built, so no booking is without a date.
 - An Unknown row for arrests with no income band: withdrawn. Owner, 2026-12-26: "missing data is skipped and an annotation is added".
 - The site matches records, counts arrests and holds the range labels: not chosen. AGENTS.md "The Site Is A View Of The Database" forbids site-side relationship, category and count logic; intake supplies the rows.
 - A foreign key from the personnel arrest profile to the agency arrest profile: not chosen. The owner dropped it on 2026-11-22 ("No new arrest FK column"); `import-arrest-records` replaces both profile tables with views over arrest records.
@@ -129,8 +155,8 @@ None in this change. Every question is answered ("Answered on 2026-12-27", "Answ
 
 ## Risks and Limits
 
-- Percentage and Share of agency arrests use different totals. Readers may compare them; the info icon says not to compare them, and the page note says they use different totals.
-- Many arrests can be in no row when home addresses do not match a census tract or income estimate (Irving agency: 12,053 of 41,211). The table shows no row for them, so the Percentage column adds up to less than 100% (Irving agency: 70.8%). The sentence under the table and the agency's annotation give the number.
+- Percentage and Share of agency arrests use different totals. Readers may compare them; once the Share of agency arrests column is built, the info icon says not to compare them, and the page note says they use different totals.
+- Many arrests can be in no row when home addresses do not match a census tract or income estimate (Irving agency: 12,053 of 41,211). The table shows no row for them, so the Percentage column need not add up to 100% (Irving agency: 70.8%). The sentence under the table and the agency's annotation give the number.
 - The band rows do not add up to the assignment's arrest total: a booking with incidents at two home addresses can be in two bands, and a booking with no band is in none.
 - Only the Irving arrests source supplies income evidence today.
 - A stored estimate of 250,000 means 250,000 or more. It falls in "$150,000 or more" either way, so ranges are not affected.
@@ -141,7 +167,7 @@ None in this change. Every question is answered ("Answered on 2026-12-27", "Answ
 ## Impact
 
 - Specs: `personnel-arrest-income` (new), `arrest-records` (modified), `public-record-coverage` (modified).
-- Files (website): Create `src/lib/data/arrest-income.ts`, `tests/e2e/arrest-income.spec.ts`; Modify `src/lib/data/arrest-profiles.ts` (or the loader that replaces it in the website follow-up of `import-arrest-records`), `scripts/validate-schema-contract.mjs`, `src/components/PersonnelArrestProfiles.astro`, `src/lib/data/EGM.md`, `src/components/EGM.md`.
+- Files (website): Create `src/lib/data/arrest-income.ts`, `tests/e2e/arrest-income.spec.ts`; Modify `src/lib/data/arrest-profiles.ts`, `scripts/validate-schema-contract.mjs`, `src/components/PersonnelArrestProfiles.astro`, `src/lib/data/EGM.md`, `src/components/EGM.md`.
 - Intake: the `income_band` rows and the band records, in `import-arrest-records` (built, not merged).
 - This is descriptive data, not evidence of targeting or of anyone's personal income.
 
