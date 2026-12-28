@@ -36,17 +36,22 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 
 ### Requirement: Personnel arrests with no beat
 
-A personnel map SHALL say how many of its scope's arrests have no beat when the per-scope count of arrests with no beat on `site_arrest_coverage` is above zero. The site SHALL NOT compute that count.
+A personnel page SHALL say how many of an `agency_personnel` scope's arrests have no beat when the scope's `site_arrest_coverage.arrest_without_beat_count` is above zero: under the count list of the scope's map, or alone in the assignment's arrest section when the scope has no map. The site SHALL NOT compute that count.
 
 #### Scenario: Personnel arrests with no beat
 
-- **WHEN** the per-scope count of arrests with no beat on `site_arrest_coverage` is 165 for the `agency_personnel` scope of a personnel map
+- **WHEN** `site_arrest_coverage.arrest_without_beat_count` is 165 for the `agency_personnel` scope of a personnel map
 - **THEN** the map shows "No police beat is recorded for 165 of this officer's arrests." under its count list, with JavaScript on and off
 
 #### Scenario: Every personnel arrest has a beat
 
 - **WHEN** that stored count is 0
 - **THEN** the personnel map shows no sentence about arrests with no beat
+
+#### Scenario: No arrest of the assignment has a beat
+
+- **WHEN** an `agency_personnel` scope has no `arrest_beat` rows and its `site_arrest_coverage.arrest_without_beat_count` is 6
+- **THEN** the personnel page shows no beat map for that assignment, and the assignment's arrest section shows "No police beat is recorded for 6 of this officer's arrests."
 
 ### Requirement: Beats drawn
 

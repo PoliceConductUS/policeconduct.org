@@ -69,7 +69,7 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 
 ### Requirement: Percentage and arrests with no neighborhood income
 
-Percentage SHALL be the row's `arrest_count` divided by the scope's `arrest_count` in `site_arrest_coverage`; the site computes neither count. When the per-scope count of arrests with no neighborhood income on `site_arrest_coverage` is above zero, the page SHALL say how many of the assignment's arrests have no neighborhood income.
+Percentage SHALL be the row's `arrest_count` divided by the scope's `arrest_count` in `site_arrest_coverage`; the site computes neither count. When the scope's `site_arrest_coverage.arrest_without_income_band_count` is above zero, the page SHALL say how many of the assignment's arrests have no neighborhood income: under the income table, or alone in the assignment's arrest section when the assignment has no income table.
 
 #### Scenario: Percentage of all arrests
 
@@ -79,13 +79,18 @@ Percentage SHALL be the row's `arrest_count` divided by the scope's `arrest_coun
 
 #### Scenario: Arrests with no neighborhood income
 
-- **WHEN** the per-scope count of arrests with no neighborhood income on `site_arrest_coverage` is 12 for an agency assignment that has an income table
+- **WHEN** `site_arrest_coverage.arrest_without_income_band_count` is 12 for an agency assignment that has an income table
 - **THEN** the page shows "No neighborhood income is recorded for 12 of this officer's arrests." under the table
 
 #### Scenario: Every arrest has a neighborhood income
 
 - **WHEN** that stored count is 0
 - **THEN** the page shows no sentence about arrests with no neighborhood income
+
+#### Scenario: No arrest of the assignment has a neighborhood income
+
+- **WHEN** an agency assignment has no `income_band` rows and its `site_arrest_coverage.arrest_without_income_band_count` is 6
+- **THEN** the page shows no income table for that assignment, and the assignment's arrest section shows "No neighborhood income is recorded for 6 of this officer's arrests."
 
 ### Requirement: Income rows and agency comparison come from stored data
 
