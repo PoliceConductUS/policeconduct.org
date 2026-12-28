@@ -62,6 +62,20 @@ A personnel page SHALL say how many of an `agency_personnel` scope's arrests hav
 - **WHEN** an `agency_personnel` scope has no `arrest_beat` rows and its `site_arrest_coverage.arrest_without_beat_count` is 6
 - **THEN** the personnel page shows no beat map for that assignment, and the assignment's arrest section shows "No police beat is recorded for 6 of this officer's arrests."
 
+### Requirement: Place of the personnel map
+
+In an assignment's arrest section the beat map and its sentence about arrests with no beat SHALL come last: after the count tables, and after the income table and its sentence (capability `personnel-arrest-income`).
+
+#### Scenario: Count tables, income table and map
+
+- **WHEN** an assignment's arrest section has count tables, an income table with its sentence and a beat map with its sentence
+- **THEN** the count tables come first, then the income table and its sentence, then the beat map and its sentence
+
+#### Scenario: No income table and no map
+
+- **WHEN** an assignment has no income table and no beat map, and both of its stored counts are above zero
+- **THEN** the sentence about neighborhood income comes first and the sentence about beats comes after it, both after the count tables
+
 ### Requirement: Beats drawn
 
 A map SHALL draw exactly the beats in its scope's `arrest_beat` rows of `site_arrest_breakdown`, whether the city marks the beat active or inactive. A grouped view has no row for a beat with no arrests.
@@ -78,7 +92,17 @@ A map SHALL draw exactly the beats in its scope's `arrest_beat` rows of `site_ar
 
 ### Requirement: Map wording
 
-Each map SHALL state that the boundaries are one supplied snapshot with no dates. Personnel maps SHALL have the caption "Arrests where this officer was the arresting officer". Beat names SHALL be shown as stored in `police_beat.name`. An agency map SHALL show "Source: " followed by the agency scope's `site_arrest_coverage.source_namespace` as stored.
+Each map SHALL have the heading "Arrests by police beat", SHALL show its recorded period as month and year, and SHALL state that the boundaries are one supplied snapshot with no dates. Personnel maps SHALL have the caption "Arrests where this officer was the arresting officer". Beat names SHALL be shown as stored in `police_beat.name`. An agency map SHALL show "Source: " followed by the agency scope's `site_arrest_coverage.source_namespace` as stored.
+
+#### Scenario: Map heading
+
+- **WHEN** a visitor opens an agency page or a personnel page with a beat map
+- **THEN** the map's heading is "Arrests by police beat", and no text or accessible name of the map says "patrol beat"
+
+#### Scenario: Map period
+
+- **WHEN** the stored `first_month` of a map's scope is `2020-01` and its `last_month` is `2026-04`
+- **THEN** the map shows "January 2020 to April 2026"
 
 #### Scenario: Personnel map caption
 

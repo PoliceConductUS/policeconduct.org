@@ -64,8 +64,17 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 #### Scenario: Public explanation
 
 - **WHEN** the table is displayed
-- **THEN** its note explains that income is a neighborhood household estimate rather than personal income, defines Share of agency arrests, and names the comparison months as stored
+- **THEN** its note explains that income is a neighborhood household estimate rather than personal income, defines Share of agency arrests, and names the comparison months as month and year (for example "January 2024")
 - **AND** it says `--` means the agency has no recorded arrests in that row
+
+### Requirement: Place of the income table
+
+The income table and its sentence SHALL come after the count tables of the assignment's arrest section and before the beat map and its sentence (capability `arrest-beat-maps`).
+
+#### Scenario: Place in the arrest section
+
+- **WHEN** an assignment's arrest section has count tables, an income table and a beat map
+- **THEN** the income table and its sentence come after the count tables and before the beat map and its sentence
 
 ### Requirement: Percentage and arrests with no neighborhood income
 

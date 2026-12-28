@@ -2,13 +2,19 @@
 
 ### Requirement: Personnel profiles preserve current import count units
 
-Personnel arrest sections SHALL render the `site_arrest_breakdown` dimensions `year`, `month`, `iso_week`, and `day_of_week` as count tables, and `hour`, `source_district`, and `charge_level` when the scope has rows in them. `charge_level` SHALL show `arrest_count`, `charge_row_count`, and `distinct_charge_record_count`. The display SHALL show the rows as stored and SHALL NOT add a row for a missing value.
+Personnel arrest sections SHALL render the `site_arrest_breakdown` dimensions `year`, `month`, `iso_week`, and `day_of_week` as count tables, and `hour`, `source_district`, `charge_level`, and `charge_literal` when the scope has rows in them. `charge_level` and `charge_literal` SHALL each show `arrest_count`, `charge_row_count`, and `distinct_charge_record_count`. The display SHALL show the rows as stored and SHALL NOT add a row for a missing value.
 
 #### Scenario: Imported charges have repeated rows
 
 - **WHEN** a profile includes charge rows and distinct reported charge records
 - **THEN** the display labels the different units and calculates shares against their respective totals in `site_arrest_coverage`
 - **AND** each table uses the correct arrest, charge-row, or distinct reported charge-record denominator
+
+#### Scenario: Charge text
+
+- **WHEN** a scope has a `charge_literal` row whose `bucket` is "DRIVING WHILE INTOXI", with `arrest_count` 340, `charge_row_count` 507 and `distinct_charge_record_count` 342
+- **THEN** the tables "Arrests by offense as recorded", "Charge rows by offense as recorded" and "Distinct reported charge records by offense" each have a row "DRIVING WHILE INTOXI", with 340, 507 and 342
+- **AND** no row of those tables shows a charge code
 
 #### Scenario: Income matching status is shown
 
@@ -29,3 +35,26 @@ Personnel arrest sections SHALL render the `site_arrest_breakdown` dimensions `y
 
 - **WHEN** a booking has no value in a dimension, such as no arrest time
 - **THEN** it is in no row of that dimension, and the display adds no Unknown row for it
+- **AND** the section says "Source wording is kept as recorded." and does not name unknown groups
+
+## ADDED Requirements
+
+### Requirement: Personnel arrest section wording
+
+A personnel arrest section SHALL say that its counts are arrests where the officer was the arresting officer. It SHALL show a stored month as month and year, with the Month table's rows in the order of the stored value. It SHALL show the charge text of a `charge_literal` row as stored and SHALL show no charge code.
+
+#### Scenario: Months as month and year
+
+- **WHEN** a scope's stored `first_month` is `2020-01` and its `last_month` is `2026-04`
+- **THEN** the section shows "Recorded months: January 2020 to April 2026"
+- **AND** the Month table's row for the stored month `2020-01` reads "January 2020", and the rows are in the order of the stored months
+
+#### Scenario: Section introduction
+
+- **WHEN** a personnel arrest section is shown
+- **THEN** it opens "These are recorded arrests where this officer was the arresting officer."
+
+#### Scenario: No charge code
+
+- **WHEN** a scope has `charge_literal` rows
+- **THEN** each row of the three tables of charges by offense is labeled with the stored charge text, and no row shows a charge code
