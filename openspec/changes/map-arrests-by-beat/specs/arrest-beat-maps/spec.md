@@ -2,7 +2,7 @@
 
 ### Requirement: Named count maps
 
-Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat` (intake change `import-arrest-records`). A map SHALL show its recorded period and the rows the database has, with no row, count or label for arrests with no beat and no count or total computed by the site. The count list SHALL remain available without JavaScript.
+Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat`. A map SHALL show its recorded period and the rows the database has, with no row for arrests with no beat and no count or total computed by the site. The count list SHALL remain available without JavaScript.
 
 #### Scenario: Arrest with no beat
 
