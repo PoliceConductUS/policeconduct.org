@@ -59,7 +59,7 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 
 - **WHEN** the table is displayed
 - **THEN** the Share of agency arrests header has an info button that a visitor can open by mouse, touch, or keyboard
-- **AND** the button has an accessible name and shows a short explanation that the column is the recorded arrests linked to this agency assignment as a share of the agency's arrests in the same row, and that only agency arrests in the same months count
+- **AND** the button has an accessible name and shows a short explanation that starts "Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row." and says that only agency arrests in the same months count
 
 #### Scenario: Public explanation
 

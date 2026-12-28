@@ -69,7 +69,7 @@ A map SHALL draw exactly the beats in its scope's `arrest_beat` rows of `site_ar
 
 ### Requirement: Map wording
 
-Each map SHALL state that the boundaries are one supplied snapshot with no dates. Personnel maps SHALL have the caption "Arrests where this officer was the arresting officer". Beat names SHALL be shown as stored in `police_beat.name`.
+Each map SHALL state that the boundaries are one supplied snapshot with no dates. Personnel maps SHALL have the caption "Arrests where this officer was the arresting officer". Beat names SHALL be shown as stored in `police_beat.name`. An agency map SHALL show "Source: " followed by the agency scope's `site_arrest_coverage.source_namespace` as stored.
 
 #### Scenario: Personnel map caption
 
@@ -80,6 +80,11 @@ Each map SHALL state that the boundaries are one supplied snapshot with no dates
 
 - **WHEN** a visitor opens an agency page with a beat map
 - **THEN** the map shows its recorded period as month and year (for example "January 2024 to December 2024") and states that the boundaries are one snapshot with no dates
+
+#### Scenario: Agency map source
+
+- **WHEN** a visitor opens an agency page with a beat map and the agency scope's `site_arrest_coverage.source_namespace` is `gov/irvingtx/arrests`
+- **THEN** the text under the map contains "Source: gov/irvingtx/arrests.", with JavaScript on and off
 
 ### Requirement: Beat count checks
 

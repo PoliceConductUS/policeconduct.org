@@ -20,8 +20,8 @@ This change has no design.md, so this note stands here. The proposal, tasks.md a
 - Columns: Estimated household income, Count, Percentage, and Share of agency arrests, with an info icon that explains Share of agency arrests. The table shows the six bands and their counts only; it has no Total row (owner, 2026-12-27: "No Total row").
 - Percentage is the row's count divided by the scope's `site_arrest_coverage.arrest_count` (owner, 2026-12-27: "Percent of all arrests"). Both numbers are stored; the site divides and formats them, as it does for Share of agency arrests. Irving agency scope: "$50,000–$74,999" has 16,248 of 41,211 arrests, 39.4%, and the six rows add up to 70.8%.
 - Under the table the page says how many of the assignment's arrests have no neighborhood income: "No neighborhood income is recorded for N of this officer's arrests." N is the scope's stored `site_arrest_coverage.arrest_without_income_band_count`; the sentence shows only when the count is above zero. An assignment that has arrests and no `income_band` rows has no income table, and its arrest section shows the sentence alone (owner, 2026-12-28: "Show the sentence alone").
-- The arrest section names its source, as the other sections do (owner, 2026-12-27: "Yes, intake adds the source"). The line reads `Source: {source_namespace}`, shown as stored, with no date (owner, 2026-12-28: "Source only"); for Irving, "Source: gov/irvingtx/arrests". The column `site_arrest_coverage.source_namespace` is being built on intake `owner-list-fixes`.
-- Share of agency arrests is the personnel member's share of the agency's arrests in that row, in the assignment's months. Intake supplies the agency count for each row; it is not built yet (see Intake work).
+- The arrest section names its source, as the other sections do (owner, 2026-12-27: "Yes, intake adds the source"). The line reads `Source: {source_namespace}`, shown as stored, with no date (owner, 2026-12-28: "Source only"); for Irving, "Source: gov/irvingtx/arrests". The column `site_arrest_coverage.source_namespace` is built on intake `owner-list-fixes` (intake PR #107, commit cb13afce, not merged). The page shows the stored text as it is (`gov/irvingtx/arrests`); a reader-facing source name is not stored and was not asked for.
+- Share of agency arrests is the personnel member's share of the agency's arrests in that row, in the assignment's months. Its explanation opens "Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row." (owner, 2026-12-28: "Say arresting officer"). Intake supplies the agency count for each row; it is not built yet (see Intake work).
 - Every count is a stored `arrest_count` from `site_arrest_breakdown`. The site never matches records, never counts arrests, never computes a missing-data row or a total, and never filters by month.
 - Row labels (the income ranges) come from `household_income_band.label`, not site code.
 - A booking with no income band is in no row (owner, 2026-12-26: "missing data is skipped and an annotation is added"). The agency page shows the agency's annotations as stored. Intake records one for arrests with no neighborhood income, code `arrest_without_neighborhood_income`. Irving's message as stored: "No neighborhood income is recorded for 12053 of this agency's arrests."
@@ -40,6 +40,7 @@ Built on the intake branch `owner-list-fixes` (intake PR #107, open, not merged 
 - The Irving data: 41,211 arrests and 331 `agency_personnel` scopes.
 - Added 2026-12-28: `site_arrest_coverage.arrest_without_income_band_count` (integer, every scope): the scope's bookings none of whose incidents has a tract with an income estimate in a band. Irving agency scope: 12,053; the `agency_personnel` scope with 640 arrests: 138. The column is in the view in the shared local database.
 - Added 2026-12-28: one annotation on the agency, code `arrest_without_neighborhood_income`, with that count. Message as stored for Irving: "No neighborhood income is recorded for 12053 of this agency's arrests." (12,029 bookings with no tract and 24 with a tract that has no income estimate). It is loaded in the shared local database.
+- Added 2026-12-28: `site_arrest_coverage.source_namespace` (text, every scope): the one source namespace of the scope's bookings (owner, 2026-12-27: "Yes, intake adds the source"; intake commit cb13afce). For every Irving scope it is `gov/irvingtx/arrests`: the view's query, run read-only on the shared local database on 2026-12-28, gives that text in each of the 332 Irving scopes (the agency and 331 `agency_personnel` rows). The refresh fails loudly when a scope's arrests have more than one source namespace. The column is in the view in the shared local database.
 
 How bookings are counted:
 
@@ -50,7 +51,6 @@ How bookings are counted:
 Not there yet:
 
 - Intake PR #107 is not merged to intake `main`. `arrest_profile` and `agency_arrest_profile` still exist; intake task 4.2 drops them.
-- The source of a scope's arrests (owner, 2026-12-27: "Yes, intake adds the source"): being built on intake `owner-list-fixes`; column `source_namespace` (text) on `site_arrest_coverage`, every scope, holding the same text the site shows today (for Irving: `gov/irvingtx/arrests`). The local view does not have the column on 2026-12-28; the **Intake additions** task confirms it once intake's commit lands.
 - The agency count for each personnel row, limited to the assignment's first to last month, which Share of agency arrests divides by. The view's agency rows count all of the agency's arrests, in every month (intake open question 3, not decided). The Share of agency arrests column waits for it.
 - `data_annotation_message` does not exist (intake `supply-site-display-data` task 4.1 is open). This change does not depend on it: an annotation's message is stored on the annotation.
 
@@ -74,39 +74,40 @@ The owner answered each question on its own card. Figures are the Irving agency 
 
 1. Asked: "An officer has arrests but none of them has a beat (11 of 331 Irving officers; the largest has 6 arrests). There is no beat map to draw. What should the officer's page show in that case? The same answer would apply to an officer whose arrests have no neighborhood income." Owner, 2026-12-28: "Show the sentence alone". An assignment with arrests and no `income_band` rows has no income table, and its arrest section shows "No neighborhood income is recorded for N of this officer's arrests." alone. N is the scope's stored `site_arrest_coverage.arrest_without_income_band_count`.
 2. Asked: "The line under an officer's arrest section reads today: 'Source: {source} · Updated {date}'. You said intake adds the source to the arrest view. The view has no updated date either. Should the line keep the date?" Owner, 2026-12-28: "Source only". The line reads "Source: …" with no date: `Source: {source_namespace}`, shown as stored.
+3. Asked: "Income table, the explanation of the 'Share of agency arrests' column. Its first sentence today reads: 'Recorded arrests linked to this agency assignment, as a share of the agency's arrests in the same row.' For the beat map caption you chose to say arresting officer. Should this sentence say it too?" Owner, 2026-12-28: "Say arresting officer". The explanation's first sentence is "Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row."
 
 ## Text a visitor sees
 
 For the owner to read.
 
-| Where                                                          | Text                                                                   | From                                                                                                                                        |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agency page, arrests with no neighborhood income               | No neighborhood income is recorded for 12053 of this agency's arrests. | Stored annotation message, shown as stored                                                                                                  |
-| Personnel page, under the income table                         | No neighborhood income is recorded for N of this officer's arrests.    | Page copy; N is the stored `site_arrest_coverage.arrest_without_income_band_count`                                                          |
-| Personnel arrest section of an assignment with no income table | No neighborhood income is recorded for N of this officer's arrests.    | The same page copy and stored count, shown alone (owner, 2026-12-28: "Show the sentence alone")                                             |
-| Personnel arrest section, source line, old                     | Source: {source} · Updated {date}                                      | Replaced                                                                                                                                    |
-| Personnel arrest section, source line, new                     | Source: gov/irvingtx/arrests                                           | "Source: " is page copy; the rest is the stored `site_arrest_coverage.source_namespace`, shown as stored (owner, 2026-12-28: "Source only") |
-| Share of agency arrests explanation, old sentence              | For rows with a date, only agency arrests in the same months count.    | Replaced                                                                                                                                    |
-| Share of agency arrests explanation, new sentence              | Only agency arrests in the same months count.                          | Page copy                                                                                                                                   |
+| Where                                                          | Text                                                                                                      | From                                                                                                                                        |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agency page, arrests with no neighborhood income               | No neighborhood income is recorded for 12053 of this agency's arrests.                                    | Stored annotation message, shown as stored                                                                                                  |
+| Personnel page, under the income table                         | No neighborhood income is recorded for N of this officer's arrests.                                       | Page copy; N is the stored `site_arrest_coverage.arrest_without_income_band_count`                                                          |
+| Personnel arrest section of an assignment with no income table | No neighborhood income is recorded for N of this officer's arrests.                                       | The same page copy and stored count, shown alone (owner, 2026-12-28: "Show the sentence alone")                                             |
+| Personnel arrest section, source line, old                     | Source: {source} · Updated {date}                                                                         | Replaced                                                                                                                                    |
+| Personnel arrest section, source line, new                     | Source: gov/irvingtx/arrests                                                                              | "Source: " is page copy; the rest is the stored `site_arrest_coverage.source_namespace`, shown as stored (owner, 2026-12-28: "Source only") |
+| Share of agency arrests explanation, first sentence, old       | Recorded arrests linked to this agency assignment, as a share of the agency's arrests in the same row.    | Replaced                                                                                                                                    |
+| Share of agency arrests explanation, first sentence, new       | Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row. | Page copy (owner, 2026-12-28: "Say arresting officer")                                                                                      |
+| Share of agency arrests explanation, old sentence              | For rows with a date, only agency arrests in the same months count.                                       | Replaced                                                                                                                                    |
+| Share of agency arrests explanation, new sentence              | Only agency arrests in the same months count.                                                             | Page copy                                                                                                                                   |
 
 - The personnel sentence shows only when the stored count is above zero. The number is shown the way the page shows its other counts (`toLocaleString("en-US")`). The site does not compute it.
 - Percentage is shown with one decimal place, like Share of agency arrests (for example 39.4%).
+- The source line shows the stored text as it is (`gov/irvingtx/arrests`). A reader-facing source name is not stored and was not asked for.
 
 ## What waits on what
 
 Task names are the bold names in tasks.md.
 
-- Fully specified, and buildable once intake PR #107 is on intake `main` (**Intake rows**): **Income table** (the rows, Count, Percentage, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is built on that branch), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored.
-- Waiting on intake's commit that adds `site_arrest_coverage.source_namespace` (**Intake additions**), and then on intake PR #107: **Source line**.
+- Fully specified, and buildable once intake PR #107 is on intake `main` (**Intake rows**): **Income table** (the rows, Count, Percentage, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is built on that branch), **Source line** (`site_arrest_coverage.source_namespace` is built on that branch; **Intake additions** is done), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored.
 - Waiting on the agency's count for each band in the assignment's months, which intake has not built (intake `import-arrest-records` open question 3): **Share column**, **Zero denominator**, **Different totals** and **Comparison months**.
-- Waiting on the owner: open question 1 below. It changes only the first sentence of the Share of agency arrests explanation (**Share column**).
+- Waiting on the owner: nothing.
 - **Real data check**, **Delta coordination** and **Full validate** wait on all of the above.
 
 ## Open Questions
 
-1. **The first sentence of the Share of agency arrests explanation.** The info button's explanation opens "Recorded arrests linked to this agency assignment, as a share of the agency's arrests in the same row." An `agency_personnel` scope counts only the bookings where the officer was the arresting officer. The owner's caption ruling (2026-12-27: "Say arresting officer") was asked about the beat map caption, which changed from "Recorded arrests linked to this agency assignment" to "Arrests where this officer was the arresting officer". It was not asked about this explanation, so the explanation is left as written. Options:
-   - Keep: "Recorded arrests linked to this agency assignment, as a share of the agency's arrests in the same row."
-   - Say arresting officer: "Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row."
+None remain on 2026-12-28. The question about the first sentence of the Share of agency arrests explanation is answered under "Answered on 2026-12-28", item 3.
 
 ## Alternatives Considered
 
@@ -127,7 +128,7 @@ Task names are the bold names in tasks.md.
 - A stored estimate of 250,000 means 250,000 or more. It falls in "$150,000 or more" either way, so ranges are not affected.
 - The page does not name the Census survey period.
 - One invalid row set fails the whole personnel load. This is the intended loud failure.
-- The income table cannot ship until intake PR #107 is on intake `main`. Its Share of agency arrests column cannot be built until intake supplies the agency counts. The source line cannot be built until intake's `source_namespace` column lands.
+- The income table cannot ship until intake PR #107 is on intake `main`. Its Share of agency arrests column cannot be built until intake supplies the agency counts. The source line reads `site_arrest_coverage.source_namespace`, which is on the same intake pull request.
 
 ## Impact
 

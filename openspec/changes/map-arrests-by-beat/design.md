@@ -20,6 +20,7 @@ All map data comes from the intake change `import-arrest-records`:
 - `site_arrest_breakdown`, rows with `dimension = 'arrest_beat'`: one row per beat with arrests in that scope (key `(agency_id, agency_personnel_id, dimension, bucket)`), with `arrest_count`. The `bucket` is the `police_beat.id` of the beat. There is no row for arrests with no beat.
 - `police_beat`: the boundary (`code`, `name`, `geometry`) of the beat each row names. The site joins `police_beat.id` to the row's `bucket` and matches no code or name. The beat itself is recorded on `arrest_incident.police_beat_id`, one for each incident of a booking.
 - The annotation `arrest_without_beat` on the agency, with its count and its stored message (`data_annotation.message`, read through `site_annotation` by `src/lib/data/data-annotations.ts`). Irving today: "No police beat is recorded for 12464 of this agency's arrests." `data_annotation_message` (intake `supply-site-display-data`) does not exist yet; this change reads the message stored on the annotation and does not wait for it.
+- `site_arrest_coverage.source_namespace` (text, every scope): the one source namespace of the scope's bookings. Built on the intake branch `owner-list-fixes` (intake PR #107, commit cb13afce, not merged). For every Irving scope it is `gov/irvingtx/arrests` (332 scopes: the agency and 331 `agency_personnel` rows; the view's query was run read-only on the shared local database on 2026-12-28). The refresh fails loudly when a scope's arrests have more than one source namespace. The agency page reads the agency scope's value for the map's "Source:" text (owner, 2026-12-28: "Keep the source").
 - `site_arrest_coverage.arrest_without_beat_count`, one value for every scope: the scope's bookings none of whose incidents has a beat (owner, 2026-12-27: "Intake adds a per-officer count"). Built on the intake branch `owner-list-fixes` (intake PR #107, not merged). A personnel page reads its own scope's value. Irving agency scope: 12,464, the same number as the annotation. The Irving `agency_personnel` scope with the most arrests has 640; 475 have a beat and 165 do not.
 
 ## How bookings are counted
@@ -48,19 +49,23 @@ After tasks 2.1, 3.1 and 3.2: the map draws exactly the beats in its scope's `ar
 
 For the owner to read. Each line is fixed page copy except where it says stored.
 
-| Where                                                 | Text                                                           | From                                                                                            |
-| ----------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Agency map caption                                    | Agency arrests                                                 | Page copy (unchanged)                                                                           |
-| Personnel map caption, old                            | Recorded arrests linked to this agency assignment              | Replaced                                                                                        |
-| Personnel map caption, new                            | Arrests where this officer was the arresting officer           | Page copy (owner, 2026-12-27: "Say arresting officer")                                          |
-| Agency page, arrests with no beat                     | No police beat is recorded for 12464 of this agency's arrests. | Stored annotation message, shown as stored                                                      |
-| Personnel map, arrests with no beat                   | No police beat is recorded for 165 of this officer's arrests.  | Page copy; the number is the stored `site_arrest_coverage.arrest_without_beat_count`            |
-| Personnel arrest section of an assignment with no map | No police beat is recorded for 6 of this officer's arrests.    | The same page copy and stored count, shown alone (owner, 2026-12-28: "Show the sentence alone") |
+| Where                                                 | Text                                                           | From                                                                                                                                                                              |
+| ----------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agency map caption                                    | Agency arrests                                                 | Page copy (unchanged)                                                                                                                                                             |
+| Personnel map caption, old                            | Recorded arrests linked to this agency assignment              | Replaced                                                                                                                                                                          |
+| Personnel map caption, new                            | Arrests where this officer was the arresting officer           | Page copy (owner, 2026-12-27: "Say arresting officer")                                                                                                                            |
+| Agency map, source text                               | Source: gov/irvingtx/arrests.                                  | "Source: " and the full stop are page copy; the rest is the agency scope's stored `site_arrest_coverage.source_namespace`, shown as stored (owner, 2026-12-28: "Keep the source") |
+| Agency page, arrests with no beat                     | No police beat is recorded for 12464 of this agency's arrests. | Stored annotation message, shown as stored                                                                                                                                        |
+| Personnel map, arrests with no beat                   | No police beat is recorded for 165 of this officer's arrests.  | Page copy; the number is the stored `site_arrest_coverage.arrest_without_beat_count`                                                                                              |
+| Personnel arrest section of an assignment with no map | No police beat is recorded for 6 of this officer's arrests.    | The same page copy and stored count, shown alone (owner, 2026-12-28: "Show the sentence alone")                                                                                   |
 
 - The personnel sentence sits under the map's count list, visible with JavaScript on and off. It shows only when the stored count is above zero.
 - An assignment that has arrests and no `arrest_beat` rows has no map. Its arrest section shows the same sentence alone, with the same stored count (owner, 2026-12-28: "Show the sentence alone").
 - The number is shown the way the page shows its other counts (`toLocaleString("en-US")`). The site does not compute it.
 - Neither the map nor the count list has a total line.
+- The agency map's source text shows the stored text as it is (`gov/irvingtx/arrests`). A reader-facing source name is not stored and was not asked for.
+- The source text sits in the visible paragraph, before the boundary sentence: "Source: gov/irvingtx/arrests. Boundaries are the supplied map snapshot; historical boundary dates were not provided." It shows with JavaScript on and off.
+- The personnel map shows no source text. The arrest section of a personnel page names its source in its own line (change `show-neighborhood-income`, **Source line**).
 
 ## Personnel map scope
 
@@ -81,16 +86,15 @@ The owner answered each question on its own card.
 ## Answered on 2026-12-28
 
 1. Asked: "An officer has arrests but none of them has a beat (11 of 331 Irving officers; the largest has 6 arrests). There is no beat map to draw. What should the officer's page show in that case? The same answer would apply to an officer whose arrests have no neighborhood income." Owner, 2026-12-28: "Show the sentence alone". The page shows no map, and the assignment's arrest section shows "No police beat is recorded for 6 of this officer's arrests." The number is the scope's stored `site_arrest_coverage.arrest_without_beat_count`.
+2. Asked: "Agency page beat map: today the text under the map ends '… Drag or zoom to explore. Source: gov/irvingtx/arrests. Boundaries are…'. The design's task removes 'Source: …' from that text. For the officer's arrest section you chose to show the source. Should the agency's beat map keep its source too?" Owner, 2026-12-28: "Keep the source". The agency map's text keeps "Source: {source}.", and {source} is the agency scope's stored `site_arrest_coverage.source_namespace`, shown as stored. For Irving: "Source: gov/irvingtx/arrests." Task 3.3 no longer removes the source; it reads it from the view.
 
 ## What waits on what
 
-- Fully specified, and buildable once intake PR #107 is on intake `main` (tasks.md 2.1): 3.1, 3.2 (beat rows and boundaries), 3.3 (caption, no total line, hidden wrapper, month format, stored beat names), 3.4, 3.5, 3.7, 3.9 and 3.10 (the personnel sentence, under a map or alone). `site_arrest_coverage.arrest_without_beat_count` is built on that branch (tasks.md 2.3).
+- Fully specified, and buildable once intake PR #107 is on intake `main` (tasks.md 2.1): 3.1, 3.2 (beat rows and boundaries), 3.3 (caption, the agency map's source text, no total line, hidden wrapper, month format, stored beat names), 3.4, 3.5, 3.7, 3.9 and 3.10 (the personnel sentence, under a map or alone). `site_arrest_coverage.arrest_without_beat_count` and `site_arrest_coverage.source_namespace` are built on that branch (tasks.md 2.3 and 2.4).
 - Waiting on nothing: 3.6 (restore `openspec/specs/arrest-records/spec.md`).
-- Waiting on the owner: open question 1 below. It changes only whether the agency map keeps a "Source:" text (one line of 3.3).
+- Waiting on the owner: nothing.
 - Section 4 (live page check) and section 5 (landing) wait on all of the above.
 
 ## Open questions
 
-1. **The "Source:" text on the agency page's beat map.** Today the map's paragraph on the agency page reads "Labels show beat name · arrest count. Drag or zoom to explore. Source: {source}. Boundaries are the supplied map snapshot; historical boundary dates were not provided." For Irving, {source} is `gov/irvingtx/arrests`. Task 3.3 removes "Source: {source}." and the `source` prop. The owner's source answers (2026-12-27: "Yes, intake adds the source"; 2026-12-28: "Source only") were asked about the arrest section on an officer's page, not about the agency map, so task 3.3 is left as written. Options:
-   - The agency map shows no source text (task 3.3 as written).
-   - The agency map shows "Source: gov/irvingtx/arrests", read from the agency scope's `site_arrest_coverage.source_namespace` (being built on intake `owner-list-fixes`) and shown as stored.
+None remain on 2026-12-28. The question about the "Source:" text on the agency page's beat map is answered under "Answered on 2026-12-28", item 2.
