@@ -2,7 +2,7 @@
 
 ### Requirement: Named count maps
 
-Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat`. A map SHALL show its recorded period and the rows the database has, with no row for arrests with no beat, no total line, and no count computed by the site. A map and its count list SHALL show the beats in the order of `police_beat.code`, compared as `Intl.Collator("en", { numeric: true })` compares them. The count list SHALL remain available without JavaScript.
+Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat`. A map SHALL show its recorded period and the rows the database has, with no row for arrests with no beat, no total line, and no count computed by the site. The count list SHALL remain available without JavaScript.
 
 #### Scenario: Arrest with no beat
 
@@ -19,11 +19,6 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 - **WHEN** a booking has one incident in one beat and another incident in a second beat
 - **THEN** each of the two beats shows a count that includes that booking, as `site_arrest_breakdown` stores it
 
-#### Scenario: Beat order
-
-- **WHEN** a scope has `arrest_beat` rows for the beats with the codes 22, 9 and 21
-- **THEN** the map's count list shows them in the order 9, 21, 22
-
 #### Scenario: Annotation for arrests with no beat
 
 - **WHEN** intake records an active annotation whose subject is the agency because some of its arrests have no beat, and the agency has a page
@@ -38,6 +33,15 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 
 - **WHEN** a visitor opens the page with JavaScript off
 - **THEN** the visitor can open the count list and see every drawn beat with its count, and sees no empty map box and no drag or zoom instructions
+
+### Requirement: Beat order
+
+A map and its count list SHALL show the beats in the order of `police_beat.code`, compared as `Intl.Collator("en", { numeric: true })` compares them.
+
+#### Scenario: Beat order
+
+- **WHEN** a scope has `arrest_beat` rows for the beats with the codes 22, 9 and 21
+- **THEN** the map's count list shows them in the order 9, 21, 22
 
 ### Requirement: Personnel arrests with no beat
 
@@ -93,12 +97,7 @@ Each map SHALL state that the boundaries are one supplied snapshot with no dates
 
 ### Requirement: Beat count checks
 
-The site build SHALL stop with an error when a beat count is below 1, when the `bucket` of an `arrest_beat` row is the ID of no `police_beat` row, or when that `police_beat` row has no Polygon or MultiPolygon geometry. Each error SHALL name its row: the beat code, or the `bucket` when no `police_beat` row is found. The site SHALL NOT require the beat counts to add up to the scope's `arrest_count` in `site_arrest_coverage`: a booking counts once in each beat any of its incidents has, and a booking with no beat is in no row.
-
-#### Scenario: Counts do not add up to the total
-
-- **WHEN** the beat counts of a scope sum to more or less than the scope's `arrest_count`
-- **THEN** the site build does not stop, and the map shows the rows as stored
+The site build SHALL stop with an error when a beat count is below 1, when the `bucket` of an `arrest_beat` row is the ID of no `police_beat` row, or when that `police_beat` row has no Polygon or MultiPolygon geometry. Each error SHALL name its row: the beat code, or the `bucket` when no `police_beat` row is found.
 
 #### Scenario: Zero count
 
@@ -114,6 +113,15 @@ The site build SHALL stop with an error when a beat count is below 1, when the `
 
 - **WHEN** the `police_beat` row of an `arrest_beat` row has no Polygon or MultiPolygon geometry
 - **THEN** the site build stops with the error `Invalid arrest beat boundary {code}`, which names the beat code
+
+### Requirement: Beat counts and the scope's total
+
+The site SHALL NOT require the beat counts to add up to the scope's `arrest_count` in `site_arrest_coverage`: a booking counts once in each beat any of its incidents has, and a booking with no beat is in no row.
+
+#### Scenario: Counts do not add up to the total
+
+- **WHEN** the beat counts of a scope sum to more or less than the scope's `arrest_count`
+- **THEN** the site build does not stop, and the map shows the rows as stored
 
 ### Requirement: Personnel map scope
 
