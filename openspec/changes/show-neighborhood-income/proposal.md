@@ -100,14 +100,16 @@ For the owner to read.
 
 Task names are the bold names in tasks.md.
 
-- Fully specified, and buildable once intake PR #107 is on intake `main` (**Intake rows**): **Income table** (the rows, Count, Percentage, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is built on that branch), **Source line** (`site_arrest_coverage.source_namespace` is built on that branch; **Intake additions** is done), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored.
+- Fully specified, and buildable once intake PR #107 is on intake `main` (**Intake rows**): **Income table** (the rows, Count, Percentage, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is built on that branch), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored.
 - Waiting on the agency's count for each band in the assignment's months, which intake has not built (intake `import-arrest-records` open question 3): **Share column**, **Zero denominator**, **Different totals** and **Comparison months**.
-- Waiting on the owner: nothing.
+- Waiting with the commit of map-arrests-by-beat tasks 3.1, 3.2 and 3.11: **Source line** (`site_arrest_coverage.source_namespace` is built on that branch; **Intake additions** is done). That commit waits on the charge tables (map-arrests-by-beat design.md "Charge tables") and on its "Open questions", item 6.
+- Waiting on the owner (map-arrests-by-beat design.md "Open questions"): the popover ID of **Share column** (item 6, `profile.id`); and the order of the income table and the beat map in an assignment's arrest section (item 8), for whichever of the two is built second.
+- Waiting on intake supplying a standard charge name for each charge code: the charge tables' text in **Delta coordination**.
 - **Real data check**, **Delta coordination** and **Full validate** wait on all of the above.
 
 ## Open Questions
 
-None remain on 2026-12-28. The question about the first sentence of the Share of agency arrests explanation is answered under "Answered on 2026-12-28", item 3.
+None of this change's own remain on 2026-12-28. The question about the first sentence of the Share of agency arrests explanation is answered under "Answered on 2026-12-28", item 3. Two open questions of map-arrests-by-beat (its design.md "Open questions") touch this change: item 6 (`profile.id`, which the **Share column** popover ID uses) and item 8 (the order of the income table and the beat map; example: an officer with count tables, an income table, a beat map and both sentences).
 
 ## Alternatives Considered
 
@@ -139,4 +141,4 @@ None remain on 2026-12-28. The question about the first sentence of the Share of
 
 ## Coordination with map-arrests-by-beat
 
-Only this change's delta modifies the arrest-records requirement "Personnel profiles preserve current import count units"; the delta of map-arrests-by-beat modifies only "Agency arrest display is deferred". This change's delta includes the beat-map scenario (`arrest_beat` rows as named count maps, capability `arrest-beat-maps`) and the income and hidden-table detail. Archive map-arrests-by-beat first, then this change, so the capability `arrest-beat-maps` exists when this delta's text names it. The part of the requirement that reads the count tables from `site_arrest_breakdown` is built by map-arrests-by-beat task 3.11, in one commit with its task 3.2 and this change's **Source line** task. Whether the offense tables show `charge_code` rows waits on the owner (map-arrests-by-beat design.md "Open questions", item 7).
+Only this change's delta modifies the arrest-records requirement "Personnel profiles preserve current import count units"; the delta of map-arrests-by-beat modifies only "Agency arrest display is deferred". This change's delta includes the beat-map scenario (`arrest_beat` rows as named count maps, capability `arrest-beat-maps`) and the income and hidden-table detail. Archive map-arrests-by-beat first, then this change, so the capability `arrest-beat-maps` exists when this delta's text names it. The part of the requirement that reads the count tables from `site_arrest_breakdown` is built by map-arrests-by-beat task 3.11, in one commit with its task 3.2 and this change's **Source line** task. The tables of charges by offense wait on intake supplying a standard charge name for each charge code (owner direction, 2026-12-28; map-arrests-by-beat design.md "Charge tables"), and this delta names no `charge_code` table.

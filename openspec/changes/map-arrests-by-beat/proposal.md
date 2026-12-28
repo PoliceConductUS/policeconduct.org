@@ -57,7 +57,7 @@ A personnel map shows one `agency_personnel` row's counts (one agency assignment
 
 ## Impact
 
-Website data loaders, the map component, the personnel arrest section, the Arrests card and the agency page. The website reads the intake views and tables above instead of `arrest_profile` and `agency_arrest_profile`; design.md "Arrest values the pages read" names the source of every value those places render, and tasks.md 3.2 and 3.11 make the change. Three values have no source in the views and wait on the owner (design.md "Open questions", items 7 to 9). No new tables, IDs or dependencies in the website.
+Website data loaders, the map component, the personnel arrest section, the Arrests card and the agency page. The website reads the intake views and tables above instead of `arrest_profile` and `agency_arrest_profile`; design.md "Arrest values the pages read" names the source of every value those places render, and tasks.md 3.2 and 3.11 make the change. The tables of charges by offense have no source in the views and wait on intake supplying a standard charge name for each charge code (design.md "Charge tables"). The `data-arrest-profile-id` attribute has no source and waits on the owner, as does the sentence about unknown groups (design.md "Open questions", items 6 and 7). No new tables, IDs or dependencies in the website.
 
 Ownership: intake owns the arrest tables, views, beat placement and annotations in the intake change `import-arrest-records`. The intake change folder `openspec/changes/map-arrests-by-beat/` held the old JSON boundary contract (`breakdowns.arrest_beat_boundaries`), which `import-arrest-records` replaces (tasks.md 2.2). This folder owns the website maps.
 

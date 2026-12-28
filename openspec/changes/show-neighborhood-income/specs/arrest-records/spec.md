@@ -2,7 +2,7 @@
 
 ### Requirement: Personnel profiles preserve current import count units
 
-Personnel arrest sections SHALL render the `site_arrest_breakdown` dimensions `year`, `month`, `iso_week`, and `day_of_week` as count tables, and `hour`, `source_district`, `charge_code`, and `charge_level` when the scope has rows in them. `charge_code` and `charge_level` SHALL show `arrest_count`, `charge_row_count`, and `distinct_charge_record_count`. The display SHALL show the rows as stored and SHALL NOT add a row for a missing value.
+Personnel arrest sections SHALL render the `site_arrest_breakdown` dimensions `year`, `month`, `iso_week`, and `day_of_week` as count tables, and `hour`, `source_district`, and `charge_level` when the scope has rows in them. `charge_level` SHALL show `arrest_count`, `charge_row_count`, and `distinct_charge_record_count`. The display SHALL show the rows as stored and SHALL NOT add a row for a missing value.
 
 #### Scenario: Imported charges have repeated rows
 
