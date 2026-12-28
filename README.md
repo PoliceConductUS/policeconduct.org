@@ -52,7 +52,7 @@ data-mutation chain (intake ADR 0033). The legacy `seed.sql` is kept only as a
 record of the old website data.
 
 To populate or repopulate the database, run these from the **intake** repository
-root (they need `INTAKE_WORKSPACE`, set by intake's `mise.toml` / `.env`):
+root (they need `INTAKE_WORKSPACE`, set in intake's `.env`):
 
 ```bash
 npm run cli -- data status            # applied vs pending chain entries
