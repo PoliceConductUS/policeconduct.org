@@ -1,17 +1,17 @@
 # Arrest beat maps implementation plan
 
 - **Goal:** Named beat maps on personnel and agency pages only.
-- **Architecture:** Intake stores arrest records, official beat polygons (`police_beat`) and the count views `site_arrest_coverage` and `site_arrest_breakdown` (intake change `import-arrest-records`). The site reads the agency scope for agency maps and one `agency_personnel` scope per personnel map, joins each beat row to its `police_beat` row through the recorded beat reference, and renders one map component with persistent labels and a count list readable without JavaScript. See `design.md`.
+- **Architecture:** Intake stores arrest records, official beat polygons (`police_beat`) and the count views `site_arrest_coverage` and `site_arrest_breakdown` (intake change `import-arrest-records`). The site reads the agency scope for agency maps and one `agency_personnel` scope per personnel map, joins each `arrest_beat` row to its `police_beat` row by the row's `bucket` (`police_beat.id`), and renders one map component with persistent labels and a count list readable without JavaScript. See `design.md`.
 - **Tech Stack:** TypeScript, Astro, existing Leaflet, PostgreSQL.
 - **Spec:** specs/arrest-beat-maps/spec.md, specs/arrest-records/spec.md
 
 ## Global constraints
 
-The website build reads arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat` and the arrest annotations (intake `import-arrest-records` D7); publishing any other arrest-record field needs its own OpenSpec change. No new dependencies and no fallback values for missing data. The site follows recorded relationships only; no matching by source, months, names or codes, and no new arrest foreign key column. Keep not-mapped arrests in the totals. No maps on city, county, state or federal pages. No `data reset` or `supabase db reset` of the shared database without the check in tasks.md 4.1. No basemap: the map draws polygons on a plain background because pages make no calls to other sites.
+The website build reads arrest data only through `site_arrest_coverage`, `site_arrest_breakdown`, `police_beat` and the arrest annotations (intake `import-arrest-records` D7); publishing any other arrest-record field needs its own OpenSpec change. No new dependencies and no fallback values for missing data. The site follows recorded relationships only; no matching by source, months, names or codes, and no new arrest foreign key column. Show the rows the database has: no row for arrests with no beat, no total computed by the site, and no check that beat counts add up to the scope's total (owner, 2026-12-26: "missing data is skipped and an annotation is added"; owner, 2026-12-27: "Once in each beat"). The open questions in design.md are decided by the owner before their tasks are built. No maps on city, county, state or federal pages. No `data reset` or `supabase db reset` of the shared database without the check in tasks.md 4.1. No basemap: the map draws polygons on a plain background because pages make no calls to other sites.
 
 ## Review focus
 
-Missing boundaries; numeric beat names; multi-person bookings; unmapped arrests; inactive beats with arrests; no-JavaScript/mobile rendering.
+Missing boundaries; numeric beat names; bookings with several officers (only the arresting officer's scope counts); bookings in two beats; arrests with no beat (no row; the agency annotation); inactive beats with arrests; no-JavaScript/mobile rendering.
 
 ## Files
 
@@ -21,7 +21,7 @@ Website (this repository):
 - Modify `src/lib/data/arrest-profiles.ts`, `src/components/PersonnelArrestProfiles.astro`, `src/pages/personnel/[slug]/index.astro`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/index.astro`, `tests/e2e/agency-arrest-profiles.spec.ts`, `tests/e2e/personnel-arrest-profiles.spec.ts`. Follow-up tasks also modify `src/components/EGM.md`, `src/lib/data/EGM.md`, `src/pages/personnel/[slug]/_EGM.md`, `src/pages/[category]/[administrativeArea]/[place]/[agencySlug]/_EGM.md` and `scripts/validate-schema-contract.mjs`.
 - Modify `openspec/specs/arrest-records/spec.md` (restore, see tasks.md 3.6).
 
-Intake (intake repo, change `import-arrest-records`; see tasks.md section 2): the arrest tables and views, `police_beat`, beat placement in `sources/gov/irvingtx/arrests/enrichment.ts`, the agency annotation, and the transform test.
+Intake (intake repo, change `import-arrest-records`; see tasks.md section 2): the arrest tables and views, `police_beat`, beat placement in `sources/gov/irvingtx/arrests/enrichment.ts`, the agency annotation, and the view tests. Built on the intake branch `owner-list-fixes` (intake PR #107, not merged on 2026-12-27).
 
 ## Tasks
 

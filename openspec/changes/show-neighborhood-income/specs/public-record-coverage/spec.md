@@ -17,14 +17,14 @@ The site SHALL account for every public table in a coverage audit and expose use
 
 #### Scenario: Agency has an imported arrest profile
 
-- **WHEN** an agency has an `agency_arrest_profile` linked by `agency_id`
-- **THEN** its canonical agency page does not display arrest profiles while the agency presentation is deferred
-- **AND** imported agency profiles remain available in the data layer and personnel arrest profiles remain visible on personnel pages
+- **WHEN** an agency has an agency row in `site_arrest_coverage`
+- **THEN** its canonical agency page does not display the arrest breakdowns while the agency presentation is deferred
+- **AND** the agency's counts remain available in the data layer and personnel arrest sections remain visible on personnel pages
 
 #### Scenario: Personnel has arrest profiles
 
-- **WHEN** arrest profiles are linked to a person's agency assignments
-- **THEN** the personnel page renders each profile's agency, source, covered months, recorded total, and the public breakdowns listed in the arrest-records capability
+- **WHEN** a person's agency assignments have rows in `site_arrest_coverage`
+- **THEN** the personnel page renders each assignment's agency, covered months, recorded total, and the public breakdowns listed in the arrest-records capability
 - **AND** counts have shares using their respective arrest, charge-row, or distinct reported charge-record totals; district codes retain source meaning; and no causal claim is made
 
 #### Scenario: Stored optional public facts exist

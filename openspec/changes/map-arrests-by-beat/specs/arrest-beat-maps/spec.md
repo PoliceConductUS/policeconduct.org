@@ -2,31 +2,36 @@
 
 ### Requirement: Named count maps
 
-Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts and the period SHALL come from the views `site_arrest_coverage` and `site_arrest_breakdown`, and boundaries from `police_beat`, as defined by the intake requirements in capability `arrest-records` (intake change `import-arrest-records`). Each map SHALL provide its recorded period and the count of arrests not mapped to a patrol beat. The count list SHALL remain available without JavaScript.
+Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat` (intake change `import-arrest-records`). A map SHALL show its recorded period and the rows the database has, with no row, count or label for arrests with no beat and no count or total computed by the site. The count list SHALL remain available without JavaScript.
 
-#### Scenario: Missing location
+#### Scenario: Arrest with no beat
 
-- **WHEN** an arrest cannot be assigned to a patrol beat
-- **THEN** it remains in the total and is shown as the not-mapped count next to the total and in the count list
+- **WHEN** no incident of an arrest is placed in a patrol beat
+- **THEN** the arrest is in no beat row, and the map and the count list show no row for it
+
+#### Scenario: Booking in two beats
+
+- **WHEN** a booking has one incident in one beat and another incident in a second beat
+- **THEN** each of the two beats shows a count that includes that booking, as `site_arrest_breakdown` stores it
 
 #### Scenario: Annotation for arrests with no beat
 
 - **WHEN** intake records an active annotation whose subject is the agency because some of its arrests have no beat, and the agency has a page
-- **THEN** the agency page shows that annotation through `RecordDataNotes`, with the message stored for its message code
+- **THEN** the agency page shows that annotation through `RecordDataNotes`, with the message stored on the annotation
 
 #### Scenario: No beat data
 
-- **WHEN** a scope has no arrest-beat rows in `site_arrest_breakdown`
+- **WHEN** a scope has no `arrest_beat` rows in `site_arrest_breakdown`
 - **THEN** no beat map is shown for that scope
 
 #### Scenario: JavaScript off
 
 - **WHEN** a visitor opens the page with JavaScript off
-- **THEN** the visitor can open the count list and see every drawn beat with its count, the not-mapped count and the total, and sees no empty map box and no drag or zoom instructions
+- **THEN** the visitor can open the count list and see every drawn beat with its count, and sees no empty map box and no drag or zoom instructions
 
 ### Requirement: Beats drawn
 
-A map SHALL draw exactly the beats in its scope's `site_arrest_breakdown` arrest-beat rows, whether the city marks the beat active or inactive. A grouped view has no row for a beat with no arrests.
+A map SHALL draw exactly the beats in its scope's `arrest_beat` rows of `site_arrest_breakdown`, whether the city marks the beat active or inactive. A grouped view has no row for a beat with no arrests.
 
 #### Scenario: Beat with no arrests
 
@@ -37,11 +42,6 @@ A map SHALL draw exactly the beats in its scope's `site_arrest_breakdown` arrest
 
 - **WHEN** the city marks a beat inactive and the map's scope has arrests in that beat
 - **THEN** the map draws that beat with its name and count
-
-#### Scenario: Every arrest is not mapped
-
-- **WHEN** a scope has arrest-beat rows and every arrest is in the row for arrests with no beat
-- **THEN** the panel shows the total and the not-mapped count, the count list shows Not mapped and Total, and no map box is shown
 
 ### Requirement: Map wording
 
@@ -59,49 +59,49 @@ Each map SHALL state that the boundaries are one supplied snapshot with no dates
 
 ### Requirement: Beat count checks
 
-The beat counts plus the not-mapped count SHALL add up to the scope's distinct bookings in `site_arrest_coverage`. The site build SHALL stop with an error when they do not, when a beat count is below 1, or when an arrest-beat row has no `police_beat` row with a Polygon or MultiPolygon geometry.
+The site build SHALL stop with an error when a beat count is below 1, or when an `arrest_beat` row names no `police_beat` row with a Polygon or MultiPolygon geometry. The site SHALL NOT require the beat counts to add up to the scope's `arrest_count` in `site_arrest_coverage`: a booking counts once in each beat any of its incidents has, and a booking with no beat is in no row.
 
-#### Scenario: Counts do not add up
+#### Scenario: Counts do not add up to the total
 
-- **WHEN** the beat counts plus the not-mapped count differ from the scope's distinct bookings
-- **THEN** the site build stops with an error
+- **WHEN** the beat counts of a scope sum to more or less than the scope's `arrest_count`
+- **THEN** the site build does not stop, and the map shows the rows as stored
 
 #### Scenario: Zero count
 
-- **WHEN** an arrest-beat row has a count below 1
+- **WHEN** an `arrest_beat` row has a count below 1
 - **THEN** the site build stops with an error that names the beat code
 
 #### Scenario: Missing boundary
 
-- **WHEN** an arrest-beat row names no `police_beat` row, or that row has no Polygon or MultiPolygon geometry
+- **WHEN** the `bucket` of an `arrest_beat` row is the ID of no `police_beat` row, or that row has no Polygon or MultiPolygon geometry
 - **THEN** the site build stops with an error that names the breakdown row
 
 ### Requirement: Personnel map scope
 
-A personnel map SHALL show the counts of one `agency_personnel` row from the personnel scope of `site_arrest_coverage` and `site_arrest_breakdown`, with the boundaries of the `police_beat` rows those beat rows name. The site SHALL NOT match records by source, months, names, codes or any other value.
+A personnel map SHALL show the counts of one `agency_personnel` row from the personnel scope of `site_arrest_coverage` and `site_arrest_breakdown`, with the boundaries of the `police_beat` rows those beat rows name. That scope counts the bookings linked to the `agency_personnel` row with the role `arresting`. The site SHALL NOT match records by source, months, names, codes or any other value.
 
 #### Scenario: Assignment with arrests
 
-- **WHEN** a person has an `agency_personnel` row with arrest-beat rows in `site_arrest_breakdown`
+- **WHEN** a person has an `agency_personnel` row with `arrest_beat` rows in `site_arrest_breakdown`
 - **THEN** the personnel page shows a map for that assignment with its own counts and the `police_beat` boundaries those rows name
 
 #### Scenario: Assignment without arrests
 
-- **WHEN** a person's `agency_personnel` row has no arrest-beat rows
+- **WHEN** a person's `agency_personnel` row has no `arrest_beat` rows
 - **THEN** the personnel page shows no beat map for that assignment
 
 ### Requirement: Agency totals and scope
 
-Agency maps SHALL use the agency scope of `site_arrest_coverage` and `site_arrest_breakdown`, which counts every booking of the agency once, never the sum of personnel counts. Maps SHALL appear only on personnel and agency pages.
+Agency maps SHALL use the agency scope of `site_arrest_coverage` and `site_arrest_breakdown`, which counts every booking of the agency and is never the sum of personnel counts. Maps SHALL appear only on personnel and agency pages.
 
-#### Scenario: Multi-person booking
+#### Scenario: Booking with several officers
 
-- **WHEN** multiple personnel are linked to a booking
-- **THEN** the agency map counts that booking once
+- **WHEN** a booking is linked to an arresting officer and to other personnel in other roles
+- **THEN** the agency map counts that booking once in each of its beats, and only the arresting officer's personnel map counts it
 
 #### Scenario: Booking with no identified officer
 
-- **WHEN** a booking has no `arrest_agency_personnel` row
+- **WHEN** a booking has no `arrest_agency_personnel` row with the role `arresting`
 - **THEN** the agency map counts it and no personnel map counts it
 
 #### Scenario: Geographic page

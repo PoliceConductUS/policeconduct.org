@@ -2,23 +2,37 @@
 
 ### Requirement: Neighborhood income distribution table
 
-When an agency assignment has stored income rows, the personnel arrest display SHALL show its stored rows in stored order, with the columns Estimated household income, Count, Percentage, and Share of agency arrests, plus a Total row. The display SHALL NOT count, filter, or label rows itself. A stored row without its label or counts, or stored rows without an agency total, SHALL fail the build.
+When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the personnel arrest display SHALL show one row for each, ordered by `household_income_band.lower_limit`, with the columns Estimated household income, Count, and Share of agency arrests. It SHALL NOT count, filter, or label rows itself, and SHALL NOT add a row or a total for arrests with no income band. A row without its label, count or agency count SHALL fail the build.
 
 #### Scenario: Income ranges
 
-- **WHEN** an agency assignment has stored income rows
-- **THEN** its rows are the stored rows in stored order, with their stored labels, then a Total row
+- **WHEN** an agency assignment has `income_band` rows
+- **THEN** the table shows one row for each, with the stored `household_income_band.label` and the stored `arrest_count`
 
 #### Scenario: No income rows stored
 
-- **WHEN** an agency assignment has no stored income rows
+- **WHEN** an agency assignment has no `income_band` rows
 - **THEN** no income table is shown for it
+
+#### Scenario: Arrest with no income band
+
+- **WHEN** an arrest has no home census tract, or its tract has no income estimate
+- **THEN** it is in no row, and the table shows no Unknown row or other row for it
+
+#### Scenario: Booking in two income bands
+
+- **WHEN** a booking has incidents whose home tracts are in two income bands
+- **THEN** each of the two rows shows a count that includes that booking, as `site_arrest_breakdown` stores it
+
+#### Scenario: Rows do not add up to the total
+
+- **WHEN** the counts of an assignment's `income_band` rows sum to more or less than its `arrest_count` in `site_arrest_coverage`
+- **THEN** the build does not stop, and the table shows the rows as stored
 
 #### Scenario: Same-range comparison
 
-- **WHEN** a personnel member has 100 arrests in a range out of 370 total and the row's stored agency count is 2500
-- **THEN** Count is 100, Percentage is 27.0%, and Share of agency arrests is 4.0%
-- **AND** Percentage divides by all arrests of the agency assignment, including Unknown and No recorded date
+- **WHEN** a personnel member has 100 arrests in a range and the row's stored agency count is 2500
+- **THEN** Count is 100 and Share of agency arrests is 4.0%
 - **AND** Share of agency arrests divides by the row's stored agency count
 
 #### Scenario: Zero agency denominator
@@ -26,59 +40,41 @@ When an agency assignment has stored income rows, the personnel arrest display S
 - **WHEN** the stored agency count in a row is 0
 - **THEN** Share of agency arrests displays `--`, not a percentage
 
-#### Scenario: Unknown income
-
-- **WHEN** the stored rows include an Unknown row
-- **THEN** it shows its stored count, and that count is part of the total denominator
-- **AND** the page does not show why the income could not be determined
-
-#### Scenario: Arrests with no recorded date
-
-- **WHEN** the stored rows include a No recorded date row
-- **THEN** it shows its stored count, and its Share of agency arrests divides that count by the row's stored agency count
-
-#### Scenario: Assignment with only undated arrests
-
-- **WHEN** every arrest of an agency assignment has no recorded date
-- **THEN** the table shows the stored rows (intake supplies 0 in every range and Unknown, and all arrests in No recorded date)
-- **AND** the header and the note show the stored first and last month as stored
-
 #### Scenario: Agency annotations
 
 - **WHEN** the agency has annotations recorded for it
-- **THEN** its agency page shows them
-
-#### Scenario: Total row
-
-- **WHEN** an agency assignment has stored income rows
-- **THEN** the Total row shows Count equal to all arrests of the agency assignment and Percentage 100.0%
-- **AND** its Share of agency arrests divides that Count by the stored agency total (the agency's arrests in the recorded months plus all of its arrests with no recorded date), and shows `--` when it is 0
+- **THEN** its agency page shows them as stored
 
 #### Scenario: Invalid income rows
 
-- **WHEN** a stored row lacks its label or counts, or stored rows have no agency total
+- **WHEN** an `income_band` row has no `household_income_band` label, no numeric count or no numeric agency count
 - **THEN** the build fails with an error that names the agency assignment's arrest scope
 
 #### Scenario: Share of agency arrests explanation
 
 - **WHEN** the table is displayed
 - **THEN** the Share of agency arrests header has an info button that a visitor can open by mouse, touch, or keyboard
-- **AND** the button has an accessible name and shows this short explanation: "Recorded arrests linked to this agency assignment, as a share of the agency's arrests in the same row. For rows with a date, only agency arrests in the same months count. This uses a different total than Percentage, so do not compare the two columns."
+- **AND** the button has an accessible name and shows a short explanation that the column is the recorded arrests linked to this agency assignment as a share of the agency's arrests in the same row and the same months
 
 #### Scenario: Public explanation
 
 - **WHEN** the table is displayed
-- **THEN** its note explains that income is a neighborhood household estimate rather than personal income, defines Percentage, Share of agency arrests, and the Total row, says that the two percentage columns divide by different totals, and names the comparison months as stored
+- **THEN** its note explains that income is a neighborhood household estimate rather than personal income, defines Share of agency arrests, and names the comparison months as stored
 - **AND** it says `--` means the agency has no recorded arrests in that row
 
 ### Requirement: Income rows and agency comparison come from stored data
 
-Income rows, their labels and their counts, including the agency counts and the agency total, SHALL come from stored data that intake supplies. The site SHALL NOT match records by source or months, count arrests, or filter by month.
+Income rows, their labels and their counts SHALL come from `site_arrest_breakdown` and `household_income_band`, which intake supplies. The agency count of each row SHALL come from stored data that intake supplies. The site SHALL join a row to its band by the band ID in `bucket`. The site SHALL NOT match records by source, months, codes or labels, count arrests, compute a missing-data row or a total, or filter by month.
 
 #### Scenario: Stored labels
 
 - **WHEN** intake supplies the income rows for an agency assignment
-- **THEN** the table shows those labels in stored order, and the site adds no labels of its own
+- **THEN** the table shows the `household_income_band.label` of each row, and the site adds no labels of its own
+
+#### Scenario: Stored counts
+
+- **WHEN** a row has an `arrest_count`
+- **THEN** Count shows that number, and the site computes no count of its own
 
 #### Scenario: Stored agency counts
 
