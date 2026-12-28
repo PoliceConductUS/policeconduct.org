@@ -23,7 +23,6 @@ const dimensions = [
     "distinct_charge_records_by_level",
     "Distinct reported charge records by level",
   ],
-  ["by_source_district", "District source codes"],
 ] as const;
 const collator = new Intl.Collator("en", { numeric: true });
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -88,9 +87,9 @@ const rowsFor = (
           entries within a booking, not a count of separate legal charges.
         </p>
         <p>
-          Source wording and unknown groups are kept as recorded. District codes
-          are source codes. Arrest-location beats use supplied polygons without
-          historical boundary dates.
+          Source wording and unknown groups are kept as recorded.
+          Arrest-location beats use supplied polygons without historical
+          boundary dates.
         </p>
         {dimensions
           .filter(

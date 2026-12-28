@@ -26,7 +26,7 @@ The site SHALL account for every public table in a coverage audit and expose use
 - **WHEN** a person's agency assignments have rows in `site_arrest_coverage`
 - **THEN** the personnel page renders each assignment's agency, covered months, recorded total, and the public breakdowns listed in the arrest-records capability
 - **AND** each assignment's arrest section has the line "Source: " followed by the scope's `site_arrest_coverage.source_namespace` as stored, with no date
-- **AND** counts have shares using their respective arrest, charge-row, or distinct reported charge-record totals; district codes retain source meaning; and no causal claim is made
+- **AND** counts have shares using their respective arrest, charge-row, or distinct reported charge-record totals; and no causal claim is made
 
 #### Scenario: Stored optional public facts exist
 

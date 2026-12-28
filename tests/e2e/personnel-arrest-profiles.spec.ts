@@ -120,12 +120,18 @@ test("personnel page displays every recorded arrest row and share", async ({
     "Arrest-location beats use supplied polygons without historical boundary dates.",
   );
   await expect(section).not.toContainText("Residential tracts");
+  // The district table is removed until Irving PD says what `District` means.
+  await expect(
+    section.locator('table[data-breakdown="by_source_district"]'),
+  ).toHaveCount(0);
+  await expect(section).not.toContainText("District");
   for (const [key, buckets] of Object.entries(row.breakdowns).filter(
     ([key]) =>
       key !== "cells" &&
       key !== "residential_income_by_tract" &&
       key !== "by_arrest_beat" &&
       key !== "by_income_status" &&
+      key !== "by_source_district" &&
       key !== "by_beat_status" &&
       key !== "by_residential_tract",
   )) {
@@ -293,7 +299,7 @@ test("mobile arrest tables show every column without horizontal scrolling", asyn
       details.forEach((detail) => detail.setAttribute("open", "")),
     );
   const tables = section.locator("table");
-  expect(await tables.count()).toBe(12);
+  expect(await tables.count()).toBe(11);
   for (const table of await tables.all()) {
     const size = await table.evaluate((element) => {
       const container = element.parentElement!;
@@ -365,6 +371,7 @@ test("every live arrest profile renders exactly its stored breakdowns and bucket
               key !== "residential_income_by_tract" &&
               key !== "by_arrest_beat" &&
               key !== "by_income_status" &&
+              key !== "by_source_district" &&
               key !== "by_beat_status" &&
               key !== "by_residential_tract",
           )
@@ -376,6 +383,7 @@ test("every live arrest profile renders exactly its stored breakdowns and bucket
           key !== "residential_income_by_tract" &&
           key !== "by_arrest_beat" &&
           key !== "by_income_status" &&
+          key !== "by_source_district" &&
           key !== "by_beat_status" &&
           key !== "by_residential_tract",
       )) {
