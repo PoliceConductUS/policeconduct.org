@@ -2,12 +2,17 @@
 
 ### Requirement: Neighborhood income distribution table
 
-When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the personnel arrest display SHALL show one row for each, ordered by `household_income_band.lower_limit`, with the columns Estimated household income, Count, and Share of agency arrests. It SHALL NOT count, filter, or label rows itself, and SHALL NOT add a row or a total for arrests with no income band. A row without its label, count or agency count SHALL fail the build.
+When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the personnel arrest display SHALL show one row for each, ordered by `household_income_band.lower_limit`, with the columns Estimated household income, Count, Percentage, and Share of agency arrests. The table SHALL have no Total row. It SHALL NOT count, filter, or label rows itself, and SHALL NOT add a row for arrests with no income band. A row without its label, count or agency count SHALL fail the build.
 
 #### Scenario: Income ranges
 
 - **WHEN** an agency assignment has `income_band` rows
 - **THEN** the table shows one row for each, with the stored `household_income_band.label` and the stored `arrest_count`
+
+#### Scenario: No Total row
+
+- **WHEN** the table is displayed
+- **THEN** it shows the stored income rows only, with no Total row
 
 #### Scenario: No income rows stored
 
@@ -54,13 +59,33 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 
 - **WHEN** the table is displayed
 - **THEN** the Share of agency arrests header has an info button that a visitor can open by mouse, touch, or keyboard
-- **AND** the button has an accessible name and shows a short explanation that the column is the recorded arrests linked to this agency assignment as a share of the agency's arrests in the same row and the same months
+- **AND** the button has an accessible name and shows a short explanation that the column is the recorded arrests linked to this agency assignment as a share of the agency's arrests in the same row, and that only agency arrests in the same months count
 
 #### Scenario: Public explanation
 
 - **WHEN** the table is displayed
 - **THEN** its note explains that income is a neighborhood household estimate rather than personal income, defines Share of agency arrests, and names the comparison months as stored
 - **AND** it says `--` means the agency has no recorded arrests in that row
+
+### Requirement: Percentage and arrests with no neighborhood income
+
+Percentage SHALL be the row's `arrest_count` divided by the scope's `arrest_count` in `site_arrest_coverage`; the site computes neither count. When the per-scope count of arrests with no neighborhood income on `site_arrest_coverage` is above zero, the page SHALL say how many of the assignment's arrests have no neighborhood income.
+
+#### Scenario: Percentage of all arrests
+
+- **WHEN** a row's `arrest_count` is 16248 and the scope's `arrest_count` in `site_arrest_coverage` is 41211
+- **THEN** Percentage is 39.4%
+- **AND** the Percentage column is not required to add up to 100%
+
+#### Scenario: Arrests with no neighborhood income
+
+- **WHEN** the per-scope count of arrests with no neighborhood income on `site_arrest_coverage` is 12 for an agency assignment that has an income table
+- **THEN** the page shows "No neighborhood income is recorded for 12 of this officer's arrests." under the table
+
+#### Scenario: Every arrest has a neighborhood income
+
+- **WHEN** that stored count is 0
+- **THEN** the page shows no sentence about arrests with no neighborhood income
 
 ### Requirement: Income rows and agency comparison come from stored data
 

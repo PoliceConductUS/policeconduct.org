@@ -2,12 +2,17 @@
 
 ### Requirement: Named count maps
 
-Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat`. A map SHALL show its recorded period and the rows the database has, with no row for arrests with no beat and no count or total computed by the site. The count list SHALL remain available without JavaScript.
+Personnel and agency pages SHALL display patrol polygons labeled with beat name and arrest count. Counts SHALL come from the `arrest_beat` rows of `site_arrest_breakdown`, the period from `site_arrest_coverage`, and boundaries from `police_beat`. A map SHALL show its recorded period and the rows the database has, with no row for arrests with no beat, no total line, and no count computed by the site. The count list SHALL remain available without JavaScript.
 
 #### Scenario: Arrest with no beat
 
 - **WHEN** no incident of an arrest is placed in a patrol beat
 - **THEN** the arrest is in no beat row, and the map and the count list show no row for it
+
+#### Scenario: No total line
+
+- **WHEN** a map and its count list are shown
+- **THEN** the list shows each beat and its count, and neither the map nor the list shows a total
 
 #### Scenario: Booking in two beats
 
@@ -29,6 +34,20 @@ Personnel and agency pages SHALL display patrol polygons labeled with beat name 
 - **WHEN** a visitor opens the page with JavaScript off
 - **THEN** the visitor can open the count list and see every drawn beat with its count, and sees no empty map box and no drag or zoom instructions
 
+### Requirement: Personnel arrests with no beat
+
+A personnel map SHALL say how many of its scope's arrests have no beat when the per-scope count of arrests with no beat on `site_arrest_coverage` is above zero. The site SHALL NOT compute that count.
+
+#### Scenario: Personnel arrests with no beat
+
+- **WHEN** the per-scope count of arrests with no beat on `site_arrest_coverage` is 165 for the `agency_personnel` scope of a personnel map
+- **THEN** the map shows "No police beat is recorded for 165 of this officer's arrests." under its count list, with JavaScript on and off
+
+#### Scenario: Every personnel arrest has a beat
+
+- **WHEN** that stored count is 0
+- **THEN** the personnel map shows no sentence about arrests with no beat
+
 ### Requirement: Beats drawn
 
 A map SHALL draw exactly the beats in its scope's `arrest_beat` rows of `site_arrest_breakdown`, whether the city marks the beat active or inactive. A grouped view has no row for a beat with no arrests.
@@ -45,12 +64,12 @@ A map SHALL draw exactly the beats in its scope's `arrest_beat` rows of `site_ar
 
 ### Requirement: Map wording
 
-Each map SHALL state that the boundaries are one supplied snapshot with no dates. Personnel maps SHALL describe their counts as recorded arrests linked to the agency assignment. Beat names SHALL be shown as stored in `police_beat.name`.
+Each map SHALL state that the boundaries are one supplied snapshot with no dates. Personnel maps SHALL have the caption "Arrests where this officer was the arresting officer". Beat names SHALL be shown as stored in `police_beat.name`.
 
 #### Scenario: Personnel map caption
 
 - **WHEN** a visitor opens a personnel page with a beat map
-- **THEN** the map describes its counts as recorded arrests linked to this agency assignment and states that the boundaries are one snapshot with no dates
+- **THEN** the map's caption is "Arrests where this officer was the arresting officer", and the map states that the boundaries are one snapshot with no dates
 
 #### Scenario: Agency map caption
 

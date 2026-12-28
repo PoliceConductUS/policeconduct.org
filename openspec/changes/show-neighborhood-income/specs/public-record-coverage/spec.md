@@ -24,7 +24,7 @@ The site SHALL account for every public table in a coverage audit and expose use
 #### Scenario: Personnel has arrest profiles
 
 - **WHEN** a person's agency assignments have rows in `site_arrest_coverage`
-- **THEN** the personnel page renders each assignment's agency, covered months, recorded total, and the public breakdowns listed in the arrest-records capability
+- **THEN** the personnel page renders each assignment's agency, the source stored for its arrests, covered months, recorded total, and the public breakdowns listed in the arrest-records capability
 - **AND** counts have shares using their respective arrest, charge-row, or distinct reported charge-record totals; district codes retain source meaning; and no causal claim is made
 
 #### Scenario: Stored optional public facts exist

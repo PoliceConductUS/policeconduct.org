@@ -6,7 +6,7 @@ Visitors need geographic context for arrest beat codes.
 
 ## What Changes
 
-Show city-published patrol beat boundaries (the city's two patrol battalions, coded PD1 and PD2), labeled with beat names and arrest counts, on personnel and agency pages only. Agency maps use the agency's own arrest counts, never sums of personnel counts. A booking counts once in each beat any of its incidents is in, and once in the scope's total (owner, 2026-12-27: "Once in each beat"). An arrest with no beat is in no beat row; it stays in the scope's total, and the agency's annotation gives the number (owner, 2026-12-26: "missing data is skipped and an annotation is added"). Maps on city, county, state and federal pages are not part of this change.
+Show city-published patrol beat boundaries (the city's two patrol battalions, coded PD1 and PD2), labeled with beat names and arrest counts, on personnel and agency pages only. Agency maps use the agency's own arrest counts, never sums of personnel counts. A booking counts once in each beat any of its incidents is in, and once in the scope's total (owner, 2026-12-27: "Once in each beat"). An arrest with no beat is in no beat row; it stays in the scope's total, and the agency's annotation gives the number (owner, 2026-12-26: "missing data is skipped and an annotation is added"). The map and its count list show no total line (owner, 2026-12-27: "No total line"). Maps on city, county, state and federal pages are not part of this change.
 
 The only source with beat data today is the Irving, Texas police arrest records (`gov/irvingtx/arrests`).
 
@@ -14,14 +14,14 @@ The data comes from the intake change `import-arrest-records` (owner decisions, 
 
 - `police_beat`: one row per official beat polygon (`agency_id`, `code`, `name`, `geometry`).
 - `arrest_incident.police_beat_id`: the beat that intake places each incident of an arrest in, by its arrest location. One booking can have several incidents (owner, 2026-12-26: "Keep them with each incident").
-- The view `site_arrest_coverage`: one row per scope (an agency, or an agency plus one `agency_personnel` row) with `arrest_count`, `first_month` and `last_month`.
+- The view `site_arrest_coverage`: one row per scope (an agency, or an agency plus one `agency_personnel` row) with `arrest_count`, `first_month` and `last_month`. Intake is adding the per-scope count of arrests with no beat to this view (owner, 2026-12-27: "Intake adds a per-officer count"); the column name is confirmed in tasks.md 2.3.
 - The view `site_arrest_breakdown`: one row per scope, `dimension` and `bucket`, with `arrest_count`. For the dimension `arrest_beat` the bucket is `police_beat.id`.
 
 An `agency_personnel` scope counts the bookings where that person is the arresting officer (`arrest_agency_personnel.role = 'arresting'`). Assisting, transporting and booking roles are not counted.
 
-Intake places each incident in a patrol beat by its location, including beats the city marks inactive (owner decision Q34). A map draws exactly the beats that appear in its scope's `arrest_beat` rows of `site_arrest_breakdown`, each with its `police_beat` boundary. A grouped view has no rows for beats with no arrests, so the site filters nothing. The view has no row for arrests with no beat, and the site adds none. When arrests have no beat, intake records one annotation on the agency with the count (owner decision Q34; owner, 2026-12-25: "One per agency, with a count"), and the agency page shows it as stored through the existing `RecordDataNotes` component. Irving today: "No police beat is recorded for 12464 of this agency's arrests."
+Intake places each incident in a patrol beat by its location, including beats the city marks inactive (owner decision Q34). A map draws exactly the beats that appear in its scope's `arrest_beat` rows of `site_arrest_breakdown`, each with its `police_beat` boundary. A grouped view has no rows for beats with no arrests, so the site filters nothing. The view has no row for arrests with no beat, and the site adds none. When arrests have no beat, intake records one annotation on the agency with the count (owner decision Q34; owner, 2026-12-25: "One per agency, with a count"), and the agency page shows it as stored through the existing `RecordDataNotes` component. Irving today: "No police beat is recorded for 12464 of this agency's arrests." A personnel map shows the count for its own `agency_personnel` scope, read from the per-scope count of arrests with no beat on `site_arrest_coverage`, in the sentence "No police beat is recorded for 165 of this officer's arrests." (the number is the stored count; the sentence shows only when the count is above zero).
 
-A personnel map shows one `agency_personnel` row's counts (one agency assignment). Its boundaries come from the `police_beat` rows that the breakdown rows name. The site follows recorded relationships only and never matches records by source, months, names or codes (AGENTS.md "The Site Is A View Of The Database").
+A personnel map shows one `agency_personnel` row's counts (one agency assignment), with the caption "Arrests where this officer was the arresting officer" (owner, 2026-12-27: "Say arresting officer"). Its boundaries come from the `police_beat` rows that the breakdown rows name. The site follows recorded relationships only and never matches records by source, months, names or codes (AGENTS.md "The Site Is A View Of The Database").
 
 ## Goals
 
@@ -50,9 +50,9 @@ A personnel map shows one `agency_personnel` row's counts (one agency assignment
 - Page size: boundary size to be measured and recorded in verify.md (tasks.md 4.7).
 - Inactive beats: after intake places arrests in inactive beats (tasks.md 2.1), an inactive beat with arrests is drawn with its count, and no beat shows a false zero.
 - Overlapping beats: an incident inside both an inactive and an active polygon cannot be placed and has no beat. An arrest with no beat on any incident is in no beat row and is counted in the agency's annotation; tasks.md 4.7 measures how often.
-- Beat counts do not add up to the total: a booking in two beats is in both rows, and a booking with no beat is in none. Irving today: 41,211 arrests; the beat rows sum to 28,749 for 28,747 bookings with a beat; 12,464 have no beat. Whether the map shows a total is open question 1 in design.md.
+- Beat counts do not add up to the total: a booking in two beats is in both rows, and a booking with no beat is in none. Irving today: 41,211 arrests; the beat rows sum to 28,749 for 28,747 bookings with a beat; 12,464 have no beat. The map and the count list show no total line (owner, 2026-12-27: "No total line"); the agency's annotation gives the number with no beat.
 - Bookings with several officers: the agency map uses the agency scope of `site_arrest_coverage` and `site_arrest_breakdown`, which counts every booking of the agency; intake tests cover it (tasks.md 2.1).
-- Small personnel counts: counts shown as recorded. A personnel map has no figure for that assignment's arrests with no beat (open question 2 in design.md).
+- Small personnel counts: counts shown as recorded. A personnel map says how many of that assignment's arrests have no beat, once intake's per-scope count is in `site_arrest_coverage` (tasks.md 2.3). An assignment whose arrests all have no beat has no map; what its page shows is open question 1 in design.md.
 - Missing or inconsistent data: the site build stops with an error when a beat count is below 1 or when a beat row has no `police_beat` boundary (tasks.md 3.1, 3.2). The site does not check that beat counts add up to the total: under the owner's counting rules they do not.
 
 ## Impact
