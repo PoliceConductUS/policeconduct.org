@@ -114,7 +114,7 @@ Task names are the bold names in tasks.md.
 
 ## Open Questions
 
-None. Every question is answered ("Answered on 2026-12-27", "Answered on 2026-12-28"), and map-arrests-by-beat has none open either (its design.md "Open questions").
+None in this change. Every question is answered ("Answered on 2026-12-27", "Answered on 2026-12-28"), and map-arrests-by-beat has none open either (its design.md "Open questions"). Intake's open question 3 (agency counts limited to an assignment's months) is open in intake, not here; the Share of agency arrests column waits on it ("Not there yet").
 
 ## Alternatives Considered
 

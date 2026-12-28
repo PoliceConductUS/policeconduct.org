@@ -1,4 +1,4 @@
-# Map arrests by patrol beat
+# Map arrests by police beat
 
 ## Why
 
@@ -25,7 +25,7 @@ A personnel map shows one `agency_personnel` row's counts (one agency assignment
 
 ## Goals
 
-- Show where recorded arrests fall by patrol beat on agency and personnel pages.
+- Show where recorded arrests fall by police beat on agency and personnel pages.
 
 ## Non-Goals
 
