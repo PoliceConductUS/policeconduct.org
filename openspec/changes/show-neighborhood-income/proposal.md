@@ -162,7 +162,7 @@ None in this change. Every question is answered ("Answered on 2026-12-27", "Answ
 - Only the Irving arrests source supplies income evidence today.
 - A stored estimate of 250,000 means 250,000 or more. It falls in "$150,000 or more" either way, so ranges are not affected.
 - The page does not name the Census survey period.
-- "Median" is not a stored name: `census_tract_household_income` stores no name for the measure, and the word comes from the ACS table intake acquires (B19013, median household income). The neighborhood is the census tract intake's geocoder matched to the address. That `Booking_Address` is the arrested person's home address is intake's mapping (`arrest_incident.arrestee_home_address`, intake `import-arrest-records` design D1); it is asked of Irving PD in the data request.
+- "Median" is not a stored name: `census_tract_household_income` stores no name for the measure, and the word comes from the ACS table intake acquires (B19013, median household income). The neighborhood is the census tract intake's geocoder matched to the address. That `Booking_Address` is the arrested person's home address is intake's mapping (`arrest_incident.arrestee_home_address`, intake `import-arrest-records` design D1); Irving PD has not confirmed it. The question is in a data request to Irving PD that is drafted outside this repository and not yet sent.
 - One invalid row set fails the whole personnel load. This is the intended loud failure.
 - The income table cannot ship until intake PR #107 is on intake `main`. Its Share of agency arrests column cannot be built until intake supplies the agency counts. The source line reads `site_arrest_coverage.source_namespace`, which is on the same intake pull request.
 
