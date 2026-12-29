@@ -8,7 +8,7 @@ State current or former employment only when the recorded dates support it, and 
 
 ### Requirement: Employment assertions preserve uncertain source dates
 
-An assignment SHALL be current only when its effective end date is absent and its start date is absent or valid and no later than today. It SHALL be ended only when its end date is valid and before today, with no invalid/future start or reversed chronology. Other retained dates SHALL produce uncertain status and no current-employer structured-data assertion.
+An assignment's status SHALL be intake's `employment_status()` at `site_refresh.as_of`, never the build clock.
 
 #### Scenario: Typed null retains an unreadable source value
 
@@ -17,12 +17,12 @@ An assignment SHALL be current only when its effective end date is absent and it
 
 #### Scenario: Future separation is reported
 
-- **WHEN** a reported separation date is today or in the future
-- **THEN** status is uncertain and no worksFor claim is emitted for that assignment
+- **WHEN** a reported separation date is on or after the as-of date
+- **THEN** the assignment is current until that date
 
 #### Scenario: Confirmed ended assignment
 
-- **WHEN** every effective separation date is valid and in the past
+- **WHEN** every effective separation date is valid and before the as-of date
 - **THEN** the profile headlines the most recently ended assignment, displays its separation date, and withholds worksFor
 
 #### Scenario: Effective correction clears the separation date
@@ -37,8 +37,8 @@ An assignment SHALL be current only when its effective end date is absent and it
 
 #### Scenario: Contradictory chronology is retained
 
-- **WHEN** a retained separation date precedes the reported start date, or the reported start is invalid or future
-- **THEN** the assignment has uncertain status, both reported values remain visible, and no current-employer assertion is emitted
+- **WHEN** a retained separation date precedes the reported start date, or the reported start is invalid or after the as-of date
+- **THEN** the assignment has unknown status, both reported values remain visible, and no current-employer assertion is emitted
 
 #### Scenario: Follow-up forms preserve uncertainty
 

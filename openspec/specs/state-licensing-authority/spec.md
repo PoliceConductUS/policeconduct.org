@@ -8,12 +8,17 @@ Expose each recorded state licensing authority at its exact database-backed rout
 
 ### Requirement: State authority route
 
-The website MUST expose a recorded state's single licensing authority at its exact database-backed state path followed by licensing-authority/. Page rendering MUST reload by exact state path and reject missing, non-state or duplicate authority matches. Static path enumeration MUST pass params only.
+The website MUST expose a recorded state's single licensing authority at its exact database-backed state path followed by licensing-authority/, and its `data-annotations/` subpage, exactly when the authority's `page_path` row is `published`. Page rendering MUST reload by exact state path and reject missing, non-state or duplicate authority matches. Static path enumeration MUST pass params only.
 
 #### Scenario: Recorded authority
 
-- **WHEN** a state has one licensing authority linked by location_path_id
+- **WHEN** a state has one reached licensing authority linked by location_path_id
 - **THEN** the route shows its stored name and official website with canonical metadata and state breadcrumbs
+
+#### Scenario: Authority not reached
+
+- **WHEN** a licensing authority has no `published` `page_path` row
+- **THEN** its route and subpage are not built
 
 #### Scenario: Invalid authority identity
 
@@ -22,12 +27,13 @@ The website MUST expose a recorded state's single licensing authority at its exa
 
 ### Requirement: Attributed authority records
 
-The page MUST show license counts and action summaries through authority_license and directly attributed discipline through discipline.licensing_authority_id. Discipline MUST link to its personnel and available source documents. Empty sections MUST be omitted. Education MUST NOT be attributed to an authority without an explicit stored relationship. Counts and labels MUST describe recorded facts without causal or evaluative claims.
+The page MUST show license counts and action summaries through authority_license and directly attributed discipline through discipline.licensing_authority_id. Empty sections MUST be omitted. Education MUST NOT be attributed to an authority without an explicit stored relationship. Counts and labels MUST describe recorded facts without causal or evaluative claims.
 
 #### Scenario: Discipline records
 
 - **WHEN** directly attributed discipline exists
-- **THEN** the page displays the recorded action, supplied dates/case/source and a personnel profile link
+- **THEN** the page displays the recorded action and supplied dates/case, and links available source documents
+- **AND** it links to the person's profile when that person's `page_path` row is `published`, and shows the name as text otherwise
 
 #### Scenario: Identity-only authority
 
@@ -36,11 +42,11 @@ The page MUST show license counts and action summaries through authority_license
 
 ### Requirement: Authority discovery
 
-State pages and personnel license authority labels MUST link to the authority page using its database-backed state path.
+State pages and personnel license authority labels MUST link to the authority page using its database-backed state path when the authority's `page_path` row is `published`, and show its name as text otherwise.
 
 #### Scenario: State or personnel navigation
 
-- **WHEN** the page has a linked authority
+- **WHEN** the page has a linked authority with a published page
 - **THEN** a reader can navigate to that authority's internal page
 
 ### Requirement: Sourced manual authorities
