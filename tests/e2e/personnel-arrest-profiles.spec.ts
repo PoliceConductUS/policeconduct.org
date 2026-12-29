@@ -24,41 +24,76 @@ test.afterAll(async () => {
   await client.end();
 });
 
+const sourceRoot = new URL("../../src/", import.meta.url);
+const transpile = (code: string) =>
+  ts.transpile(code, {
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+  });
+type Scripts = ReturnType<typeof transform>["scripts"];
+
+// Compiles a component, and each component it imports, into directory so
+// Node can load them. Other #src imports point at their source files. Each
+// component's scripts are kept under its file name, which the compiler puts in
+// the script's ID.
+const compileComponent = async (
+  name: string,
+  directory: string,
+  css: string[],
+  scripts: Map<string, Scripts>,
+) => {
+  const filename = `${name}.astro`;
+  const source = await readFile(
+    new URL(`components/${filename}`, sourceRoot),
+    "utf8",
+  );
+  const compiled = transform(source, {
+    filename,
+    internalURL: import.meta.resolve("astro/compiler-runtime"),
+    resultScopedSlot: true,
+    resolvePath: (specifier) => specifier,
+  });
+  css.push(...compiled.css);
+  scripts.set(filename, compiled.scripts);
+  let code = transpile(
+    compiled.code
+      .split("\n")
+      .filter(
+        (line) =>
+          !line.startsWith(`import "${filename}?astro&type=style`) &&
+          line !== 'import "leaflet/dist/leaflet.css";',
+      )
+      .join("\n"),
+  );
+  for (const [, specifier] of code.matchAll(/from "(#src\/[^"]+)"/g)) {
+    const child = /^#src\/components\/([^/]+)\.astro$/.exec(specifier)?.[1];
+    const target = child
+      ? pathToFileURL(await compileComponent(child, directory, css, scripts))
+          .href
+      : new URL(specifier.slice("#src/".length), sourceRoot).href;
+    code = code.replaceAll(`"${specifier}"`, JSON.stringify(target));
+  }
+  const path = join(directory, `${name}.mjs`);
+  await writeFile(path, code);
+  return path;
+};
+
 const renderComponent = async (
   name: string,
   props: Record<string, unknown>,
 ) => {
-  const source = await readFile(
-    new URL(`../../src/components/${name}.astro`, import.meta.url),
-    "utf8",
-  );
-  const compiled = transform(source, {
-    internalURL: import.meta.resolve("astro/compiler-runtime"),
-    resultScopedSlot: true,
-    resolvePath: (specifier) =>
-      specifier.startsWith("#src/")
-        ? new URL(`../../src/${specifier.slice(5)}`, import.meta.url).href
-        : specifier,
-  });
-  const code = ts.transpile(
-    compiled.code
-      .replace(/^import "<stdin>\?astro&type=style[^"\n]*";$/gm, "")
-      .replace(/(["'])#src\/([^"']+)\1/g, (_match, _quote, path) =>
-        JSON.stringify(new URL(`../../src/${path}`, import.meta.url).href),
-      ),
-    { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-  );
   const directory = await mkdtemp(join(tmpdir(), "personnel-post-fixture-"));
   try {
-    const path = join(directory, "component.mjs");
-    await writeFile(path, code);
+    const css: string[] = [];
+    const scripts = new Map<string, Scripts>();
+    const path = await compileComponent(name, directory, css, scripts);
     const { default: component } = await import(pathToFileURL(path).href);
     const container = await experimental_AstroContainer.create({
       resolve: async (id) => {
-        const index = Number(
-          new URL(id, "https://fixture.test").searchParams.get("index"),
-        );
-        const script = compiled.scripts[index];
+        const url = new URL(id, "https://fixture.test");
+        const script = scripts.get(url.pathname.slice(1))?.[
+          Number(url.searchParams.get("index"))
+        ];
         if (
           !id.includes("type=script") ||
           script?.type !== "inline" ||
@@ -66,10 +101,10 @@ const renderComponent = async (
         ) {
           throw new Error(`Unexpected fixture asset: ${id}`);
         }
-        return `data:text/javascript,${encodeURIComponent(ts.transpile(script.code, { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext }))}`;
+        return `data:text/javascript,${encodeURIComponent(transpile(script.code.replace('import L from "leaflet";', "const L = window.L;")))}`;
       },
     });
-    return `<style>${compiled.css.join("\n")}</style>${await container.renderToString(component, { props })}`;
+    return `<style>${css.join("\n")}</style>${await container.renderToString(component, { props })}`;
   } finally {
     await rm(directory, { recursive: true });
   }
@@ -242,6 +277,160 @@ test("arrest section names its stored source with no date, months as month and y
   await expect(section.locator("article")).toHaveAttribute(
     "data-arrest-profile-id",
     "assignment-1",
+  );
+});
+
+const beatGeometry = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [-97, 32],
+      [-96, 32],
+      [-96, 33],
+      [-97, 32],
+    ],
+  ],
+};
+const fixtureBeatMap = {
+  beats: [
+    {
+      code: "21",
+      name: "21",
+      geometry: beatGeometry,
+      count: 3,
+      anchor: [32.25, -96.5],
+    },
+  ],
+};
+const withBeats = (arrestsWithoutBeat: number, beatMap?: object) => ({
+  ...fixtureProfile,
+  coverage: { ...fixtureProfile.coverage, arrestsWithoutBeat },
+  beatMap,
+});
+// Leaflet and the colours the page gets from the site styles.
+const mapStyles = async () =>
+  `<style>:root{--ipc-color-teal:#006b68;--ipc-color-paper:#fff;--ipc-color-rule:#aaa;--ipc-color-ink:#222} ${await readFile("node_modules/leaflet/dist/leaflet.css", "utf8")}</style>`;
+
+test("an assignment with beat rows shows its beat map last, under the tables", async ({
+  page,
+}) => {
+  const html = await renderComponent("PersonnelArrestProfiles", {
+    profiles: [withBeats(0, fixtureBeatMap)],
+  });
+  await page.addScriptTag({ path: "node_modules/leaflet/dist/leaflet.js" });
+  await page.setContent(`${await mapStyles()}${html}`);
+  const article = page.locator("#arrest-records article");
+  const map = article.locator("[data-arrest-beat-map]");
+  await expect(map).toHaveCount(1);
+  await expect(map).toBeVisible();
+  await expect(page.locator(".leaflet-tooltip")).toHaveText(["21 · 3"]);
+  const panel = article.locator(".arrest-beat-panel");
+  await expect(
+    panel.getByRole("heading", { level: 4, name: "Arrests by police beat" }),
+  ).toBeVisible();
+  await expect(panel).toContainText(
+    "Example agency · January 2020 to February 2020 · Arrests where this officer was the arresting officer",
+  );
+  await expect(panel).not.toContainText("Source:");
+  // The map is the last element: after the last count table, no table after it.
+  expect(
+    await article.evaluate((element) => {
+      // The map component's own <script> follows its panel.
+      const children = [...element.children].filter(
+        (child) => child.tagName !== "SCRIPT",
+      );
+      const panel = element.querySelector(".arrest-beat-panel")!;
+      return {
+        last: children.at(-1) === panel,
+        previous: panel.previousElementSibling!.tagName,
+        tablesAfter: children
+          .slice(children.indexOf(panel) + 1)
+          .filter((child) => child.querySelector("table")).length,
+        tablesInside: panel.querySelectorAll("table").length,
+      };
+    }),
+  ).toEqual({
+    last: true,
+    previous: "DETAILS",
+    tablesAfter: 0,
+    tablesInside: 0,
+  });
+  await expect(article).not.toContainText("No police beat is recorded");
+});
+
+test("arrests with no beat are counted in a sentence under the map, or alone", async ({
+  page,
+  browser,
+}) => {
+  const styles = await mapStyles();
+  const sentence =
+    "No police beat is recorded for 165 of this officer's arrests.";
+  const html = `${styles}${await renderComponent("PersonnelArrestProfiles", {
+    profiles: [withBeats(165, fixtureBeatMap)],
+  })}`;
+  await page.addScriptTag({ path: "node_modules/leaflet/dist/leaflet.js" });
+  await page.setContent(html);
+  // Only the map component's own <script> sits between its panel and the sentence.
+  const afterMap = page.locator(
+    "#arrest-records .arrest-beat-panel + script + p",
+  );
+  await expect(afterMap).toHaveText(sentence);
+  await expect(page.locator("[data-arrest-beat-map]")).toBeVisible();
+  // The count list is closed, and the sentence shows.
+  await expect(page.locator(".arrest-beat-counts")).not.toBeVisible();
+  await expect(afterMap).toBeVisible();
+  expect(
+    await page
+      .locator("#arrest-records article")
+      .evaluate((element) => element.lastElementChild!.textContent),
+  ).toBe(sentence);
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const plain = await context.newPage();
+  await plain.setContent(html);
+  await expect(plain.locator("[data-arrest-beat-map]")).not.toBeVisible();
+  await expect(
+    plain.locator("#arrest-records .arrest-beat-panel + script + p"),
+  ).toBeVisible();
+  await expect(
+    plain.locator("#arrest-records .arrest-beat-panel + script + p"),
+  ).toHaveText(sentence);
+  await context.close();
+
+  await page.setContent(
+    `${styles}${await renderComponent("PersonnelArrestProfiles", {
+      profiles: [withBeats(1200, fixtureBeatMap)],
+    })}`,
+  );
+  await expect(page.locator("#arrest-records")).toContainText(
+    "No police beat is recorded for 1,200 of this officer's arrests.",
+  );
+
+  await page.setContent(
+    await renderComponent("PersonnelArrestProfiles", {
+      profiles: [withBeats(6)],
+    }),
+  );
+  const alone = page.locator("#arrest-records article");
+  await expect(alone.locator("[data-arrest-beat-map]")).toHaveCount(0);
+  await expect(alone.locator(".arrest-beat-panel")).toHaveCount(0);
+  expect(
+    await alone.evaluate((element) => ({
+      last: element.lastElementChild!.textContent,
+      previous: element.lastElementChild!.previousElementSibling!.tagName,
+    })),
+  ).toEqual({
+    last: "No police beat is recorded for 6 of this officer's arrests.",
+    previous: "DETAILS",
+  });
+
+  await page.setContent(
+    await renderComponent("PersonnelArrestProfiles", {
+      profiles: [withBeats(0)],
+    }),
+  );
+  await expect(page.locator("#arrest-records article")).toBeVisible();
+  await expect(page.locator("#arrest-records")).not.toContainText(
+    "No police beat is recorded",
   );
 });
 

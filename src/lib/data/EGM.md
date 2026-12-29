@@ -108,16 +108,18 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### arrest-beats.ts
 
 - Type `BeatBoundary`: `code`, `name`, `geometry` (a GeoJSON `Polygon` or `MultiPolygon`). [arrest-beats.ts:BeatBoundary]
-- Type `BeatMap`: `beats` (each boundary plus `count` and `anchor`), `total`, `unmapped`. [arrest-beats.ts:BeatMap]
-- `buildBeatMap(boundaries, counts, total): BeatMap` validates boundaries and counts and adds an interior label point and a count to each boundary. [arrest-beats.ts:buildBeatMap]
+- Type `BeatMap`: `beats` (each boundary plus `count` and `anchor`). It has no total and no count of arrests with no beat. [arrest-beats.ts:BeatMap]
+- `buildBeatMap(rows): BeatMap` takes one scope's beat rows, each with `code`, `name` and `geometry` (from `police_beat`) and `count` (the row's `arrest_count`), checks each row and adds an interior label point. [arrest-beats.ts:buildBeatMap]
 
 ### arrest-profiles.ts
 
-- Type `ArrestProfileRecord`: `id`, `agency` (`name`, `href`: the agency's published page path or `null`), `coverage` (`agency`, `source`, `firstMonth`, `lastMonth`, `totalArrests`, `chargeRows`, `distinctChargeRecords`), `breakdowns`, optional `beatMap`, `updatedAt`. [arrest-profiles.ts:ArrestProfileRecord]
-- Type `ArrestProfile`: `ArrestProfileRecord` plus `assignmentId`. [arrest-profiles.ts:assignmentId]
-- Type `AgencyArrestProfile`: `ArrestProfileRecord` plus `agencyId`. [arrest-profiles.ts:AgencyArrestProfile]
-- `loadArrestProfilesForPersonnel(personnelId): Promise<ArrestProfile[]>` reads every row of `public.arrest_profile` joined to `public.agency_personnel` and `public.agency`, with the agency's published `agency` row in `public.page_path` left-joined, groups by person in memory, and returns that person's profiles or `[]`. [arrest-profiles.ts:from public.arrest_profile profile]
-- `loadArrestProfilesForAgency(agencyId): Promise<AgencyArrestProfile[]>` reads every row of `public.agency_arrest_profile` joined to `public.agency`, with the agency's published `agency` row in `public.page_path` left-joined, groups by agency in memory, and returns that agency's profiles or `[]`. [arrest-profiles.ts:from public.agency_arrest_profile profile]
+- Type `ArrestProfileRecord`: one arrest scope. `agency` (`name`, `href`: the agency's published page path or `null`), `coverage` (`source`, `firstMonth`, `lastMonth`, `totalArrests`, `chargeRows`, `distinctChargeRecords`, `arrestsWithoutBeat`), `breakdowns`, optional `beatMap`. [arrest-profiles.ts:ArrestProfileRecord]
+- Type `ArrestProfile`: `ArrestProfileRecord` plus `id` and `assignmentId`, both the scope's `site_arrest_coverage.agency_personnel_id`. [arrest-profiles.ts:assignmentId: string;]
+- Type `AgencyArrestProfile`: `ArrestProfileRecord` plus `agencyId`; it has no `id`. [arrest-profiles.ts:AgencyArrestProfile]
+- `beatMapFromRows(beatRows): BeatMap | undefined` takes one scope's `arrest_beat` rows left-joined to `police_beat` (`bucket`, `arrest_count`, `code`, `name`, `geometry`) and returns the scope's map, or `undefined` for no rows. It computes no count. [arrest-profiles.ts:export const beatMapFromRows]
+- `loadArrestProfilesForPersonnel(personnelId): Promise<ArrestProfile[]>` reads every `site_arrest_coverage` row that has an `agency_personnel_id`, joined to `public.agency_personnel` and `public.agency`, with the agency's published `agency` row in `public.page_path` left-joined, and those scopes' `site_arrest_breakdown` rows; it groups by person in memory and returns that person's records or `[]`. [arrest-profiles.ts:from public.site_arrest_coverage coverage]
+- `loadArrestProfilesForAgency(agencyId): Promise<AgencyArrestProfile[]>` reads every `site_arrest_coverage` row whose `agency_personnel_id` is null (an agency's own scope) by the same query, with those scopes' `site_arrest_breakdown` rows, and returns that agency's one record or `[]`. It sums no personnel scopes. [arrest-profiles.ts:await loadScopes(client, "agency")]
+- Record fields and their source: `coverage.source` `source_namespace`; `firstMonth`, `lastMonth` `first_month`, `last_month`; `totalArrests` `arrest_count`; `chargeRows`, `distinctChargeRecords` `charge_row_count`, `distinct_charge_record_count`; `arrestsWithoutBeat` `arrest_without_beat_count`. `breakdowns` holds each `bucket` with its count for the dimensions `year` (`by_year`), `month` (`by_month`), `iso_week` (`by_iso_week`), `day_of_week` (`by_day_of_week`), `hour` (`by_hour`), `charge_level` (`arrests_by_level`, `charge_rows_by_level`, `distinct_charge_records_by_level`) and `charge_literal` (`arrests_by_offense`, `charge_rows_by_offense`, `distinct_charge_records_by_offense`); a key is present only when the scope has rows. The loader reads no `source_district`, `charge_code`, `income_band`, `beat_status` or `residential_tract` rows. [arrest-profiles.ts:const dimensionKeys]
 
 ### assignment-status.js
 
@@ -399,23 +401,19 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### arrest-beats.ts
 
-- Throws `Missing arrest beat boundaries; reacquire and transform the agency source` when boundaries is not an array. [arrest-beats.ts:Missing arrest beat boundaries]
-- Throws `Invalid arrest beat boundary` for a boundary without a non-empty `code`, `name`, and a `Polygon` or `MultiPolygon` geometry with coordinates. [arrest-beats.ts:Invalid arrest beat boundary]
-- Throws `Duplicate arrest beat boundary {code}` for a repeated code. [arrest-beats.ts:Duplicate arrest beat boundary]
-- Throws `Invalid arrest beat count {code}` when a count is not a non-negative whole number. [arrest-beats.ts:Invalid arrest beat count]
-- Throws `Missing boundary for arrest beat {code}` for a counted code with no boundary. The key `unknown` needs no boundary and is reported as `unmapped`. [arrest-beats.ts:Missing boundary for arrest beat]
-- Throws `Arrest beat counts do not match profile total` when the counts do not add up to `total`. [arrest-beats.ts:Arrest beat counts do not match profile total]
+- Throws `Invalid arrest beat boundary` for a row without a non-empty `code` and `name`, and `Invalid arrest beat boundary {code}` for a row with a code and without a `Polygon` or `MultiPolygon` geometry with coordinates. [arrest-beats.ts:Invalid arrest beat boundary]
+- Throws `Invalid arrest beat count {code}` when a count is below 1 or not a whole number. [arrest-beats.ts:Invalid arrest beat count]
 - Throws `Arrest beat boundary has no interior label point` when no interior span is found. [arrest-beats.ts:has no interior label point]
-- Beats keep the input order; a boundary with no count gets 0. [arrest-beats.ts:count: counts[beat.code] ?? 0]
+- Beats keep the order of the rows given. The function takes no total: beat counts do not add up to a scope's arrest total. [arrest-beats.ts:beats: rows.map((row) => {]
 
 ### arrest-profiles.ts
 
-- Each of the two queries runs at most once per process unless it rejects, in which case the next call runs it again; one invalid row fails the load for every person or agency. [arrest-profiles.ts:profilesByPersonnel ??=]
-- An agency profile's beat map takes its boundaries from the breakdowns' `arrest_beat_boundaries` and its counts from `by_arrest_beat`; a `buildBeatMap` error fails the agency load. [arrest-profiles.ts:row.breakdowns.arrest_beat_boundaries,]
-- An agency profile has a `beatMap` only when its breakdowns have `by_arrest_beat`. A personnel profile never has a `beatMap`: the database records no link from a personnel profile to an agency profile. [arrest-profiles.ts:beatMap: Object.hasOwn(row.breakdowns, "by_arrest_beat")]
+- Each of the two loads runs at most once per process unless it rejects, in which case the next call runs it again; one invalid row fails the load for every person or agency. [arrest-profiles.ts:profilesByPersonnel ??=]
+- A scope's beat map comes from its `arrest_beat` rows of `site_arrest_breakdown`, left-joined to `police_beat` on `police_beat.id = bucket`; the site matches no code or name. `beatMapFromRows` throws `Missing police beat for arrest breakdown row {bucket}` when a row names no `police_beat`, sorts the rows by `police_beat.code` with `Intl.Collator("en", { numeric: true })` and calls `buildBeatMap`; an error fails the load. [arrest-profiles.ts:Missing police beat for arrest breakdown row]
+- A record has a `beatMap` only when its scope has `arrest_beat` rows: one map for each `agency_personnel` row and one for the agency's own scope. [arrest-profiles.ts:if (beatRows.length === 0) return undefined;]
+- The agency load throws `Missing arrest source for agency {agency_id}` when the agency scope has no `source_namespace`: the agency page always shows the map's "Source:" text. [arrest-profiles.ts:Missing arrest source for agency]
 - `agency.href` in both loaders is the path of the agency's published `agency` row in `public.page_path`, or `null` when that page is not published. [arrest-profiles.ts:href: row.agency_path,]
-- Profiles for one person are ordered by `coverage.firstMonth`, then `id`. [arrest-profiles.ts:order by assignment.personnel_id]
-- Profiles for one agency are ordered by `coverage.firstMonth`, then `id`. [arrest-profiles.ts:order by profile.agency_id]
+- Records for one person are ordered by `first_month`, then `agency_personnel_id`. [arrest-profiles.ts:order by assignment.personnel_id, coverage.first_month,]
 
 ### build-payloads.ts
 

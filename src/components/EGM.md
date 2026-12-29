@@ -172,9 +172,40 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `LicensingAuthorityRecords`: props are the fields of `AuthorityRecords`:
   `licenses`, `actions`, `actionDetails`.
   `[LicensingAuthorityRecords.astro:AuthorityRecords]`
-- `PersonnelArrestProfiles`: prop `profiles: ArrestProfileRecord[]`; named
+- `PersonnelArrestProfiles`: prop `profiles: ArrestProfile[]`; named
   slot `introduction`; renders one table per present entry of `dimensions`.
+  `[PersonnelArrestProfiles.astro:profiles: ArrestProfile[];]`
   `[PersonnelArrestProfiles.astro:slot name="introduction"]`
+- `PersonnelArrestProfiles` opens "These are recorded arrests where this
+  officer was the arresting officer. They do not measure safety or misconduct."
+  For each assignment it shows the stored arrest total, "Recorded months: "
+  with the stored first and last month as month and year (`formatMonth`),
+  "Source: " with the stored `coverage.source`
+  (`site_arrest_coverage.source_namespace`) and no date, the stored charge-row
+  and distinct-charge-record totals, and "Source wording is kept as recorded."
+  `[PersonnelArrestProfiles.astro:<p>Source: {profile.coverage.source}</p>]`
+  `[PersonnelArrestProfiles.astro:formatMonth(profile.coverage.firstMonth)]`
+- `PersonnelArrestProfiles` tables and the record key each reads (the loader
+  fills each from `site_arrest_breakdown`): Year `by_year`, Month `by_month`,
+  Week (ISO calendar) `by_iso_week`, Day of week `by_day_of_week`, Hour as
+  recorded `by_hour`, the three by charge level (`arrests_by_level`,
+  `charge_rows_by_level`, `distinct_charge_records_by_level`) and the three by
+  offense (`arrests_by_offense`, `charge_rows_by_offense`,
+  `distinct_charge_records_by_offense`), whose row labels are the stored charge
+  text. A Month row's label is its stored bucket shown as month and year; rows
+  stay in the order of the stored bucket. There is no district table.
+  `[PersonnelArrestProfiles.astro:const labelFor = (key: string, bucket: string) =>]`
+- Order inside each assignment's `<article>` in `PersonnelArrestProfiles`: the
+  count tables, then the income table and its sentence (change
+  `show-neighborhood-income`, not built), then the beat map (`ArrestBeatMap`
+  with an `<h4>` in the slot `heading`, the caption "Arrests where this officer
+  was the arresting officer" and no `source`) when the record has a `beatMap`,
+  then "No police beat is recorded for {count} of this officer's arrests." when
+  the stored `coverage.arrestsWithoutBeat` is above zero. An assignment with no
+  map shows the sentence alone, last (owner, 2026-12-28: "Tables, income, then
+  map"; "Show the sentence alone").
+  `[PersonnelArrestProfiles.astro:<h4 slot="heading">Arrests by police beat</h4>]`
+  `[PersonnelArrestProfiles.astro:profile.coverage.arrestsWithoutBeat > 0 && (]`
 - `PersonnelArrestProfiles` links each profile's agency name to
   `profile.agency.href` when it is set and shows the name as text otherwise.
   `[PersonnelArrestProfiles.astro:profile.agency.href ? (]`
@@ -444,7 +475,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   rendered for the `start_date` and `end_date` fields.
   `[PersonnelAssignments.astro:field="end_date"]`
 - `PersonnelArrestProfiles` renders one `<article data-arrest-profile-id>` per
-  profile; the year, month, ISO week and day-of-week tables always render, and
+  profile, and the attribute holds the scope's `agency_personnel_id`; the year, month, ISO week and day-of-week tables always render, and
   the other dimensions render only when the breakdown key exists.
   `[PersonnelArrestProfiles.astro:Object.hasOwn(profile.breakdowns, key)]`
 - `UsaChoroplethMap` renders one SVG path per entry of `USA_STATE_PATHS`,

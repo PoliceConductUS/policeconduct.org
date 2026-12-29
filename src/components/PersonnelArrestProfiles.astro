@@ -1,4 +1,5 @@
 ---
+import ArrestBeatMap from "#src/components/ArrestBeatMap.astro";
 import type { ArrestProfile } from "#src/lib/data/arrest-profiles.js";
 import { formatMonth } from "#src/lib/format.js";
 interface Props {
@@ -29,6 +30,9 @@ const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 // A Month row shows its stored bucket (`2020-01`) as month and year.
 const labelFor = (key: string, bucket: string) =>
   key === "by_month" ? formatMonth(bucket) : bucket;
+// The stored count of the scope's arrests with no beat, under the map or alone.
+const noBeatSentence = (count: number) =>
+  `No police beat is recorded for ${count.toLocaleString("en-US")} of this officer's arrests.`;
 const rowsFor = (
   profile: ArrestProfile,
   key: keyof ArrestProfile["breakdowns"],
@@ -157,6 +161,20 @@ const rowsFor = (
               </div>
             </details>
           ))}
+        {profile.beatMap && (
+          <ArrestBeatMap
+            data={profile.beatMap}
+            agencyName={profile.agency.name}
+            firstMonth={profile.coverage.firstMonth}
+            lastMonth={profile.coverage.lastMonth}
+            caption="Arrests where this officer was the arresting officer"
+          >
+            <h4 slot="heading">Arrests by police beat</h4>
+          </ArrestBeatMap>
+        )}
+        {profile.coverage.arrestsWithoutBeat > 0 && (
+          <p>{noBeatSentence(profile.coverage.arrestsWithoutBeat)}</p>
+        )}
       </article>
     ))}
   </section>
