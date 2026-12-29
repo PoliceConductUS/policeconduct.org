@@ -52,6 +52,14 @@ What a visitor sees on the Irving agency page (the loader still reads `public.ag
 | Count list lines "Beat 21: … arrests", then "Not mapped to a patrol beat: 12,467 arrests" and "Total: 41,211 arrests" | "21: … arrests" for each beat; no line for arrests with no beat and no total line                 |
 | Without JavaScript: an empty map box and "Drag or zoom to explore."                                                   | Without JavaScript: neither shows; the source text, the boundary sentence and the count list show |
 
+Full `npm run validate` (run as `caffeinate -dims mise exec -- npm run validate`, with the database read at 127.0.0.1:54322):
+
+- First run, on commit b48a794c: exit 1. `test:e2e` had 318 passed and 2 failed, both in `tests/e2e/prefill.spec.ts` for one personnel page: the test expected an empty `badgeNumber`, and the page's stored `site_personnel_page.headline_badge_number` now holds a value. The test now reads that stored value in its setup query, as it already reads the case and the city (commit 02108d08). `test:infra` and `test:audit` did not run in that run, because the chain stops at the first failure.
+- Second run, on commit 02108d08: exit 0, 11 min 34 s. `format:check` pass; `lint` (ESLint and sqlfluff) pass; `validate:types` 0 errors, 0 warnings, 0 hints (399 files); `validate:shell` pass; `validate:schema` pass; `validate:openspec` 53 passed, 0 failed; `scan:personal-data` 1,667 files, 0 findings. Tests, none skipped: `test:contacts` 2, `test:annotations` 19, `test:analytics-config` 20, `test:client` 68, `test:redirects` 145, `test:media` 3, `test:lambda` 81, `test:css` 8, `test:personal-data` 16, `test:data` 52, `test:coverage` 59, `test:e2e` 320 passed, `test:infra` 166, `test:audit` 16.
+- Warnings in the second run: 61 dev-server lines "A `getStaticPaths()` route pattern was matched, but no matching static path was found", from the e2e tests that request pages that do not exist (expected; owner, 2026-12-22). No other warning.
+- The only commit after 02108d08 changes this file alone.
+- CI on PR #70 for 02108d08: 7 checks, 7 pass (Analyze (javascript-typescript), Analyze JavaScript/TypeScript, CodeQL, Scan for personal data, copilot-setup-steps, coverage-javascript, upload-coverage-javascript).
+
 Not built, waiting on intake PR #107 reaching intake `main`: 3.1, 3.2, 3.7, 3.9, 3.10, 3.11, the other lines of 3.5, and 3.12 (intake task 4.2).
 
 ## Current state
