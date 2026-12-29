@@ -16,22 +16,22 @@ Personnel arrest sections SHALL render the `site_arrest_breakdown` dimensions `y
 - **THEN** the tables "Arrests by offense as recorded", "Charge rows by offense as recorded" and "Distinct reported charge records by offense" each have a row "DRIVING WHILE INTOXI", with 340, 507 and 342
 - **AND** no row of those tables shows a charge code
 
-#### Scenario: Income matching status is shown
+#### Scenario: Income matching status
 
 - **WHEN** an agency assignment has `income_band` rows
 - **THEN** the display presents them as income ranges, as the personnel-arrest-income capability specifies
 
-#### Scenario: Internal matching data is present
+#### Scenario: Internal geography tables
 
 - **WHEN** a scope has internal arrest-location matching rows (`beat_status`) or residential census tract rows (`residential_tract`)
 - **THEN** the public display omits them
 
-#### Scenario: Arrest beat codes are present
+#### Scenario: Arrest beat codes
 
 - **WHEN** a scope has arrest beat rows (`arrest_beat`)
 - **THEN** the display presents them as named count maps, as the arrest-beat-maps capability specifies
 
-#### Scenario: A count map has other Unknown groups
+#### Scenario: Other Unknown groups
 
 - **WHEN** a booking has no value in a dimension, such as no arrest time
 - **THEN** it is in no row of that dimension, and the display adds no Unknown row for it

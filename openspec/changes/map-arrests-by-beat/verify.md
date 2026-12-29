@@ -22,6 +22,38 @@ The local database had zero agency and personnel arrest profiles on 2026-11-19, 
 
 On 2026-11-19 intake build and typecheck were blocked by SourceNameToCanonicalIdLedger.readSourceName errors in unchanged cache code and tests. On 2026-12-27 intake `npm run typecheck` passes on the intake branch `owner-list-fixes` (tasks.md section 2).
 
+## Tasks 3.3, 3.4, 3.6 and the `ArrestBeatMap` lines of 3.5 (2026-12-28)
+
+Approved for building: owner, 2026-12-28: "Approve now" (design.md "Approved on 2026-12-28"). Built on the branch `personnel-section-order` (PR #70) with Node 26.15.1 (`mise.toml`); the installed packages match `package-lock.json` (every version compared), so `npm ci` was not run again.
+
+Tests written first and seen to fail:
+
+- `src/lib/format.test.mjs`: the five `formatMonth` tests failed (the file could not import `formatMonth`).
+- `tests/e2e/arrest-beat-map.spec.ts`, "map shows permanent beat names/counts and preserves a no-JavaScript count list": failed on the missing `<h2>` "Arrests by police beat".
+- `tests/e2e/agency-arrest-profiles.spec.ts`, "Irving agency page shows a beat map without the deferred full arrest display": failed on the same heading.
+- `tests/e2e/arrest-beat-map.spec.ts`, "pages above the Irving agency and the federal index show no beat map" (3.4) passed when written: those pages render no map today, and the test keeps it so. It reads the place, county and state paths from `public.location_path` by following `parent_location_path_id` from the agency's `location_path_id`.
+
+After the change:
+
+- `node --test src/lib/format.test.mjs`: 12 tests, 12 pass. `formatMonth("2020-01")` is "January 2020" and `formatMonth("2026-12")` is "December 2026" with `TZ` unset, `America/Chicago` and `Asia/Tokyo`; `2020-13` and `2020` throw `Cannot format invalid month {value}.`
+- `npm run test:e2e -- tests/e2e/arrest-beat-map.spec.ts tests/e2e/agency-arrest-profiles.spec.ts`: 8 tests, 8 pass, none skipped. The render test covers both captions, "Source: Example source." with JavaScript on and off, no "Source:" text without a `source`, "January 2024 to December 2024", "21: 3 arrests", the map box and "Drag or zoom" not visible without JavaScript, and no "Total", "Not mapped" or "patrol beat" in the text or the `aria-label` values. The Irving agency page test covers the `<h2>`, the caption, the source text and the count list on the real page.
+- `npm run validate:types`: 0 errors, 0 warnings, 0 hints (399 files). `npm run lint`: exit 0. `npm run test:client`: 68 tests, 68 pass. `npm run test:data`: 52 tests, 52 pass. `npm run scan:personal-data`: 1,667 files, 0 findings.
+- `npm run validate:openspec`: 53 passed, 0 failed, no warning. Task 3.6 first made it fail: the `arrest-records` delta of `show-neighborhood-income` carried the scenario titles of the hand-edited spec, and `openspec validate` fails a MODIFIED requirement that omits a title the current spec has. Four titles in that delta were renamed to the restored titles, with no change to a scenario body (recorded in `openspec/changes/show-neighborhood-income/verify.md`).
+- 3.6: `diff` of `openspec/specs/arrest-records/spec.md` from `### Requirement: Agency arrest display is deferred` to the end against lines 3-40 of `openspec/changes/archive/2026-11-17-show-imported-agency-arrests/specs/arrest-records/spec.md` is empty.
+- `npm run validate:no-inline-css` reads a built `dist` and was not run: no build of this head exists. `src/components/ArrestBeatMap.astro` and the agency page have no `style` attribute; the wrapper uses the `hidden` attribute.
+
+What a visitor sees on the Irving agency page (the loader still reads `public.agency_arrest_profile`):
+
+| Before                                                                                                                | After                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Arrests by patrol beat                                                                                                | Arrests by police beat                                                                            |
+| Irving Police Department · 2020-01 to 2026-04 · Agency arrests                                                        | Irving Police Department · January 2020 to April 2026 · Agency arrests                            |
+| 41,211 recorded arrests · 12,467 not mapped to a patrol beat                                                          | Removed                                                                                           |
+| Count list lines "Beat 21: … arrests", then "Not mapped to a patrol beat: 12,467 arrests" and "Total: 41,211 arrests" | "21: … arrests" for each beat; no line for arrests with no beat and no total line                 |
+| Without JavaScript: an empty map box and "Drag or zoom to explore."                                                   | Without JavaScript: neither shows; the source text, the boundary sentence and the count list show |
+
+Not built, waiting on intake PR #107 reaching intake `main`: 3.1, 3.2, 3.7, 3.9, 3.10, 3.11, the other lines of 3.5, and 3.12 (intake task 4.2).
+
 ## Current state
 
-No database reset, migration, deployment, commit, or push was performed.
+No database reset, migration or deployment was performed. The database was read only.

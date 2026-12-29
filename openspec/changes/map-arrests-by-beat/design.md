@@ -15,6 +15,10 @@ This design, with proposal.md, plan.md, tasks.md and the specs, was rewritten to
 - Review pass 2 (2026-12-28) marked the commit of tasks 3.1, 3.2 and 3.11, and tasks 3.7 and 3.10 that follow it, as waiting ("What waits on what"); named the test helper change the nested map needs (tasks.md 3.7); recorded two owner answers ("Answered on 2026-12-28", items 3 and 4, and "Charge tables"); and added the order of the income table and the beat map to "Open questions". No owner ruling was changed.
 - After review pass 2 (2026-12-28) the owner answered the last questions: the charge tables keep Irving's charge text ("Charge tables"), and the section introduction, the month format, the word for a beat and the order inside an assignment's arrest section are decided ("Answered on 2026-12-28", items 5 to 9). The difference in number format is recorded as intake issue #108 (item 10). The main session settled four items from rules that already stand ("Settled by the main session on 2026-12-28"). "Open questions" is empty.
 
+## Approved on 2026-12-28
+
+The review loop ended with five passes, the last two clean, and no open question. Asked: "Do you approve it for building?" Owner, 2026-12-28: "Approve now". Tasks 3.3, 3.4, 3.6 and the `ArrestBeatMap` lines of 3.5 were built that day; the rest waits as "What waits on what" says.
+
 ## Data
 
 All map data comes from the intake change `import-arrest-records`:
