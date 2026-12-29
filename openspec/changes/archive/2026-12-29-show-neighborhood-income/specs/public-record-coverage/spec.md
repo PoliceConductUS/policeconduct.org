@@ -1,19 +1,19 @@
 ## MODIFIED Requirements
 
-### Requirement: Useful public records are available on visitor pages
+### Requirement: Visitor pages show the records intake publishes
 
-The site SHALL account for every public table in a coverage audit and expose useful records through the existing entity pages, without exposing internal bookkeeping as public content.
+The site SHALL account for every public table in a coverage audit and expose useful records through the existing entity pages, without exposing internal bookkeeping as public content. A route with a `page_path` row SHALL be built exactly when that row is `published`.
 
-#### Scenario: Agency has current personnel
+#### Scenario: Agency is selected
 
-- **WHEN** an agency has valid required database identity, a place location and at least one current personnel assignment with no end date
+- **WHEN** an agency is in `selected_agency` at the refresh's as-of date
 - **THEN** it receives its canonical agency page and appears in location navigation
 
-#### Scenario: Agency has no qualifying links
+#### Scenario: Agency is not selected
 
-- **WHEN** an agency has no current personnel assignments, including a federal office
-- **THEN** it receives no agency build projection and does not appear in generated location navigation
-- **AND** root federal agencies always receive detail pages and Federal directory entries, even without qualifying offices
+- **WHEN** an agency is not in `selected_agency` at the refresh's as-of date
+- **THEN** it receives no agency page and does not appear in location navigation
+- **AND** its rows still show, as text, on the pages of reached rows they relate to
 
 #### Scenario: Agency has an imported arrest profile
 
