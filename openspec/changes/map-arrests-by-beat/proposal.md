@@ -61,7 +61,7 @@ Website data loaders, the map component, the personnel arrest section, the Arres
 
 Ownership: intake owns the arrest tables, views, beat placement and annotations in the intake change `import-arrest-records`. The intake change folder `openspec/changes/map-arrests-by-beat/` held the old JSON boundary contract (`breakdowns.arrest_beat_boundaries`), which `import-arrest-records` replaces (tasks.md 2.2). This folder owns the website maps.
 
-Landing order: `import-arrest-records` must be on intake `main` and loaded into the database `DATABASE_URL` names for the build (tasks.md 5.1) before the website change merges. Until then the site reads the old tables. State on 2026-12-27: the intake work is on the intake branch `owner-list-fixes` (intake PR #107, open, not merged); the Irving data is loaded in the shared local database (tasks.md section 2).
+Landing order: `import-arrest-records` must be on intake `main` and loaded into the database `DATABASE_URL` names for the build (tasks.md 5.1) before the website change merges. State on 2026-12-28: the intake work is on intake `main` (intake PR #107, merged on 2026-12-28, squash commit 4f9ae605), and the Irving data is loaded in the shared local database (tasks.md section 2). The site reads the old tables until tasks 3.1, 3.2 and 3.11 are built.
 
 A separate code change already removed the site-side matching (by source and months) from `src/lib/data/arrest-profiles.ts`. Today personnel pages show no beat map; agency maps use the agency's own row. Tasks 3.2, 3.7 and 3.11 move both, and the personnel arrest section, to the new views.
 

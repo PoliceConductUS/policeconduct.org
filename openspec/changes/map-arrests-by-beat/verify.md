@@ -20,7 +20,7 @@ Results below were recorded against the old JSON contract (`arrest_profile.break
 
 The local database had zero agency and personnel arrest profiles on 2026-11-19, so actual personnel/agency page validation awaits tasks.md section 4. On 2026-12-28 the shared local database holds the Irving data and both views are filled (tasks.md section 2).
 
-On 2026-11-19 intake build and typecheck were blocked by SourceNameToCanonicalIdLedger.readSourceName errors in unchanged cache code and tests. On 2026-12-27 intake `npm run typecheck` passes on the intake branch `owner-list-fixes` (tasks.md section 2).
+On 2026-11-19 intake build and typecheck were blocked by SourceNameToCanonicalIdLedger.readSourceName errors in unchanged cache code and tests. On 2026-12-27 intake `npm run typecheck` passed on the branch of intake PR #107, which merged into intake `main` on 2026-12-28 (squash commit 4f9ae605; tasks.md section 2).
 
 ## Tasks 3.3, 3.4, 3.6 and the `ArrestBeatMap` lines of 3.5 (2026-12-28)
 
@@ -60,7 +60,7 @@ Full `npm run validate` (run as `caffeinate -dims mise exec -- npm run validate`
 - The only commit after 02108d08 changes this file alone.
 - CI on PR #70 for 02108d08: 7 checks, 7 pass (Analyze (javascript-typescript), Analyze JavaScript/TypeScript, CodeQL, Scan for personal data, copilot-setup-steps, coverage-javascript, upload-coverage-javascript).
 
-Not built, waiting on intake PR #107 reaching intake `main`: 3.1, 3.2, 3.7, 3.9, 3.10, 3.11, the other lines of 3.5, and 3.12 (intake task 4.2).
+Not built on that head: 3.1, 3.2, 3.7, 3.9, 3.10, 3.11, the other lines of 3.5, and 3.12. Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605), so only 3.12 still waits on intake (intake task 4.2 of `import-arrest-records`).
 
 ## Current state
 

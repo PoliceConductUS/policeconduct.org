@@ -13,7 +13,7 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 
 - **WHEN** the table is displayed
 - **THEN** its caption is "Estimated household income" and its column headers are "Estimated household income", "Count" and "Percentage"
-- **AND** it has no Share of agency arrests column, info button or Share sentences while intake supplies no agency count for the rows
+- **AND** it has no other column and no info button
 
 #### Scenario: No Total row
 
@@ -60,37 +60,6 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 
 - **WHEN** the table is displayed
 - **THEN** the note under it starts with "Income here is the typical (median) household income of the neighborhood where the arrested person lived, based on the home address in the arrest record. It is not the person's own income. It does not show where the arrest happened."
-
-### Requirement: Share of agency arrests column
-
-This requirement applies once intake stores, for each `income_band` row of an `agency_personnel` scope, the agency's arrest count for that band in the assignment's months (the agency count). From then the table SHALL have a fourth column, Share of agency arrests: the row's `arrest_count` divided by its agency count, with an info button. A row without a numeric agency count SHALL fail the build.
-
-#### Scenario: Same-range comparison
-
-- **WHEN** a personnel member has 100 arrests in a range and the row's stored agency count is 2500
-- **THEN** Count is 100 and Share of agency arrests is 4.0%
-- **AND** Share of agency arrests divides by the row's stored agency count
-
-#### Scenario: Stored agency counts
-
-- **WHEN** a stored row has an agency count
-- **THEN** Share of agency arrests uses that count, and the site computes no agency count of its own
-
-#### Scenario: Row without an agency count
-
-- **WHEN** the column is built and an `income_band` row has no numeric agency count
-- **THEN** the build fails with the error `Invalid income row {index} for arrest scope {scopeId}`
-
-#### Scenario: Share of agency arrests explanation
-
-- **WHEN** the table is displayed with the Share of agency arrests column
-- **THEN** the Share of agency arrests header has an info button that a visitor can open by mouse, touch, or keyboard
-- **AND** the button has the accessible name "About Share of agency arrests" and shows the explanation "Arrests where this officer was the arresting officer, as a share of the agency's arrests in the same row. Only agency arrests in the same months count. This uses a different total than Percentage, so do not compare the two columns."
-
-#### Scenario: Share sentences of the note
-
-- **WHEN** the table is displayed with the Share of agency arrests column, for a scope whose stored `first_month` and `last_month` are both `2024-01`
-- **THEN** the note under the table ends "Share of agency arrests is this officer's arrests in a row as a share of the agency's arrests in that row, in the same recorded months (January 2024 to January 2024). Percentage and Share of agency arrests divide by different totals."
 
 ### Requirement: Place of the income table
 
