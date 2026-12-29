@@ -64,7 +64,7 @@ Not there yet:
 
 ## Until the website tasks are built
 
-A separate code change removed the site-side matching (by source and months) from `src/lib/data/arrest-profiles.ts` and deleted `src/lib/data/arrest-income.js`. The site reads `arrest_profile` and `agency_arrest_profile` until map-arrests-by-beat tasks 3.1, 3.2 and 3.11 are built. Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605), so nothing waits on intake. Personnel pages show no income table until the website tasks are built.
+A separate code change removed the site-side matching (by source and months) from `src/lib/data/arrest-profiles.ts` and deleted `src/lib/data/arrest-income.js`. The site reads the views `site_arrest_coverage` and `site_arrest_breakdown` since map-arrests-by-beat tasks 3.1, 3.2 and 3.11 were built on 2026-12-28 (commit 11a3fa11), with this change's **Source line**. Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605), so nothing waits on intake. Personnel pages show no income table until the website tasks are built.
 
 ## Answered on 2026-12-27
 
@@ -131,8 +131,8 @@ Other text:
 Task names are the bold names in tasks.md.
 
 - Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605; **Intake rows** is done). Nothing in this change waits on intake.
-- Fully specified, and buildable once map-arrests-by-beat tasks 3.1, 3.2 and 3.11 are committed: **Income table** (the rows, Count, Percentage, the caption, the note, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is on intake `main`), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored, and **Real data check** reads it on the Irving agency page.
-- Waiting with the commit of map-arrests-by-beat tasks 3.1, 3.2 and 3.11: **Source line** (`site_arrest_coverage.source_namespace` is on intake `main`; **Intake additions** is done). That commit waits on nothing.
+- Fully specified, and buildable once the owner approves this change (map-arrests-by-beat tasks 3.1, 3.2 and 3.11 are committed, 11a3fa11): **Income table** (the rows, Count, Percentage, the caption, the note, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is on intake `main`), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored, and **Real data check** reads it on the Irving agency page.
+- Built on 2026-12-28 in the commit of map-arrests-by-beat tasks 3.1, 3.2 and 3.11 (11a3fa11), as that approved change's design states: **Source line**. No other task of this change is built.
 - Waiting on the owner: the approval of this change. It is not approved for building. No question is open. The two items the EGM review of pass 1 listed for the owner are settled ("Settled by the main session on 2026-12-28"). The first of them concerned only the Share of agency arrests column, which is dropped. The order of the income table and the beat map is decided ("Answered on 2026-12-28", item 4), so neither change waits on the other for it.
 - **Real data check**, **Delta coordination** and **Full validate** wait on the fully specified tasks and **Source line**.
 

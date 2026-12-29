@@ -39,3 +39,11 @@ Branch `personnel-section-order` (policeconduct.org). Documents only; no source 
 - Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605). **Intake rows** is done. The intake branch folder `owner-list-fixes` no longer exists; the text that named it now names intake `main`. `public.arrest_profile` and `public.agency_arrest_profile` still exist in the shared local database (intake task 4.2 of `import-arrest-records` is open).
 - The two nits of EGM review pass 4 are fixed: "Open Questions" points at the `Booking_Address` question in Risks and Limits, and the `Booking_Address` line cites intake `main`, where design D1 of `import-arrest-records` puts the column on `arrest_incident` since the merge (the review's fix named the branch, which is gone).
 - OpenSpec: `npm run validate:openspec` passes with no warning after these edits.
+
+## Source line built on 2026-12-28
+
+Built in commit 11a3fa11 with map-arrests-by-beat tasks 3.1, 3.2 and 3.11, as that approved change's design states ("3.2, 3.11 and the Source line task are built in one commit"). No other task of this change was built; this change is not approved for building.
+
+- `src/components/PersonnelArrestProfiles.astro` shows `<p>Source: {profile.coverage.source}</p>`; the loader fills `coverage.source` from `site_arrest_coverage.source_namespace`. " · Updated", the date and the `formatShortDate` import are gone, and the record has no `updatedAt`.
+- Test written first and seen to fail, in `tests/e2e/personnel-arrest-profiles.spec.ts`: "arrest section names its stored source with no date, months as month and year" (a fixture whose source is `example/arrests` renders a `<p>` whose whole text is "Source: example/arrests", and the section has no "Updated"). The real-page test "personnel page displays every recorded arrest row and share" expects "Source: " with the scope's stored `source_namespace` and no "Updated".
+- Real data: the officer pages checked for map-arrests-by-beat section 4 show "Source: gov/irvingtx/arrests" (its verify.md).
