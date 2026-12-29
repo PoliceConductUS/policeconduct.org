@@ -251,5 +251,4 @@ previous release.
 
 ## Open Questions
 
-- `paginate-long-lists` D5 must name `/federal/{slug}/personnel/` (Q48).
-  `tasks.md` 1.2 makes that edit.
+None.

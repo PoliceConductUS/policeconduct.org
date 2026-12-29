@@ -11,6 +11,11 @@ export const personnelTopics = {
     label: metricLabels.reports,
     metric: metricVisuals.reports,
   },
+  training: {
+    description: "Recorded courses, newest completion dates first.",
+    label: metricLabels.training,
+    metric: metricVisuals.training,
+  },
 } as const;
 
 export type PersonnelTopic = keyof typeof personnelTopics;

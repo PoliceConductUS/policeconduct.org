@@ -24,7 +24,7 @@ const pageHref = (page: number) =>
   );
 ---
 
-<nav aria-label="Filter data notes" class="mb-3">
+<nav aria-label="Filter data annotations" class="mb-3">
   <p>
     Show:{" "}
     {filters
@@ -119,10 +119,10 @@ const pageHref = (page: number) =>
     </table>
   </div>
 ) : (
-  <p>No data notes match these filters.</p>
+  <p>No data annotations match these filters.</p>
 )}
 {view.pageCount > 1 && (
-  <nav aria-label="Data notes pages">
+  <nav aria-label="Data annotations pages">
     <ul class="pagination flex-wrap">
       {Array.from({ length: view.pageCount }, (_, i) => (
         <li class:list={["page-item", { active: view.page === i + 1 }]}>

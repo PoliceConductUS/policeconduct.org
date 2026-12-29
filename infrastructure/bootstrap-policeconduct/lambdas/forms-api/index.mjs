@@ -7,7 +7,10 @@ import {
 } from "@aws-sdk/client-s3";
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { ExternalAccountClient, GoogleAuth } from "google-auth-library";
-import { RecaptchaEnterpriseServiceClient } from "@google-cloud/recaptcha-enterprise";
+import {
+  RecaptchaEnterpriseServiceClient,
+  protos as recaptchaProtos,
+} from "@google-cloud/recaptcha-enterprise";
 import { createId } from "@paralleldrive/cuid2";
 import crypto from "crypto";
 
@@ -714,11 +717,11 @@ function sanitizeSubject(value) {
     : flattened;
 }
 
-function submissionNotificationSubject({ eventType, formName, submissionId }) {
+function submissionNotificationSubject({ formName, submissionId }) {
   const label = (process.env.NOTIFICATION_ENV_LABEL || "").trim();
   const envTag = label ? `[${label.toUpperCase()}] ` : "";
   const clockTag = CLOCKED_FORM_NAMES.has(formName) ? "[DSAR] " : "";
-  const action = eventType === "verified" ? "VERIFIED" : "received";
+  const action = "VERIFIED";
   return sanitizeSubject(
     `${envTag}${clockTag}${formName} ${action} ${submissionId}`,
   );
@@ -772,15 +775,16 @@ function submissionNotificationBody({
 }
 
 /**
- * Tell a human that a submission arrived.
+ * Tell staff about a submission after the submitter confirms the email
+ * address.
  *
  * Deliberately non-fatal: by the time this runs the submission is already
  * durably stored, and failing the request would only push the submitter to
  * resubmit and create a duplicate record. A failure here is surfaced through
  * the `forms.notify.publish_failed` log line, which a CloudWatch metric filter
  * and alarm read (infrastructure/bootstrap-policeconduct/main.tf), and through
- * the independent S3 event notification on the bucket, which fires whether or
- * not this code path ran.
+ * the independent S3 event notification on the bucket, which fires for
+ * `submissions/status/` writes whether or not this code path ran.
  */
 async function publishSubmissionNotification({
   eventType,
@@ -917,8 +921,8 @@ async function sendSubmissionNotificationEmail({
   ).trim();
 
   if (recipients.length === 0) {
-    // The INS-20 state, stated out loud: a submission landed and there is
-    // nobody to tell. Logged with its own message. No alarm reads this line;
+    // The INS-20 state, stated out loud: a submission was confirmed and there
+    // is nobody to tell. Logged with its own message. No alarm reads this line;
     // when it leaves nobody told, forms.notify.nobody_told alarms.
     console.warn(
       JSON.stringify({
@@ -1040,9 +1044,9 @@ async function sendSubmissionNotificationEmail({
 /**
  * The receipt prefix sits BESIDE `submissions/`, never under it.
  *
- * Two reasons. The S3 event notification filters on `submissions/2` and
- * `submissions/status/`, so a receipt written under `submissions/` would fire a
- * notification about a notification — an infinite loop billed by the message.
+ * Two reasons. The S3 event notification filters on `submissions/status/`, so
+ * a receipt written under `submissions/status/` would fire a notification about
+ * a notification — an infinite loop billed by the message.
  * And the established invariant that a count over `submissions/<date>/` is a
  * complete count of real submissions (INS-20) must keep holding; a fourth key
  * layout inside that namespace would quietly break it.
@@ -1218,6 +1222,7 @@ export const __testables = {
   sendVerificationEmail,
   submissionNotificationBody,
   submissionNotificationRecipients,
+  sanitizeAssessment,
   submissionNotificationSubject,
   submitForm,
   verificationConfig,
@@ -1313,31 +1318,123 @@ async function getRecaptchaClient() {
   return recaptchaClientPromise;
 }
 
+const RiskAnalysis =
+  recaptchaProtos.google.cloud.recaptchaenterprise.v1.RiskAnalysis;
+const TokenProperties =
+  recaptchaProtos.google.cloud.recaptchaenterprise.v1.TokenProperties;
+
+// The settings are a deploy fact, not a property of the request: a missing or
+// non-numeric one is a bug and throws, so the handler answers 500 and reports
+// it to Sentry. They are read before the token is looked at.
+function recaptchaConfig() {
+  const projectId = process.env.RECAPTCHA_PROJECT_ID;
+  const siteKey = process.env.RECAPTCHA_SITE_KEY;
+  if (!projectId) {
+    throw new Error("Missing RECAPTCHA_PROJECT_ID");
+  }
+  if (!siteKey) {
+    throw new Error("Missing RECAPTCHA_SITE_KEY");
+  }
+  const minimumScore = Number(process.env.RECAPTCHA_MIN_SCORE || "0.5");
+  if (!Number.isFinite(minimumScore)) {
+    throw new Error("RECAPTCHA_MIN_SCORE is not a number");
+  }
+  return { projectId, siteKey, minimumScore };
+}
+
+function enumName(values, value) {
+  if (typeof value === "string") return value;
+  return values[value] ?? String(value);
+}
+
+// gax may return int64 fields as a number, a string or a Long; Number(Long)
+// is NaN, so a Long is converted with its own toNumber().
+function int64Number(value) {
+  return typeof value?.toNumber === "function"
+    ? value.toNumber()
+    : Number(value);
+}
+
+function protobufTimestamp(timestamp) {
+  const seconds = int64Number(timestamp?.seconds ?? 0);
+  if (!Number.isFinite(seconds) || seconds === 0) return undefined;
+  const date = new Date(
+    seconds * 1000 + Math.floor(int64Number(timestamp.nanos ?? 0) / 1e6),
+  );
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+// Google's reasons as enum names; undefined when the assessment has none.
+function reasonNames(riskAnalysis) {
+  if (!Array.isArray(riskAnalysis?.reasons)) return undefined;
+  return riskAnalysis.reasons.map((reason) =>
+    enumName(RiskAnalysis.ClassificationReason, reason),
+  );
+}
+
+// Copies only named fields of an accepted assessment. The token, site key,
+// event block and every other field are never copied. Never throws.
+function sanitizeAssessment(
+  result,
+  { minimumScore, expectedAction, verifiedAt },
+) {
+  const tokenProperties = result?.tokenProperties ?? {};
+  const riskAnalysis = result?.riskAnalysis ?? {};
+  const stored = {
+    success: true,
+    score: Number(riskAnalysis.score ?? 0),
+    minimumScore,
+    action: tokenProperties.action,
+    expectedAction,
+  };
+  if (typeof tokenProperties.hostname === "string" && tokenProperties.hostname)
+    stored.hostname = tokenProperties.hostname;
+  const challengeTimestamp = protobufTimestamp(tokenProperties.createTime);
+  if (challengeTimestamp) stored.challengeTimestamp = challengeTimestamp;
+  stored.verifiedAt = verifiedAt;
+  const reasons = reasonNames(riskAnalysis);
+  if (reasons) stored.reasons = reasons;
+  if (Array.isArray(riskAnalysis.extendedVerdictReasons)) {
+    stored.extendedVerdictReasons = [...riskAnalysis.extendedVerdictReasons];
+  }
+  if (riskAnalysis.challenge !== undefined && riskAnalysis.challenge !== null) {
+    stored.challenge = enumName(RiskAnalysis.Challenge, riskAnalysis.challenge);
+  }
+  if (typeof result?.name === "string" && result.name)
+    stored.name = result.name;
+  return stored;
+}
+
+class RecaptchaClientError extends Error {}
+
 async function verifyRecaptchaEnterprise(
+  config,
   token,
   sourceIp,
   userAgent,
   expectedAction,
 ) {
-  const projectId = process.env.RECAPTCHA_PROJECT_ID;
-  const siteKey = process.env.RECAPTCHA_SITE_KEY;
-  const minScore = Number(process.env.RECAPTCHA_MIN_SCORE || "0.5");
+  const { projectId, siteKey, minimumScore } = config;
 
-  if (!projectId) {
-    return { ok: false, error: "Missing RECAPTCHA_PROJECT_ID" };
-  }
-  if (!siteKey) {
-    return { ok: false, error: "Missing RECAPTCHA_SITE_KEY" };
-  }
   if (!token) {
-    return { ok: false, error: "Missing reCAPTCHA token." };
+    return {
+      ok: false,
+      category: "policy",
+      error: "Missing reCAPTCHA token.",
+    };
   }
 
-  const client = await getRecaptchaClient();
+  let client;
+  try {
+    client = await getRecaptchaClient();
+  } catch (error) {
+    throw new RecaptchaClientError(errorInfo(error).message, { cause: error });
+  }
   const parent = `projects/${projectId}`;
 
+  let result;
   try {
-    const [result] = await client.createAssessment({
+    [result] = await client.createAssessment({
       parent,
       assessment: {
         event: {
@@ -1349,48 +1446,78 @@ async function verifyRecaptchaEnterprise(
         },
       },
     });
-
-    if (!result?.tokenProperties?.valid) {
-      return {
-        ok: false,
-        error: "Invalid reCAPTCHA token.",
-        details: {
-          invalidReason: result?.tokenProperties?.invalidReason ?? null,
-        },
-      };
-    }
-
-    if (result.tokenProperties.action !== expectedAction) {
-      return {
-        ok: false,
-        error: "Invalid reCAPTCHA action.",
-        details: {
-          action: result?.tokenProperties?.action ?? null,
-          expectedAction,
-        },
-      };
-    }
-
-    const score = Number(result?.riskAnalysis?.score ?? 0);
-    if (!Number.isFinite(score) || score < minScore) {
-      return {
-        ok: false,
-        error: "reCAPTCHA risk score too low.",
-        details: { score, minScore },
-      };
-    }
-
-    return { ok: true, score, details: { score, minScore } };
   } catch (error) {
     const info = errorInfo(error);
     return {
       ok: false,
+      category: "operational",
       error: "Failed to verify reCAPTCHA Enterprise.",
       details: {
-        providerError: info.message,
+        // The provider message is logged for diagnosis. An exact echo of the
+        // token is redacted; a partial or re-encoded echo is not.
+        providerError: String(info.message ?? "")
+          .split(token)
+          .join("[redacted]"),
+        ...(error?.code !== undefined ? { code: error.code } : {}),
       },
     };
   }
+  const verifiedAt = new Date().toISOString();
+
+  if (!result?.tokenProperties?.valid) {
+    return {
+      ok: false,
+      category: "policy",
+      error: "Invalid reCAPTCHA token.",
+      details: {
+        invalidReason:
+          result?.tokenProperties?.invalidReason === undefined ||
+          result?.tokenProperties?.invalidReason === null
+            ? null
+            : enumName(
+                TokenProperties.InvalidReason,
+                result.tokenProperties.invalidReason,
+              ),
+      },
+    };
+  }
+
+  if (result.tokenProperties.action !== expectedAction) {
+    return {
+      ok: false,
+      category: "policy",
+      error: "Invalid reCAPTCHA action.",
+      details: {
+        action: result?.tokenProperties?.action ?? null,
+        expectedAction,
+      },
+    };
+  }
+
+  const score = Number(result?.riskAnalysis?.score ?? 0);
+  if (!Number.isFinite(score) || score < minimumScore) {
+    const reasons = reasonNames(result.riskAnalysis);
+    return {
+      ok: false,
+      category: "policy",
+      error: "reCAPTCHA risk score too low.",
+      details: {
+        score,
+        minimumScore,
+        ...(reasons ? { reasons } : {}),
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    score,
+    assessment: sanitizeAssessment(result, {
+      minimumScore,
+      expectedAction,
+      verifiedAt,
+    }),
+  };
 }
 
 async function saveDraft(event) {
@@ -1718,8 +1845,11 @@ async function verifySubmissionLink(event, requestId) {
     verifiedAt,
   };
 
-  await writeJsonObject(config.bucket, config.kmsKeyId, key, nextRecord);
+  // The status is stored before the link is marked used. If either write
+  // fails, the link still works, so the submitter can confirm again and staff
+  // are told once.
   await saveSubmissionStatus(record.submissionId, "in_review", verificationId);
+  await writeJsonObject(config.bucket, config.kmsKeyId, key, nextRecord);
 
   // Notify staff after the verified record and review status are persisted.
   // A record written before submissionKey was stored has no key. Its received
@@ -2041,19 +2171,43 @@ async function submitForm(event, requestId) {
     (error) => ({ error }),
   );
 
-  const recaptcha = await verifyRecaptchaEnterprise(
-    recaptchaToken,
-    sourceIp,
-    userAgent,
-    expectedAction,
-  );
+  const recaptchaSettings = recaptchaConfig();
+  let recaptcha;
+  try {
+    recaptcha = await verifyRecaptchaEnterprise(
+      recaptchaSettings,
+      recaptchaToken,
+      sourceIp,
+      userAgent,
+      expectedAction,
+    );
+  } catch (error) {
+    if (error instanceof RecaptchaClientError) {
+      console.error(
+        JSON.stringify({
+          msg: "forms.submit.recaptcha_failed",
+          requestId,
+          formName,
+          expectedAction,
+          category: "operational",
+          error: "Failed to build the reCAPTCHA Enterprise client.",
+          details: { providerError: error.message },
+        }),
+      );
+      throw error.cause;
+    }
+    throw error;
+  }
   if (!recaptcha.ok) {
-    console.info(
+    const log =
+      recaptcha.category === "operational" ? console.error : console.info;
+    log(
       JSON.stringify({
         msg: "forms.submit.recaptcha_failed",
         requestId,
         formName,
         expectedAction,
+        category: recaptcha.category,
         error: recaptcha.error,
         details: recaptcha.details || null,
       }),
@@ -2132,6 +2286,7 @@ async function submitForm(event, requestId) {
       dataVersion,
       data,
     },
+    recaptcha: recaptcha.assessment,
   };
 
   await s3.send(

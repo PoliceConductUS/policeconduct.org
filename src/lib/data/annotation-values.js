@@ -131,7 +131,11 @@ export function annotationsCsv(entries) {
     "replacement_value",
     "evidence",
   ];
-  const quote = (value) => `"${String(value).replaceAll('"', '""')}"`;
+  // A spreadsheet reads a cell that starts with one of these characters as a
+  // formula. The leading apostrophe keeps the cell as text.
+  const text = (value) =>
+    /^[=+\-@]/.test(String(value)) ? `'${value}` : String(value);
+  const quote = (value) => `"${text(value).replaceAll('"', '""')}"`;
   return [
     columns.join(","),
     ...entries.map((entry) => {

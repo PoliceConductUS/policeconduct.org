@@ -6,8 +6,10 @@ data-annotations page. Owner decisions, review round 1 (2026-11-19): no label
 says "ours"; messages say what is wrong and with which field. Owner decisions,
 2026-11-22: the site is a view of the database and never guesses an
 attachment; each annotation has a message code that the build joins to a
-stored message; annotations about a person attach to the licensing authority
-(intake stores it); say
+stored message; intake attaches each annotation to one record (its rule D11: a
+linked person first, then a linked agency, then the record whose page shows
+it, then the licensing authority), which replaced that day's first decision
+that annotations about a person attach to the licensing authority; say
 "annotations", never "notes".
 
 Record pages: `DataAnnotations` renders each annotation as
@@ -36,27 +38,31 @@ to `licensing-authority/data-annotations/`, which pages the annotations with
 `annotationPages` (50 per page) and `DataAnnotationIndex`. No new route or
 component.
 
-Which annotations an authority's subpage lists: those attached to it, and an
-annotation is attached only through stored facts. Its record is the authority
-(`subject_kind` `LicensingAuthority`, as `authorityAnnotations` selects since
-`2445cd6`), or intake's `data_annotation.licensing_authority_id` names the
-authority (intake `supply-site-display-data` D11, tasks 4a.1-4a.2; site task
-3.4). The site never picks an authority from a source namespace.
+Which annotations an authority's subpage lists: those intake attaches to it.
+Intake sets one attachment column on every annotation by its rule D11 (intake
+`supply-site-display-data`): a linked person, else a linked agency, else the
+record whose page shows it, else the licensing authority.
+`public.site_annotation` gives the attachment as `entity_kind` and
+`entity_id`, and `authorityAnnotations` keeps the entries whose `entity_kind`
+is `LicensingAuthority` and whose `canonical_id` is the authority's ID (task
+3.4). The site reads no other fact and never picks an authority from a source
+namespace.
 
-Where an annotation links (`record_url`): the page of the record the
-annotation's subject resolves to through the `parent` foreign keys. Task 3.3
-changes the `LicensingAuthority` owner URL to the authority's
-`licensing-authority/data-annotations/` page, because the authority page no
-longer lists annotations. `AuthorityLicense` reaches that owner through its
-`licensing_authority_id` foreign key. Records whose own page has no published `page_path` row (an agency, a
-location or a person) have no link and stay in the
-central index and CSV (`2445cd6`, `cc0c973`).
+Where an annotation links (`record_url`): intake decides and stores it
+(owner, 2026-12-23: "Code moves to intake"). `public.site_annotation.record_url`
+is the page of the record the annotation is attached to; for a licensing
+authority it is the authority's `licensing-authority/data-annotations/` page,
+because the authority page no longer lists annotations (intake migration
+`20261223020000_site_annotation_record_url.sql`). The site shows that path as
+stored: `collectDataAnnotations` reads the column, joins no `page_path` row
+and appends nothing. A record whose own page has no published `page_path` row
+(an agency, a location or a person) has a null `record_url`, so no link, and
+stays in the central index and CSV (`2445cd6`, `cc0c973`).
 
-Annotations about a person: today they show only in the central index
-(`/data-annotations/`) and its CSV, linked to the person's page when that page
-is built. After intake stores `licensing_authority_id` and task 3.4 lands,
-they also show on that authority's subpage, whether or not the person's page
-is built. This holds until data sources become first-class records.
+Annotations about a person: intake attaches them to the person (D11). They
+show on the person's page when it has a published `page_path` row, and in the
+central index (`/data-annotations/`) and its CSV, linked to the person's page
+when it is published. They do not show on an authority's subpage.
 
 Data-annotations listings and CSV: columns unchanged.
 
@@ -67,10 +73,12 @@ this change's deltas.
 
 - 6.1 implements "Complete filtered CSV download" (main spec): one prefix step
   in `annotationsCsv` before `quote`.
-- 6.2 enforces the agency canonical URL rule in AGENTS.md: the Agency URL built
-  from its location path and slug must equal the `path` of its published `page_path` row.
-- 6.3 reduces build queries with no change in output.
-- 6.4 keeps the contract and `resolveOwner` in step.
+- 6.2 needs no code: an agency annotation's `record_url` is the stored
+  `site_annotation.record_url`, which intake takes from the agency's published
+  `page_path` row, so the site builds no agency URL that could differ from it.
+- 6.3 memoizes `annotationPages`, with no change in output.
+- 6.4 regenerates the contract from intake; the site has no owner lookup to
+  keep in step with it.
 - 6.5 implements `analytics-measurement` "form_submit_success stays un-marked"
   (owner Q23).
 - 6.6 and 6.9 are documentation and dependency upkeep, with no behavior.
@@ -80,20 +88,13 @@ this change's deltas.
 ## Risks and limits
 
 - Repository order: (1) intake applies `supply-site-display-data` tasks
-  4.1-4.3 (message codes) and 4a.1-4a.2 (`licensing_authority_id`); (2) the
-  shared local database is reloaded from intake; (3) this change's tasks 2.4
-  and 3.4 merge; (4) task 6.4 regenerates the contract. Tasks 2.4 and 3.4 fail
-  the build on a missing column or table, so merging them before (2) breaks
-  every build. Sections 2.3, 2.5, 3.3, 3.5, 5 and 6 (except 6.4) do not wait
-  on intake. This change is archived only after tasks 2.4, 3.4, 6.4 and 6.8
-  are done.
-- Until step (3), the site shows the stored `data_annotation.message`, an
-  authority's subpage lists only annotations whose record is that authority,
-  and annotations about a person appear only in the central index.
-- `AuthorityLicense` annotations link to the subpage after task 3.3 but are
-  listed there only once intake stores their `licensing_authority_id` (intake
-  D11 lists `AuthorityLicense` as a person kind). Until then those links lead
-  to a page that does not list them.
+  4.1-4.3 (message codes); (2) the shared local database is reloaded from
+  intake; (3) this change's task 2.4 merges; (4) task 6.4 regenerates the
+  contract. Task 2.4 fails the build on a missing column or table, so merging
+  it before (2) breaks every build. Sections 2.3, 2.5, 3, 5 and 6 (except
+  6.4) do not wait on intake. This change is archived only after tasks 2.4,
+  6.4 and 6.8 are done.
+- Until step (3), the site shows the stored `data_annotation.message`.
 - On an authority's subpage, rows whose record is the authority link to that
   same subpage. Accepted; no change to `DataAnnotationIndex`.
 - The field column of the index and CSV shows the stored field name, for

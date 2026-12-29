@@ -10,6 +10,7 @@ const authority = {
   statePagePath: "/fixture/",
   stateName: "Fixture State",
   path: "/fixture/licensing-authority/",
+  locationPathId: "location-fixture",
 };
 test("resolves an exact state authority", () => {
   expect(requireStateAuthority([authority], "/fixture/")).toEqual(authority);

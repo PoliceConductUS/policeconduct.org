@@ -26,8 +26,10 @@ const loadEducatedPersonnelSet = (): Promise<Set<string>> => {
   return educatedPersonnelPromise;
 };
 
+/** One page of a person's courses, newest completion date first. */
 export const loadEducationForPersonnel = async (
   personnelId: string,
+  { limit, offset }: { limit: number; offset: number },
 ): Promise<EducationRecord[]> => {
   if (!(await loadEducatedPersonnelSet()).has(personnelId)) return [];
 
@@ -44,8 +46,9 @@ export const loadEducationForPersonnel = async (
          sponsor_name, sponsor_instructor
        from public.personnel_education
        where personnel_id = $1
-       order by completion_date desc nulls last, id`,
-      [personnelId],
+       order by completion_date desc nulls last, id
+       limit $2 offset $3`,
+      [personnelId, limit, offset],
     );
     return rows.map((row) => ({
       id: row.id,

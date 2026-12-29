@@ -1,8 +1,9 @@
 ---
-import type { ArrestProfileRecord } from "#src/lib/data/arrest-profiles.js";
-import { formatShortDate } from "#src/lib/format.js";
+import ArrestBeatMap from "#src/components/ArrestBeatMap.astro";
+import type { ArrestProfile } from "#src/lib/data/arrest-profiles.js";
+import { formatMonth } from "#src/lib/format.js";
 interface Props {
-  profiles: ArrestProfileRecord[];
+  profiles: ArrestProfile[];
 }
 const { profiles } = Astro.props;
 const dimensions = [
@@ -23,13 +24,28 @@ const dimensions = [
     "distinct_charge_records_by_level",
     "Distinct reported charge records by level",
   ],
-  ["by_source_district", "District source codes"],
 ] as const;
 const collator = new Intl.Collator("en", { numeric: true });
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// A Month row shows its stored bucket (`2020-01`) as month and year.
+const labelFor = (key: string, bucket: string) =>
+  key === "by_month" ? formatMonth(bucket) : bucket;
+// The stored count of the scope's arrests with no beat, under the map or alone.
+// The note under the income table, inside the table's <details>.
+const incomeNote =
+  "Income here is the typical (median) household income of the neighborhood where the arrested person lived, based on the home address in the arrest record. It is not the person's own income. It does not show where the arrest happened.";
+// An income row's stored count as a percent of the scope's stored arrest total.
+const incomePercentage = (count: number, profile: ArrestProfile) =>
+  `${((count / profile.coverage.totalArrests) * 100).toFixed(1)}%`;
+// The stored count of the scope's arrests with no neighborhood income, under
+// the income table or alone.
+const noIncomeSentence = (count: number) =>
+  `No neighborhood income is recorded for ${count.toLocaleString("en-US")} of this officer's arrests.`;
+const noBeatSentence = (count: number) =>
+  `No police beat is recorded for ${count.toLocaleString("en-US")} of this officer's arrests.`;
 const rowsFor = (
-  profile: ArrestProfileRecord,
-  key: keyof ArrestProfileRecord["breakdowns"],
+  profile: ArrestProfile,
+  key: keyof ArrestProfile["breakdowns"],
 ) =>
   Object.entries(profile.breakdowns[key] as Record<string, number>).sort(
     ([left], [right]) => {
@@ -50,8 +66,8 @@ const rowsFor = (
       <h2>Arrest records</h2>
       <slot name="introduction">
         <p>
-          These are recorded arrests linked to this agency assignment. They do
-          not measure safety or misconduct.
+          These are recorded arrests where this officer was the arresting
+          officer. They do not measure safety or misconduct.
         </p>
       </slot>
     </div>
@@ -69,13 +85,10 @@ const rowsFor = (
             {profile.coverage.totalArrests.toLocaleString("en-US")} recorded
             arrests
           </strong>{" "}
-          · Recorded months: {profile.coverage.firstMonth} to{" "}
-          {profile.coverage.lastMonth}
+          · Recorded months: {formatMonth(profile.coverage.firstMonth)} to{" "}
+          {formatMonth(profile.coverage.lastMonth)}
         </p>
-        <p>
-          Source: {profile.coverage.source} · Updated{" "}
-          {formatShortDate(profile.updatedAt)}
-        </p>
+        <p>Source: {profile.coverage.source}</p>
         <p>
           {profile.coverage.chargeRows.toLocaleString("en-US")} charge rows ·{" "}
           {profile.coverage.distinctChargeRecords.toLocaleString("en-US")}{" "}
@@ -88,10 +101,8 @@ const rowsFor = (
           entries within a booking, not a count of separate legal charges.
         </p>
         <p>
-          Source wording and unknown groups are kept as recorded. District codes
-          are source codes. Arrest-location beats use supplied polygons without
-          historical boundary dates. Residential tracts describe home
-          neighborhoods, not arrest locations or personal income.
+          Source wording is kept as recorded. Arrest-location beats use supplied
+          polygons without historical boundary dates.
         </p>
         {dimensions
           .filter(
@@ -133,7 +144,7 @@ const rowsFor = (
                   <tbody>
                     {rowsFor(profile, key).map(([label, count]) => (
                       <tr>
-                        <th scope="row">{label}</th>
+                        <th scope="row">{labelFor(key, label)}</th>
                         <td>{count.toLocaleString("en-US")}</td>
                         <td>
                           {(key.startsWith("charge_rows_")
@@ -160,6 +171,52 @@ const rowsFor = (
               </div>
             </details>
           ))}
+        {profile.incomeRows.length > 0 && (
+          <details open>
+            <summary>
+              {`Estimated household income (${profile.incomeRows.length.toLocaleString("en-US")} groups)`}
+            </summary>
+            <div class="table-responsive">
+              <table class="table">
+                <caption>Estimated household income</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Estimated household income</th>
+                    <th scope="col">Count</th>
+                    <th scope="col">Percentage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profile.incomeRows.map((row) => (
+                    <tr>
+                      <th scope="row">{row.label}</th>
+                      <td>{row.arrestCount.toLocaleString("en-US")}</td>
+                      <td>{incomePercentage(row.arrestCount, profile)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>{incomeNote}</p>
+          </details>
+        )}
+        {profile.coverage.arrestsWithoutIncomeBand > 0 && (
+          <p>{noIncomeSentence(profile.coverage.arrestsWithoutIncomeBand)}</p>
+        )}
+        {profile.beatMap && (
+          <ArrestBeatMap
+            data={profile.beatMap}
+            agencyName={profile.agency.name}
+            firstMonth={profile.coverage.firstMonth}
+            lastMonth={profile.coverage.lastMonth}
+            caption="Arrests where this officer was the arresting officer"
+          >
+            <h4 slot="heading">Arrests by police beat</h4>
+          </ArrestBeatMap>
+        )}
+        {profile.coverage.arrestsWithoutBeat > 0 && (
+          <p>{noBeatSentence(profile.coverage.arrestsWithoutBeat)}</p>
+        )}
       </article>
     ))}
   </section>

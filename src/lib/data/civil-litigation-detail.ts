@@ -52,6 +52,12 @@ export type CivilCaseDetail = {
   };
   officers: CivilCaseDetailOfficer[];
   agencies: CivilCaseDetailAgency[];
+  /**
+   * The location_path_id of every agency linked to the case through
+   * civil_case_personnel -> agency_personnel -> agency, whether or not the
+   * agency has a page. The search state filter values come from these.
+   */
+  agencyLocationPathIds: string[];
   coverageLinks: CivilCaseCoverageLink[];
 };
 
@@ -188,10 +194,26 @@ export const loadCivilCaseDetail = async (
       nameCollator.compare(left.name, right.name),
     );
 
+    const agencyLocationPathIds = (
+      await client.query<{ location_path_id: string }>(
+        `
+          select distinct agency.location_path_id
+          from public.civil_case_personnel link
+          join public.agency_personnel assignment
+            on assignment.id = link.agency_personnel_id
+          join public.agency agency on agency.id = assignment.agency_id
+          where link.civil_case_id = $1
+          order by agency.location_path_id
+        `,
+        [civilCase.id],
+      )
+    ).rows.map((row) => row.location_path_id);
+
     return {
       civilCase,
       officers,
       agencies,
+      agencyLocationPathIds,
       coverageLinks: civilCaseLinks,
     };
   });

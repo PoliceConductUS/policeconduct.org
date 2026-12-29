@@ -19,7 +19,10 @@ of this directory.
   `[PageShell.astro:// SiteLayout passthrough]`
 - `Props` for the shell and header: `breadcrumbs` (required; items of `label`,
   optional `href`, optional `current`), `heading`, `eyebrow`, `lede`,
-  `searchable` (default `true`). `[PageShell.astro:searchable = true]`
+  `searchable` (default `true`), `searchLocationPathIds` (default empty; the
+  `location_path_id` values of the page's own record).
+  `[PageShell.astro:searchable = true]`
+  `[PageShell.astro:searchLocationPathIds = [],]`
 - Slots: default (page body), `header` (rich content under the heading),
   `actions` (header actions), `aside` (right-hand rail), `hero` (replaces the
   default header). `[PageShell.astro:<slot name="hero" />]`
@@ -53,7 +56,8 @@ of this directory.
   to `/news/`, `/donate/`, `/report/new/` and `/volunteer/`.
   `[SiteLayout.astro:masthead-nav]`
 - Footer: organization social links, five link columns (About, Data and
-  methods, Partner, Support, Legal notices), a "Your privacy choices" button
+  methods, Partner, Support, Legal notices; in Support, "Court documents" to
+  `/help-center/court-documents/` is the next item after "Help center"), a "Your privacy choices" button
   (`data-privacy-settings`, rendered `hidden`), a data-removal request link,
   a "Do Not Sell or Share My Personal Information" link to
   `/legal-notice/data-subject-access-request/?action=opt-out`,
@@ -84,6 +88,14 @@ of this directory.
 - `PageShell` marks `<main>` with `data-pagefind-body` when `searchable` is
   true, and with `data-pagefind-ignore="all"` when it is false.
   `[PageShell.astro:data-pagefind-ignore={searchable ? undefined : "all"}]`
+- When `searchable` is true and `searchLocationPathIds` is not empty,
+  `PageShell` calls `loadSearchStateNames` (`src/lib/data/search-states.ts`)
+  and renders, inside `<main>` after the body, one empty
+  `<span data-pagefind-filter="state:<name>">` per distinct state name. The
+  masthead search's State control filters on these values. A page that passes
+  no id, or is not searchable, renders none and makes no query.
+  `[PageShell.astro:searchable && searchLocationPathIds.length > 0]`
+  ``[PageShell.astro:<span data-pagefind-filter={`state:${name}`} />]``
 - `PageShell` passes an empty string as the header title when `heading` is not
   set. `[PageShell.astro:title={heading ?? ""}]`
 - `SiteLayout` resolves the page path as `pagePath`, else the request
@@ -98,8 +110,9 @@ of this directory.
   JSON-LD script, with `<` escaped. `[SiteLayout.astro:serializeStructuredData]`
 - The masthead and footer are marked `data-pagefind-ignore`, and the footer is
   hidden in print. `[SiteLayout.astro:d-print-none]`
-- The footer shows the first 12 characters of the commit SHA, with a `-dirty`
-  suffix for a dirty build, or `unknown` when no SHA is available.
+- The footer shows the first 12 characters of `releaseId`, with a `-dirty`
+  suffix for a dirty build. A build with no release ID and no git commit fails
+  in `release-id.js`.
   `[SiteLayout.astro:commitDisplay]`
 - Footer legal notices are listed in lexical order, from Acceptable Use Policy
   to Terms of Service. `[SiteLayout.astro:/legal-notice/acceptable-use]`
@@ -108,12 +121,11 @@ of this directory.
 
 ## Side Effects
 
-- In dev mode `SiteLayout` runs `git rev-parse HEAD` and
-  `git status --porcelain` through `execFileSync` on every render.
-  `[SiteLayout.astro:execFileSync("git", ["rev-parse", "HEAD"]]`
-- Outside dev mode `SiteLayout` reads the environment variables
-  `GIT_COMMIT_SHA`, `GITHUB_SHA` and `GIT_COMMIT_DIRTY`.
-  `[SiteLayout.astro:process.env.GIT_COMMIT_DIRTY]`
+- In dev mode `SiteLayout` runs `git status --porcelain` through
+  `execFileSync` on every render.
+  `[SiteLayout.astro:execFileSync("git", ["status", "--porcelain"]]`
+- Outside dev mode `SiteLayout` reads the environment variable
+  `GIT_COMMIT_DIRTY`. `[SiteLayout.astro:process.env.GIT_COMMIT_DIRTY]`
 - `SiteLayout` loads the shared client script `#src/lib/client/site.js` on
   every page. `[SiteLayout.astro:import "#src/lib/client/site.js";]`
 - `SiteLayout` adds an inline script with a document click handler: a click on
@@ -126,7 +138,9 @@ of this directory.
 - Through `GoogleAnalytics` and `AnalyticsConsent`, every page using
   `SiteLayout` starts the analytics and consent client code.
   `[SiteLayout.astro:<GoogleAnalytics />]`
-- `PageShell.astro` has no side effects of its own.
+- `PageShell.astro` reads the database only through `loadSearchStateNames`, and
+  only for a searchable page that passes `searchLocationPathIds`; it has no
+  other side effect of its own.
   `[PageShell.astro:Astro.slots.has("aside")]`
 
 ## Verification

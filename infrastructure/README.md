@@ -114,9 +114,9 @@ aws sts get-caller-identity
 Bootstrap is manual/local only and creates infra.
 
 1. Run `bash scripts/bootstrap-all.sh` locally once.
-2. Then GitHub deploy workflows (`deploy.yml`, `preview.yml`, `preview-cleanup.yml`) only publish content and assume infra already exists.
+2. Then content is published locally with `npm run deploy -- <environment>`, which assumes the infrastructure exists. The only deploy-related workflow is `.github/workflows/cleanup-preview.yml`, which cleans up a closed PR's preview.
 
-Credentials used by deploy workflows:
+Credentials used by `cleanup-preview.yml`:
 
 1. OIDC role via `AWS_ROLE_ARN`
 

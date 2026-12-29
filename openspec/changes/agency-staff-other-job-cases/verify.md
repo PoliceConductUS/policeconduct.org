@@ -22,7 +22,7 @@
 | `4ef9669` | Tick tasks                                                                                                  | —                                |
 | `7358a7e` | 300 s budget for the two tests that open `civil-cases/page/N/` in `astro dev`                               | 4.8                              |
 
-Task 1.3: page 1 of the civil-cases page already came from the published `page_path` topic row (`agencyTopicPageJoinSql`), which intake's `site_topic_page` reads; no site change was needed. Task 4.4 (EGM.md contracts) is left to the owner's EGM tooling run.
+Task 1.3: page 1 of the civil-cases page already came from the published `page_path` topic row (`agencyTopicPageJoinSql`), which intake's `site_topic_page` reads; no site change was needed. Task 4.4 (EGM.md contracts): see "EGM.md contracts (task 4.4)" below.
 
 ## Links follow page_path
 
@@ -76,4 +76,12 @@ The previous run, on `4ef9669`, failed two tests: "later pages follow the longer
 ## Open items
 
 - Spec scenario "Other-jobs list longer than the own list": no agency in the data has it (largest other-jobs list: 4). `lastAgencyCivilCasesPage` covers it in unit tests, and the e2e test covers the reverse case (own list longer). An e2e check for this direction has no data today.
-- EGM.md contracts (task 4.4): left to the owner's EGM tooling run.
+
+## EGM.md contracts (task 4.4)
+
+Checked 2026-12-23 on branch `personnel-section-order`. The page contracts are named `_EGM.md`, not `EGM.md`.
+
+- The contracts already state this change: `src/EGM.md` (the `rows.slice(pageStart, pageStart + PAGE_SIZE)` citation), `src/components/EGM.md` (`AgencyCivilCasesPage`, `AgencyStaffOtherJobCases`), `src/lib/data/EGM.md` (`agency-civil-case-rows.ts`, `agency-detail.ts`, the `npm run test:data` list), the agency `_EGM.md`, `civil-cases/_EGM.md` and `civil-cases/page/_EGM.md`.
+- `grep -rn "from other agencies are not listed" src` finds nothing. `civil-cases/_EGM.md` now says other-jobs cases appear only in their own section with their own count, never summed.
+- Citation check (the loop in plan.md Task 5 Step 2) over the 31 contracts under `src/` and `scripts/` that cite a changed file: one `MISSING:` line, in `src/lib/data/EGM.md`, for `[release-news.ts:if (target !== null && key !== target) aliases[key] = target;]`. `release-news.ts` has no alias code, so that contract line was deleted. After the deletion the check prints no `MISSING:` line. `civil-cases/page/_EGM.md` printed its 11 `[...page].astro` citations.
+- `src/lib/data/EGM.md`: the `npm run test:data` list also gained `src/lib/data-version.test.mjs`, which `package.json` runs in that group.

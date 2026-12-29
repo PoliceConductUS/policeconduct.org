@@ -14,6 +14,7 @@ const agencyData = `{
   administrativeAreaPath: "/example-state/example-county/",
   categoryLabel: "Example State",
   categoryPath: "/example-state/",
+  locationPathId: "fixture-location",
   placeLabel: "Example Place",
   placePath: "/example/place/",
 }`;
@@ -157,13 +158,13 @@ const licenses = [
   "arrest-profiles": `---
 import PersonnelArrestProfiles from "#src/components/PersonnelArrestProfiles.astro";
 const base = {
-  coverage: { agency: "Agency", source: "Source", firstMonth: "2020-01", lastMonth: "2020-02", totalArrests: 1, chargeRows: 1, distinctChargeRecords: 1 },
+  coverage: { source: "Source", firstMonth: "2020-01", lastMonth: "2020-02", totalArrests: 1, chargeRows: 1, distinctChargeRecords: 1, arrestsWithoutBeat: 0, arrestsWithoutIncomeBand: 0 },
   breakdowns: { by_year: { "2020": 1 }, by_month: {}, by_iso_week: {}, by_day_of_week: {} },
-  updatedAt: "2026-01-01",
+  incomeRows: [],
 };
 const profiles = [
-  { ...base, id: "p1", agency: { name: "Reached Agency", href: "/example/place/reached-agency/" } },
-  { ...base, id: "p2", agency: { name: "Unreached Agency", href: null } },
+  { ...base, id: "p1", assignmentId: "p1", agency: { name: "Reached Agency", href: "/example/place/reached-agency/" } },
+  { ...base, id: "p2", assignmentId: "p2", agency: { name: "Unreached Agency", href: null } },
 ];
 ---
 <PersonnelArrestProfiles profiles={profiles} />
@@ -206,6 +207,10 @@ test("unreached related rows render as text and rosters list one entry per perso
               root,
               "scripts/page-identity-fixture.mjs",
             ),
+            "#src/lib/data/search-states.js": path.join(
+              root,
+              "scripts/search-states-fixture.mjs",
+            ),
             "#src": path.join(root, "src"),
           },
         },
@@ -220,6 +225,11 @@ test("unreached related rows render as text and rosters list one entry per perso
       /<a [^>]*href="\/civil-cases\/a\/"[^>]*>\s*Reached Case\s*<\/a>/,
     );
     assert.match(cases, /Unreached Case/);
+    // The agency's location id becomes one search state filter value.
+    assert.equal(
+      cases.match(/data-pagefind-filter="state:Example State"/g)?.length,
+      1,
+    );
     assert.doesNotMatch(cases, /<a [^>]*>\s*Unreached Case\s*<\/a>/);
     for (const [href, name] of [
       ["/civil-cases/c/", "Reached Other Job Case"],
@@ -374,6 +384,10 @@ test("federal agency topic cards link only to published topic pages", async () =
             "#src/lib/data/page-identity.js": path.join(
               root,
               "scripts/page-identity-fixture.mjs",
+            ),
+            "#src/lib/data/search-states.js": path.join(
+              root,
+              "scripts/search-states-fixture.mjs",
             ),
             "#src": path.join(root, "src"),
           },

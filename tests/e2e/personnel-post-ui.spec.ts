@@ -186,81 +186,154 @@ test("license history opens license action details on demand and separates findi
   );
 });
 
-const courses = Array.from({ length: 12 }, (_, index) => ({
-  id: `course-${index}`,
-  name: index === 11 ? "Late Search Target" : `Course ${index}`,
-  completionDate: index === 0 ? "2025-01-02" : null,
-  credits: index === 0 ? "0" : null,
-  sponsorName: index === 11 ? "Special Sponsor" : null,
-  sponsorInstructor: index === 11 ? "Instructor Example" : null,
-}));
+test("courses keep zero credits and omit absent fields", async ({ page }) => {
+  await page.setContent(
+    await renderComponent("PersonnelEducation", {
+      records: [
+        {
+          id: "full",
+          name: "First Course",
+          completionDate: "2025-01-02",
+          credits: "0",
+          sponsorName: "Special Sponsor",
+          sponsorInstructor: "Instructor Example",
+        },
+        {
+          id: "bare",
+          name: "Second Course",
+          completionDate: null,
+          credits: null,
+          sponsorName: null,
+          sponsorInstructor: null,
+        },
+      ],
+    }),
+  );
+  const full = page.locator('[data-education-id="full"]');
+  for (const [term, value] of [
+    ["Completed", "Jan 2, 2025"],
+    ["Credits", "0"],
+    ["Sponsor", "Special Sponsor"],
+    ["Instructor", "Instructor Example"],
+  ]) {
+    await expect(
+      full.getByText(term, { exact: true }).locator("..").locator("dd"),
+    ).toHaveText(value);
+  }
+  const bare = page.locator('[data-education-id="bare"]');
+  await expect(bare).toContainText("Second Course");
+  await expect(bare.locator("dt")).toHaveCount(0);
+});
 
-test("education browses ten records, searches the full collection, and preserves zero credits", async ({
+test("the profile shows no courses (owner, 2026-12-22) and the training pages list every one", async ({
   page,
 }) => {
-  await page.setContent(
-    await renderComponent("PersonnelEducation", { records: courses }),
+  const {
+    rows: [person],
+  } = await client.query<{ slug: string; courses: string[] }>(`
+    select p.slug, array_agg(e.id order by e.completion_date desc nulls last, e.id) as courses
+    from public.personnel p
+    join public.personnel_education e on e.personnel_id = p.id
+    join public.page_path person on person.entity_kind = 'Personnel'
+      and person.entity_id = p.id
+      and person.page_type = 'personnel' and person.status = 'published'
+    group by p.id having count(*) between 101 and 150
+    order by p.id limit 1
+  `);
+  expect(person).toBeTruthy();
+  const shown = () =>
+    page
+      .locator("[data-education-id]")
+      .evaluateAll((items) =>
+        items.map((item) => item.getAttribute("data-education-id")),
+      );
+  await page.goto(`/personnel/${person.slug}/`, {
+    waitUntil: "domcontentloaded",
+  });
+  // Courses live only on the Training sub-page (owner, 2026-12-22).
+  expect(await shown()).toEqual([]);
+  await expect(
+    page.getByRole("heading", { name: "Education & training" }),
+  ).toHaveCount(0);
+  // The Training metric card shows the course count and links to the
+  // training page, like the Reports card (owner, 2026-12-22).
+  const base = `/personnel/${person.slug}/training/`;
+  const card = page.locator(".entity-metric-cell").filter({
+    has: page.locator(".ledger-label", { hasText: /^Training$/ }),
+  });
+  await expect(card.locator(".ledger-value")).toHaveText(
+    person.courses.length.toLocaleString("en-US"),
   );
-  await expect(page.locator("[data-education-id]:visible")).toHaveCount(10);
+  await card.getByRole("link", { name: "View details" }).click();
+  await expect(page).toHaveURL(new RegExp(`${base}$`));
+  // The page is titled "Training", the card's label (owner, 2026-12-22).
+  await expect(page).toHaveTitle(/ Training \| PoliceConduct\.org$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    / Training$/,
+  );
+  await expect(
+    page.locator("nav[aria-label='Breadcrumb'] [aria-current='page']"),
+  ).toHaveText("Training");
+  await expect(page.getByRole("searchbox", { name: /courses/i })).toHaveCount(
+    0,
+  );
+  expect(await shown()).toEqual(person.courses.slice(0, 50));
+  for (const number of [2, 3]) {
+    await page
+      .getByRole("navigation", { name: "Pagination" })
+      .getByRole("link", { name: "Next" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${base}page/${number}/$`));
+    await expect(page).toHaveTitle(new RegExp(`Page ${number}`));
+    expect(await shown()).toEqual(
+      person.courses.slice((number - 1) * 50, number * 50),
+    );
+  }
   await expect(
     page
-      .locator('[data-education-id="course-0"]')
-      .getByText("Credits", { exact: true })
-      .locator("..")
-      .locator("dd"),
-  ).toHaveText("0");
-  await expect(page.locator('[data-education-id="course-0"]')).toContainText(
-    "Jan 2, 2025",
-  );
-  const search = page.getByRole("searchbox", { name: /Search courses/i });
-  await search.fill("late search target");
-  await expect(page.locator('[data-education-id="course-11"]')).toBeVisible();
-  await expect(page.locator("[data-education-status]")).toHaveText(
-    "Showing 1–1 of 1 courses",
-  );
-  await search.fill("special sponsor");
-  await expect(page.locator("[data-education-id]:visible")).toHaveCount(1);
-  await expect(page.locator('[data-education-id="course-11"]')).toBeVisible();
-  await search.fill("instructor example");
-  await expect(page.locator('[data-education-id="course-11"]')).toBeVisible();
-  await search.fill("absent course");
-  await expect(page.getByText("No matching courses.")).toBeVisible();
-  await page.getByRole("button", { name: "Clear search" }).click();
-  await expect(page.locator("[data-education-id]:visible")).toHaveCount(10);
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.locator("[data-education-id]:visible")).toHaveCount(2);
-  await page.getByRole("button", { name: "Previous" }).click();
-  await expect(page.locator("[data-education-id]:visible")).toHaveCount(10);
+      .getByRole("navigation", { name: "Pagination" })
+      .getByRole("link", { name: "Next" }),
+  ).toHaveCount(0);
 });
 
-test("education remains fully readable without JavaScript", async ({
-  browser,
-}) => {
-  const context = await browser.newContext({ javaScriptEnabled: false });
-  try {
-    const page = await context.newPage();
-    await page.setContent(
-      await renderComponent("PersonnelEducation", { records: courses }),
-    );
-    await expect(page.locator("[data-education-id]:visible")).toHaveCount(12);
-  } finally {
-    await context.close();
-  }
+test("profile sections follow the owner's order", async ({ page }) => {
+  const {
+    rows: [person],
+  } = await client.query<{ slug: string }>(`
+    select p.slug from public.personnel p
+    join public.page_path person on person.entity_kind = 'Personnel'
+      and person.entity_id = p.id
+      and person.page_type = 'personnel' and person.status = 'published'
+    where exists (select 1 from public.civil_case_personnel cp
+        join public.agency_personnel ap on ap.id = cp.agency_personnel_id
+        where ap.personnel_id = p.id)
+      and exists (select 1 from public.license l where l.personnel_id = p.id)
+      and exists (select 1 from public.personnel_education e where e.personnel_id = p.id)
+    order by p.id limit 1
+  `);
+  expect(person).toBeTruthy();
+  await page.goto(`/personnel/${person.slug}/`, {
+    waitUntil: "domcontentloaded",
+  });
+  // The person has cases and a license, so these three sections show;
+  // courses are not on the profile (owner, 2026-12-22).
+  const order = ["Agencies", "Civil Cases", "Licenses & certification"];
+  const headings = (
+    await page.locator(".personnel-section-grid h2").allTextContents()
+  ).map((heading) => heading.trim());
+  expect(headings.filter((heading) => order.includes(heading))).toEqual(order);
+  expect(headings).not.toContain("Education & training");
 });
 
-test("live profile shows license action details and every education record", async ({
-  page,
-}) => {
+test("live profile shows license action details", async ({ page }) => {
   const {
     rows: [person],
   } = await client.query<{
     slug: string;
     action: string;
     document_url: string;
-    education_count: string;
   }>(`
-    select p.slug, a.action, a.document_url,
-      (select count(*) from public.personnel_education e where e.personnel_id = p.id) as education_count
+    select p.slug, a.action, a.document_url
     from public.personnel p
     join public.license l on l.personnel_id = p.id
     join public.license_action a on a.license_id = l.id
@@ -285,9 +358,6 @@ test("live profile shows license action details and every education record", asy
       includeHidden: true,
     }),
   ).toHaveAttribute("href", person.document_url);
-  await expect(page.locator("[data-education-id]")).toHaveCount(
-    Number(person.education_count),
-  );
 });
 
 test("live profile without courses omits the education section", async ({
@@ -297,18 +367,33 @@ test("live profile without courses omits the education section", async ({
     rows: [person],
   } = await client.query<{ slug: string }>(`
     select p.slug from public.personnel p
+    join public.page_path person on person.entity_kind = 'Personnel'
+      and person.entity_id = p.id
+      and person.page_type = 'personnel' and person.status = 'published'
     where exists (select 1 from public.agency_personnel ap where ap.personnel_id = p.id)
       and not exists (select 1 from public.personnel_education e where e.personnel_id = p.id)
+      and not exists (select 1 from public.site_topic_page t
+        where t.scope_path = person.path and t.scope_kind = 'personnel'
+          and t.topic = 'training')
     order by p.id limit 1
   `);
   expect(person).toBeTruthy();
-  await page.goto(`/personnel/${person.slug}/`, {
+  const response = await page.goto(`/personnel/${person.slug}/`, {
     waitUntil: "domcontentloaded",
   });
+  // The profile loaded, so the absent checks below mean something.
+  expect(response?.ok()).toBe(true);
+  await expect(page.locator(".entity-metric-cell").first()).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Education & training" }),
   ).toHaveCount(0);
   await expect(page.locator("[data-education-id]")).toHaveCount(0);
+  // No training topic row: no Training metric card (owner, 2026-12-22).
+  await expect(
+    page.locator(".entity-metric-cell .ledger-label", {
+      hasText: /^Training$/,
+    }),
+  ).toHaveCount(0);
 });
 
 test("license cards link the issuing authority when its page is published", async ({

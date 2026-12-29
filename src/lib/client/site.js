@@ -319,59 +319,22 @@ const initJumpForms = () => {
 // `role="search"` GET form (action="/find-records/") with Pagefind's
 // self-hosted, statically-built index. Pagefind's JS lives at
 // /pagefind/pagefind.js only in the built site (produced post-`astro build`
-// by `npx pagefind --site dist`, see package.json's `build` script) — it is
-// absent in `astro dev` and would 404 there. That failure (and any other
-// load/search failure) is swallowed: the plain form submission above is
-// always the fallback, so degrading to it is silent and harmless.
+// by the `build:search-index` script, see package.json) — it is absent in
+// `astro dev` and would 404 there. That failure (and any other load/search
+// failure) is swallowed: the plain form submission above is always the
+// fallback, so degrading to it is silent and harmless.
 //
 // Loaded lazily on first focus/input of the field, not at page load, since
 // every one of the site's ~100k pages renders this same masthead.
+//
+// The State control starts hidden. Its options are the index's own `state`
+// filter values, so it lists exactly the states that have indexed pages, and
+// it is shown only when there is at least one.
 const PAGEFIND_MODULE_URL = "/pagefind/pagefind.js";
 const SEARCH_DEBOUNCE_MS = 150;
 const SEARCH_MEASUREMENT_DELAY_MS = 600;
 const MAX_SEARCH_RESULTS = 8;
-
-const getSearchResultCategory = (path) => {
-  const pathname = new URL(path, window.location.origin).pathname;
-  const parts = pathname.split("/").filter(Boolean);
-  if (parts.length === 2 && !["new", "suggest-edit"].includes(parts[1])) {
-    if (parts[0] === "personnel") return "personnel";
-    if (parts[0] === "civil-cases") return "civil_case";
-    if (parts[0] === "report") return "report";
-  }
-  if (
-    /^\/[a-z]{2}\/[^/]+\/[^/]+\/reports\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/$/.test(
-      pathname,
-    )
-  )
-    return "report";
-  if (
-    parts
-      .slice(1)
-      .some((part) =>
-        [
-          "agencies",
-          "budget",
-          "civil-cases",
-          "counties",
-          "fatal-force-incidents",
-          "liability-costs",
-          "licensing-authority",
-          "outcomes-by-income",
-          "personnel",
-          "places",
-          "reports",
-        ].includes(part),
-      )
-  )
-    return "other";
-  if (parts[0] === "federal" && parts.length === 2) return "federal-agency";
-  if (/^[a-z]{2}$/.test(parts[0] || "")) {
-    if (parts.length === 4) return "agency";
-    if (parts.length <= 3) return "place";
-  }
-  return "other";
-};
+const searchStateCollator = new Intl.Collator("en", { sensitivity: "base" });
 
 const initSiteSearch = () => {
   const form = document.querySelector("[data-site-search]");
@@ -385,13 +348,17 @@ const initSiteSearch = () => {
   const status = form.querySelector("[data-site-search-status]");
   const empty = form.querySelector("[data-site-search-empty]");
   const emptyLink = form.querySelector("[data-site-search-empty-link]");
+  const stateControl = form.querySelector("[data-site-search-state]");
+  const stateSelect = form.querySelector("[data-site-search-state-select]");
   if (
     !(input instanceof HTMLInputElement) ||
     !(panel instanceof HTMLElement) ||
     !(listbox instanceof HTMLElement) ||
     !(status instanceof HTMLElement) ||
     !(empty instanceof HTMLElement) ||
-    !(emptyLink instanceof HTMLAnchorElement)
+    !(emptyLink instanceof HTMLAnchorElement) ||
+    !(stateControl instanceof HTMLElement) ||
+    !(stateSelect instanceof HTMLSelectElement)
   ) {
     return;
   }
@@ -403,16 +370,58 @@ const initSiteSearch = () => {
   let requestId = 0;
   let debounceTimer = null;
   let measurementTimer = null;
+  // A search is the pair (term, chosen state). `completedSearch` is the last
+  // one that finished; `lastReportedSearch` is the last one measured.
   let completedSearch = null;
-  let lastReportedTerm = "";
+  let lastReportedSearch = null;
+
+  // The analytics value of a chosen state: its name, or "all" for "All states".
+  const searchStateValue = (state) => state || "all";
 
   const reportSearchResults = () => {
-    if (!completedSearch || lastReportedTerm === completedSearch.term) return;
-    lastReportedTerm = completedSearch.term;
+    if (
+      !completedSearch ||
+      (lastReportedSearch &&
+        lastReportedSearch.term === completedSearch.term &&
+        lastReportedSearch.state === completedSearch.state)
+    )
+      return;
+    lastReportedSearch = completedSearch;
     trackAnalytics("search_results", {
       search_source: "masthead",
       result_count: completedSearch.resultCount,
+      search_state: searchStateValue(completedSearch.state),
     });
+    if (completedSearch.resultCount === 0) {
+      trackAnalytics("coverage_search_no_results", {
+        search_source: "masthead",
+        page_path: window.location.pathname,
+        query_length: completedSearch.term.length,
+        result_count: 0,
+        search_state: searchStateValue(completedSearch.state),
+      });
+    }
+  };
+
+  // Fills the State control from the index's `state` filter values and shows
+  // it. An index with no `filters` function, a failed call, or no states
+  // leaves the control hidden; search still works without it.
+  const showStateControl = async (module) => {
+    if (typeof module.filters !== "function") return;
+    const states = await Promise.resolve()
+      .then(() => module.filters())
+      .then((filters) => Object.keys(filters?.state ?? {}))
+      .catch(() => []);
+    if (states.length === 0) return;
+    stateSelect.append(
+      ...states.sort(searchStateCollator.compare).map((state) => {
+        const option = document.createElement("option");
+        option.value = state;
+        option.textContent = state;
+        return option;
+      }),
+    );
+    stateControl.hidden = false;
   };
 
   const loadPagefind = () => {
@@ -421,6 +430,7 @@ const initSiteSearch = () => {
         .then(async (module) => {
           pagefindApi = module;
           await module.init?.();
+          await showStateControl(module);
           return module;
         })
         .catch(() => {
@@ -459,7 +469,8 @@ const initSiteSearch = () => {
     reportSearchResults();
     trackAnalytics("search_result_selected", {
       search_source: "masthead",
-      result_category: getSearchResultCategory(result.path),
+      result_count: completedSearch?.resultCount ?? 0,
+      search_state: searchStateValue(completedSearch?.state),
     });
     window.location.href = result.path;
   };
@@ -538,7 +549,7 @@ const initSiteSearch = () => {
 
     if (!term) {
       completedSearch = null;
-      lastReportedTerm = "";
+      lastReportedSearch = null;
       results = [];
       activeIndex = -1;
       renderResults();
@@ -551,8 +562,12 @@ const initSiteSearch = () => {
       return;
     }
 
+    const state = stateSelect.value;
     try {
-      const search = await pagefindApi.search(term);
+      const search = await pagefindApi.search(
+        term,
+        state ? { filters: { state } } : {},
+      );
       if (currentRequestId !== requestId) {
         return;
       }
@@ -566,9 +581,12 @@ const initSiteSearch = () => {
         return;
       }
 
-      completedSearch = { term, resultCount: search.results.length };
+      // The total number of matches, not the number shown.
+      const resultCount = search.results.length;
+      completedSearch = { term, state, resultCount };
       measurementTimer = window.setTimeout(() => {
-        if (input.value.trim() === term) reportSearchResults();
+        if (input.value.trim() === term && stateSelect.value === state)
+          reportSearchResults();
       }, SEARCH_MEASUREMENT_DELAY_MS);
 
       results = entries.map((entry) => ({
@@ -581,11 +599,11 @@ const initSiteSearch = () => {
         showNoResults(term);
       }
       setStatus(
-        results.length === 0
+        resultCount === 0
           ? "No results"
-          : results.length === 1
+          : resultCount === 1
             ? "1 result"
-            : `${results.length} results`,
+            : `${resultCount.toLocaleString("en-US")} results`,
       );
     } catch (_error) {
       // Search failed after the module loaded (e.g. a malformed index) —
@@ -607,6 +625,13 @@ const initSiteSearch = () => {
   input.addEventListener("input", () => {
     window.clearTimeout(measurementTimer);
     debouncedSearch(input.value.trim());
+  });
+
+  // A new state is a new search for the same term: rerun it now.
+  stateSelect.addEventListener("change", () => {
+    window.clearTimeout(debounceTimer);
+    window.clearTimeout(measurementTimer);
+    runSearch(input.value.trim());
   });
 
   input.addEventListener("keydown", (event) => {

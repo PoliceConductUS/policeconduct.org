@@ -3,12 +3,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1170.0",
-    "@aws-sdk/client-sns": "^3.1170.0",
-    "@google-cloud/recaptcha-enterprise": "^7.3.0",
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/client-sns": "^3.1194.0",
+    "@google-cloud/recaptcha-enterprise": "^7.4.1",
     "@paralleldrive/cuid2": "^3.3.0",
-    "@sentry/node": "^11.13.0",
-    "google-auth-library": "^11.3.4",
+    "@sentry/node": "^11.28.0",
+    "google-auth-library": "^11.4.1",
     "node-domexception": "file:./native-domexception"
   },
   "overrides": {
@@ -16,8 +16,8 @@
     "@protobufjs/utf8": "1.1.2",
     "brace-expansion": "5.0.13",
     "node-domexception": "$node-domexception",
-    "glob": "14.0.6",
-    "minimatch": "11.0.12"
+    "glob": "14.0.9",
+    "minimatch": "11.0.19"
   },
   "allowScripts": {
     "protobufjs@8.8.1": true

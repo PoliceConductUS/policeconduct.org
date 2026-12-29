@@ -71,6 +71,25 @@ test("renders escaped complaint narrative with a compact citation", async () => 
       "Complaint page references",
     ])
       assert.ok(!html.includes(omitted));
+
+    // A minimal summary: text and one link only.
+    const minimal = await container.renderToString(Component, {
+      props: {
+        summary: {
+          summary: "Plaintiff alleges a minimal claim.",
+          source: { sourcePage: "https://example.org/docket/5/" },
+        },
+      },
+    });
+    assert.match(
+      minimal,
+      /<h2[^>]*>AI-generated summary of the complaint<\/h2>/,
+    );
+    assert.match(minimal, /<p[^>]*>Plaintiff alleges a minimal claim\.<\/p>/);
+    assert.match(
+      minimal,
+      /<a href="https:\/\/example.org\/docket\/5\/"[^>]*>Read the complaint<\/a>/,
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -99,7 +118,6 @@ test("missing-copy and processing states give honest copy and a donation link", 
     const { default: Component } = await import(modulePath.href);
     const container = await AstroContainer.create();
     for (const reason of [
-      null,
       "missing_copy",
       "pending",
       "retrieval_failed",
@@ -109,16 +127,23 @@ test("missing-copy and processing states give honest copy and a donation link", 
     ]) {
       const html = await container.renderToString(Component, {
         props: {
-          unavailability: reason
-            ? { reason, sourceUrl: "https://example.org/complaint.pdf" }
-            : null,
+          unavailability: {
+            reason,
+            sourceUrl: "https://example.org/complaint.pdf",
+          },
         },
       });
       assert.match(html, /href="\/donate\/"/);
-      if (reason === "missing_copy")
+      if (reason === "missing_copy") {
         assert.match(html, /don’t have a copy of the complaint/);
-      else
+        assert.match(
+          html,
+          /<a href="\/help-center\/court-documents\/">Learn how you can help us get this complaint<\/a>[\s\S]*href="\/donate\/"/,
+        );
+      } else {
         assert.doesNotMatch(html, /don’t have a copy|complaint is unavailable/);
+        assert.doesNotMatch(html, /\/help-center\/court-documents\//);
+      }
       if (reason === "available_unsummarized") {
         assert.match(
           html,

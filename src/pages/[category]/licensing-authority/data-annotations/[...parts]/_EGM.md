@@ -1,4 +1,4 @@
-# Licensing authority data notes CSV endpoint
+# Licensing authority data annotations CSV endpoint
 
 ## Overview
 

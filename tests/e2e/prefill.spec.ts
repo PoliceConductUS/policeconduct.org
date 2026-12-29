@@ -167,13 +167,16 @@ test.beforeAll(async () => {
       court: string;
       slug: string;
       city: string;
+      badge_number: string;
     }>(
       `
-      select c.title, c.cause_number, c.court, c.slug, lp.display_name as city
+      select c.title, c.cause_number, c.court, c.slug, lp.display_name as city,
+        coalesce(pp.headline_badge_number, '') as badge_number
       from public.civil_cases c
       join public.civil_case_personnel ccp on ccp.civil_case_id = c.id
       join public.agency_personnel ap on ap.id = ccp.agency_personnel_id
       join public.personnel p on p.id = ap.personnel_id
+      join public.site_personnel_page pp on pp.personnel_id = p.id
       join public.agency a on a.id = ap.agency_id
       join public.location_path lp on lp.location_path_id = a.location_path_id
       where c.slug = $1 and p.slug = $2 and a.slug = $3
@@ -197,6 +200,8 @@ test.beforeAll(async () => {
       }
       if ("currentAgencyCity" in entry.payload)
         entry.payload.currentAgencyCity = record.city;
+      if ("badgeNumber" in entry.payload)
+        entry.payload.badgeNumber = record.badge_number;
     }
   } finally {
     await client.end();

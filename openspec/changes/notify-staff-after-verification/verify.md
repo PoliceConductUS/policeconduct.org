@@ -6,11 +6,18 @@
 
 ### Final head (task 1.9)
 
-- Commit: [SHA]. Branch: [branch]. Runtime: Node [version from `mise.toml`]; `npm ci` matched the lockfile.
-- `npm run validate`: exit [code]. Stages: [each stage and result]. Tests: [counts]. Skipped: [each skip and reason, or none].
-- Tasks 1.5 and 1.6 tests: [each test name and result].
-- Warnings and hints: [each one and its disposition, or none].
-- CI for this head: [status and link].
+- 2026-12-23, commit `aaaec18` (branch `personnel-section-order`), Node v26.15.1: every `npm run validate` stage except `test:e2e` was run one at a time and exited 0: `format:check`; `lint`; `validate:types` (0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1654 files, 0 findings); `test:contacts` 2, `test:annotations` 17, `test:analytics-config` 19, `test:client` 62, `test:redirects` 141, `test:media` 3, `test:lambda` 81, `test:css` 8, `test:personal-data` 16, `test:data` 46, `test:coverage` 59, `test:infra` 166, `test:audit` 16 pass, each with 0 fail and 0 skipped. `test:e2e` was not run: it starts the dev server, which refreshes the site projections in the shared local database, and another worktree was running tests against that database. Task 1.9 stays open until the full command runs.
+- 2026-12-23, full run:
+  - Head `84c7218a72e2dfb0fc25b672798f1b79351e59cb`, branch `personnel-section-order` (PR #70), clean tree. Node v26.15.1 (`mise.toml`). `mise exec -- npm ci` ran first and exited 0. No migration was applied; the shared local database was used as it was.
+  - Command: `mise exec -- npm run validate`, one command. Exit 0.
+  - Stages, each passed: `format:check`; `lint:es`; `lint:sql`; `validate:types` (390 files, 0 errors, 0 warnings, 0 hints); `validate:shell`; `validate:schema` (37 public tables); `validate:openspec` (53 passed, 0 failed); `scan:personal-data` (1657 files, 0 findings).
+  - Tests (pass/fail/skipped): `test:contacts` 2/0/0; `test:annotations` 19/0/0; `test:analytics-config` 20/0/0; `test:client` 63/0/0; `test:redirects` 141/0/0; `test:media` 3/0/0; `test:lambda` 81/0/0; `test:css` 8/0/0; `test:personal-data` 16/0/0; `test:data` 46/0/0; `test:coverage` 59/0/0; `test:e2e` 318 passed, 0 failed, 0 skipped, 0 flaky; `test:infra` 166/0/0; `test:audit` 16/0/0.
+  - Warnings: 63 Astro dev-server router warnings ("no matching static path was found") from e2e tests that request a path with no page on purpose; expected (owner, 2026-12-22). Two `console.error` lines come from tests that mock a failed form submission and a failed confirmation email. Playwright printed one hint, "Slow test file: tests/e2e/civil-cases.spec.ts (8.7m)": one test in that file visits every case page with a stored summary. No other warning.
+  - `scripts/run-e2e.mjs` started its own dev server on a free port. No built site was served; the search tests build their Pagefind index in the test.
+  - CI: `gh pr checks 70` reported no checks for this branch when this was recorded.
+  - Under the owner's ruling of 2026-12-22, this head plus later commits that change only `verify.md` and `tasks.md` files is the final head.
+- Tasks 1.5 and 1.6 tests (`node --test` in `lambdas/forms-api`, 2026-12-23, branch `personnel-section-order`: 81 tests, 81 pass, 0 skipped): `status write fails` pass; `used-record write fails` pass; `submitting a form does not notify staff before confirmation` pass. Before the task 1.5 code change, `status write fails` and `used-record write fails` failed and the third test passed.
+- In that full run, `test:lambda` reported `status write fails` pass, `used-record write fails` pass and `submitting a form does not notify staff before confirmation` pass (81 tests, 81 pass, 0 skipped).
 
 ### Production (tasks 2.1-2.5)
 

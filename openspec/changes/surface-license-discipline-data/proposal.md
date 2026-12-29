@@ -48,8 +48,8 @@ licenses, license history and discipline on their personnel page.
   `supply-site-display-data`), each entry shows the type name and category as
   stored under the visible label "License Action", and entries in the
   `discipline` category are emphasized; until then, no entry is emphasized. The
-  status pill is neutral, and green only for a status that intake marks as
-  active (not yet supplied; see `design.md` Open Questions). The assignment role
+  status pill is neutral for every status (owner, 2026-12-23: the green pill
+  for an active license is dropped). The assignment role
   now shows in a "Role" column of the assignments table, separate from the
   license.
 - Impact: user-visible on personnel pages with license records; no new routes.

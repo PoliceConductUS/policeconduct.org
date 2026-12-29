@@ -1,4 +1,4 @@
-# Data notes CSV endpoint
+# Data annotations CSV endpoint
 
 ## Overview
 
@@ -16,7 +16,7 @@ Static Astro endpoint for the route `/data-annotations/[...parts]/data.csv`. It 
 
 ## Invariants
 
-- Throws `Unknown data notes export.` when no filter matches `params.parts`. `[data.csv.ts:if (!filter) throw new Error("Unknown data notes export.");]`
+- Throws `Unknown data annotations export.` when no filter matches `params.parts`. `[data.csv.ts:if (!filter) throw new Error("Unknown data annotations export.");]`
 - The download file name is always `data-notes.csv`, for every filter. `[data.csv.ts:filename=data-notes.csv]`
 - The content type is always `text/csv; charset=utf-8`. `[data.csv.ts:"Content-Type": "text/csv; charset=utf-8",]`
 - Static paths are enumerated from `annotationFilters`, not from `annotationPages` (which the sibling page `../[...parts].astro` uses), so there is one CSV per filter and none per page number. `[data.csv.ts:import { annotationFilters } from "#src/lib/data/annotation-views.js";]`

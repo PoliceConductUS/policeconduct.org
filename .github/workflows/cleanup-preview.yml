@@ -25,7 +25,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "26.13.1"
+          node-version: "26.15.1"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -33,8 +33,8 @@ jobs:
           # A variable, not a secret: the OIDC role ARN is not sensitive and the
           # preview environment stores it as a variable.
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          # Pinned, as in deploy-preview.yml. CloudFront and ACM are us-east-1
-          # only (infrastructure/bootstrap-policeconduct/providers.tf).
+          # Pinned: CloudFront and ACM are us-east-1 only
+          # (infrastructure/bootstrap-policeconduct/providers.tf).
           aws-region: us-east-1
 
       - name: Remove the closed preview folder

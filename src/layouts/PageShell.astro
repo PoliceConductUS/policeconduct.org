@@ -2,6 +2,7 @@
 import SiteLayout from "#src/layouts/SiteLayout.astro";
 import Breadcrumb from "#src/components/Breadcrumb.astro";
 import PageHeader from "#src/components/PageHeader.astro";
+import { loadSearchStateNames } from "#src/lib/data/search-states.js";
 
 // The shared content shell for every standard page: SiteLayout (masthead /
 // footer / <head>) wrapping the `.civic-index-page` shell, the breadcrumb, the
@@ -24,6 +25,10 @@ import PageHeader from "#src/components/PageHeader.astro";
 //   profiles) so Pagefind doesn't emit a fragment for every one — that alone
 //   was ~640MB of build output. Those pages stay crawlable by external search
 //   engines; they just drop out of the on-site search box.
+// - `searchLocationPathIds` holds the `location_path_id` values of the page's
+//   own record. On a searchable page, each distinct state of those ids becomes
+//   one empty Pagefind `state` filter element, which the masthead search's
+//   State control filters on. A page that passes none has no state.
 interface Props {
   // SiteLayout passthrough
   title: string;
@@ -39,6 +44,7 @@ interface Props {
   eyebrow?: string;
   lede?: string;
   searchable?: boolean;
+  searchLocationPathIds?: readonly string[];
 }
 
 const {
@@ -54,7 +60,12 @@ const {
   eyebrow,
   lede,
   searchable = true,
+  searchLocationPathIds = [],
 } = Astro.props;
+const searchStateNames =
+  searchable && searchLocationPathIds.length > 0
+    ? await loadSearchStateNames(searchLocationPathIds)
+    : [];
 const hasAside = Astro.slots.has("aside");
 const hasHero = Astro.slots.has("hero");
 ---
@@ -97,5 +108,8 @@ const hasHero = Astro.slots.has("hero");
         <slot />
       </div>
     </section>
+    {searchStateNames.map((name) => (
+      <span data-pagefind-filter={`state:${name}`} />
+    ))}
   </main>
 </SiteLayout>

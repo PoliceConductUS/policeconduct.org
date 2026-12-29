@@ -1,0 +1,158 @@
+---
+import DataPanel from "#src/components/DataPanel.astro";
+import HelpCollectDataButton from "#src/components/HelpCollectDataButton.astro";
+import MetricGrid from "#src/components/MetricGrid.astro";
+import Pagination from "#src/components/Pagination.astro";
+import PersonnelEducation from "#src/components/PersonnelEducation.astro";
+import PageShell from "#src/layouts/PageShell.astro";
+import { loadEducationForPersonnel } from "#src/lib/data/personnel-education.js";
+import { loadPersonnelTopicPage } from "#src/lib/data/personnel.js";
+import { formatIncidentDate, formatShortDate } from "#src/lib/format.js";
+import { PAGE_SIZE } from "#src/lib/pagination.js";
+import {
+  personnelTopics,
+  type PersonnelTopic,
+} from "#src/lib/data/personnel-topic-config.js";
+
+interface Props {
+  slug: string;
+  topic: PersonnelTopic;
+  currentPage: number;
+}
+const { slug, topic: topicKey, currentPage } = Astro.props;
+const topicConfig = personnelTopics[topicKey];
+const data = await loadPersonnelTopicPage(slug, topicKey);
+
+const officerName = [data.officer.first_name, data.officer.last_name]
+  .filter(Boolean)
+  .join(" ");
+const basePath = data.topicPath;
+const pagePath =
+  currentPage === 1 ? basePath : `${basePath}page/${currentPage}/`;
+const pageTitle = `${officerName} ${topicConfig.label}`;
+const pageSuffix = currentPage === 1 ? "" : `, Page ${currentPage}`;
+// The total and the last page come from site_topic_page.record_count; only
+// this page's courses are loaded.
+const lastPage =
+  topicKey === "training"
+    ? Math.max(1, Math.ceil(data.recordCount / PAGE_SIZE))
+    : 1;
+if (currentPage > lastPage) {
+  throw new Error(
+    `Personnel ${slug} ${topicKey} page ${currentPage} is past the last page ${lastPage}.`,
+  );
+}
+const education =
+  topicKey === "training"
+    ? await loadEducationForPersonnel(data.officer.id, {
+        limit: PAGE_SIZE,
+        offset: (currentPage - 1) * PAGE_SIZE,
+      })
+    : [];
+const countValue = data.recordCount;
+const metricCards = [
+  {
+    ...topicConfig.metric,
+    detail: topicConfig.description,
+    value: countValue.toLocaleString("en-US"),
+  },
+];
+---
+
+<PageShell
+  title={`${pageTitle}${pageSuffix} | PoliceConduct.org`}
+  description={topicConfig.description}
+  pagePath={pagePath}
+  canonicalUrl={pagePath}
+  searchable={false}
+  breadcrumbs={[
+    { label: "Home", href: "/" },
+    { label: "Personnel", href: "/personnel/" },
+    { label: officerName, href: data.personPath },
+    {
+      label: `${topicConfig.label}${pageSuffix}`,
+      href: pagePath,
+      current: true,
+    },
+  ]}
+  heading={pageTitle}
+  lede={topicConfig.description}
+>
+  <Fragment slot="actions">
+    <HelpCollectDataButton
+      context={officerName}
+      sourcePage={pagePath}
+      topic={topicConfig.label}
+    />
+  </Fragment>
+  <section class="civic-section civic-section--last">
+    <MetricGrid metrics={metricCards} columns="four" />
+
+    <div class="entity-chart-grid">
+      {topicKey === "reports" ? (
+        <DataPanel title={topicConfig.label} className="entity-table-panel">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Report</th>
+                <th scope="col">Incident Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.reports.map((report) => (
+                <tr>
+                  <th scope="row">
+                    {report.path ? (
+                      <a href={report.path}>{report.title}</a>
+                    ) : (
+                      report.title
+                    )}
+                  </th>
+                  <td>{formatIncidentDate(report.incident_date)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DataPanel>
+      ) : null}
+      {topicKey === "civil-cases" ? (
+        <DataPanel title={topicConfig.label} className="entity-table-panel">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Case</th>
+                <th scope="col">Filed</th>
+                <th scope="col">Court</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.civilCases.map((civilCase) => (
+                <tr>
+                  <th scope="row">
+                    {civilCase.path ? (
+                      <a href={civilCase.path}>{civilCase.title}</a>
+                    ) : (
+                      civilCase.title
+                    )}
+                  </th>
+                  <td>{formatShortDate(civilCase.filed_date)}</td>
+                  <td>{civilCase.court || ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DataPanel>
+      ) : null}
+      {topicKey === "training" ? (
+        <DataPanel title={topicConfig.label}>
+          <PersonnelEducation records={education} />
+          <Pagination
+            basePath={basePath}
+            currentPage={currentPage}
+            lastPage={lastPage}
+          />
+        </DataPanel>
+      ) : null}
+    </div>
+  </section>
+</PageShell>

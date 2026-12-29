@@ -108,3 +108,23 @@ Owner decision: no return to the old router.
 ## Final verification
 
 Not yet run. Record for the final head: commit SHA, the redirect cutover steps, the first redirect build's counts and `r:` key counts (tasks 6.7 and 7.12), the live checks (tasks 7.1 and 7.12), `npm run test:redirects` and `npm run validate` with exit codes and test counts, and `npx openspec validate atomic-sha-deploys`.
+
+## Production release e79d54c and rollback test (6.3), 2026-12-18 and 2026-12-19
+
+`main` at `e79d54c461cc61701faab2b34849487767d7ff51`. `npm run deploy -- prod` exit 0: "Built release e79d54c…", "25647 redirects: 25647 carried (0 with a new target), 0 added. 0 dropped.", "Wrote 25647 and deleted 0 redirects in e79d54c…/", "Published e79d54c… for prod." The folder check passed: `e79d54c…/` was new. `builds/e79d54c…/build/release.json`: `{"commit":"e79d54c…","branch":"main","pr":null,"dataVersion":"000021"}`.
+
+On `www` after the release: `/`, `/tx/`, `/about/` and `/personnel/james-markham-v-7635c7/` 200; `/nope-xyz/` 404; `/civil-litigation/mn/?page=2&q=a` 301 to `/mn/?q=a&page=2`. `npm run redirects:check -- https://www.policeconduct.org .release/redirect-build/e79d54c….json`: 25647 checked, 0 failed.
+
+Rollback, 2026-12-19 03:22 UTC. `npm run deploy:promote -- f7c64b9…`, then polling `x-amz-meta-build-commit` on `/`:
+
+| Check                                                                | On `f7c64b9…`                           | On `e79d54c…` again            |
+| -------------------------------------------------------------------- | --------------------------------------- | ------------------------------ |
+| `/` serves the promoted commit after                                 | 33 s                                    | 5 s                            |
+| `/`, `/tx/`                                                          | 200                                     | 200                            |
+| `/nope-xyz/`                                                         | 404                                     | 404                            |
+| `/civil-litigation/mn/?page=2&q=…`                                   | 301, `/mn/?q=…&page=2`                  | 301, `/mn/?q=…&page=2`         |
+| `/personnel/james-markham-v-7635c7/` `build-commit` and Arrests card | `f7c64b9…`, "Available" (before PR #67) | `e79d54c…`, "Recorded arrests" |
+
+Pages are served `cache-control: no-cache`. The switch reaches edge servers at different times: up to about 30 s after a promote, one page can come from the old release and the next from the new one. Each response is a whole page from one release. At 03:23 UTC `/`, `/tx/`, `/about/`, the personnel page and `/civil-cases/lotts-v-city-of-irving-et-al-3-25-cv-03329-s-bn-n-d-tex-2025/` all serve `e79d54c…`.
+
+Task 6.3 is complete.

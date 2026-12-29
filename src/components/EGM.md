@@ -90,7 +90,17 @@ of this directory.
   `{ label, href }`); default slot between the prop-driven actions and the
   "More actions" menu. `[EntityActionBar.astro:ActionItem]`
 - `MastheadSearch`: no props; a `role="search"` form that submits `q` by GET to
-  `/find-records/`. `[MastheadSearch.astro:data-site-search-input]`
+  `/find-records/`. After the input it renders the State control
+  (`[data-site-search-state]`): a visible `<label>` "State" and a native
+  `<select name="state">` whose only built option is "All states" (empty
+  value). The control is rendered `hidden`, and the component stylesheet keeps
+  it `display: none` while hidden; `src/lib/client/site.js` fills and shows
+  it. The results panel is positioned against the form, so it opens below the
+  input and the State control: one row on desktop, a column below 768px.
+  `[MastheadSearch.astro:data-site-search-input]`
+  `[MastheadSearch.astro:<div class="masthead-search-state" data-site-search-state hidden>]`
+  `[MastheadSearch.astro:<option value="">All states</option>]`
+  `[MastheadSearch.astro:.masthead-search-state[hidden] {]`
 - `PageHeader`: props `title`, optional `eyebrow`, optional `description`;
   default slot and a named `actions` slot. `[PageHeader.astro:hasActions]`
 - `Pagination`: props `basePath`, `currentPage`, `lastPage`; shows a window of
@@ -128,15 +138,23 @@ of this directory.
 ### Agency, personnel and record components
 
 - `AgencyPersonnelList`: props `employees` (one item per person, each with
-  nested `assignments` (`title`, `start_date`, `end_date`), optional `officer`
+  nested `assignments` (`title`, `start_date`, `end_date`, optional `license`
+  with `licenseType` and `status`), optional `officer`
   (`first_name`, `last_name`, `path`), optional `reportCount`, and required
   `adverseActionCount`) and `counts` (`personnel`, `currentPersonnel`,
   `formerPersonnel`, `uncertainPersonnel`); renders the whole agency roster
   grouped by first letter. `[AgencyPersonnelList.astro:assignments: AssignmentLike[];]`
   `[AgencyPersonnelList.astro:type StaffCounts]`
 - `ArrestBeatMap`: props `data: BeatMap`, `agencyName`, `firstMonth`,
-  `lastMonth`, `source`; it labels the counts as agency arrests.
-  `[ArrestBeatMap.astro:Agency arrests]`
+  `lastMonth`, `caption` and optional `source` (the agency scope's stored
+  `site_arrest_coverage.source_namespace`, passed by the agency page only), and
+  the named slot `heading`. It takes no `scope` and no count. The months are
+  shown with `formatMonth`. `[ArrestBeatMap.astro:caption: string;]`
+  `[ArrestBeatMap.astro:source?: string;]`
+  `[ArrestBeatMap.astro:<slot name="heading" />]`
+  `[ArrestBeatMap.astro:formatMonth(firstMonth)]`
+- `ArrestBeatMap` lists each beat's stored name and its count; the count list
+  has no total line. `[ArrestBeatMap.astro:<strong>{beat.name}</strong>]`
 - `LicenseTimeline`: props `entries: LicenseTimelineEntry[]` and optional
   `initialCount` (default 8). `[LicenseTimeline.astro:initialCount = 8]`
 - `LicenseActionDetails`: props `action` and `details: LicenseActionDetails`.
@@ -154,9 +172,69 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `LicensingAuthorityRecords`: props are the fields of `AuthorityRecords`:
   `licenses`, `actions`, `actionDetails`.
   `[LicensingAuthorityRecords.astro:AuthorityRecords]`
-- `PersonnelArrestProfiles`: prop `profiles: ArrestProfileRecord[]`; named
+- `PersonnelArrestProfiles`: prop `profiles: ArrestProfile[]`; named
   slot `introduction`; renders one table per present entry of `dimensions`.
+  `[PersonnelArrestProfiles.astro:profiles: ArrestProfile[];]`
   `[PersonnelArrestProfiles.astro:slot name="introduction"]`
+- `PersonnelArrestProfiles` opens "These are recorded arrests where this
+  officer was the arresting officer. They do not measure safety or misconduct."
+  For each assignment it shows the stored arrest total, "Recorded months: "
+  with the stored first and last month as month and year (`formatMonth`),
+  "Source: " with the stored `coverage.source`
+  (`site_arrest_coverage.source_namespace`) and no date, the stored charge-row
+  and distinct-charge-record totals, and "Source wording is kept as recorded."
+  `[PersonnelArrestProfiles.astro:<p>Source: {profile.coverage.source}</p>]`
+  `[PersonnelArrestProfiles.astro:formatMonth(profile.coverage.firstMonth)]`
+- `PersonnelArrestProfiles` tables and the record key each reads (the loader
+  fills each from `site_arrest_breakdown`): Year `by_year`, Month `by_month`,
+  Week (ISO calendar) `by_iso_week`, Day of week `by_day_of_week`, Hour as
+  recorded `by_hour`, the three by charge level (`arrests_by_level`,
+  `charge_rows_by_level`, `distinct_charge_records_by_level`) and the three by
+  offense (`arrests_by_offense`, `charge_rows_by_offense`,
+  `distinct_charge_records_by_offense`), whose row labels are the stored charge
+  text. A Month row's label is its stored bucket shown as month and year; rows
+  stay in the order of the stored bucket. There is no district table.
+  `[PersonnelArrestProfiles.astro:const labelFor = (key: string, bucket: string) =>]`
+- `PersonnelArrestProfiles` income table, when the record's `incomeRows` is
+  not empty: `<details open>` (always open) with the summary "Estimated
+  household income ({N} groups)", then `<div class="table-responsive">`
+  holding `<table class="table">` with the caption "Estimated household
+  income" and no `data-breakdown` attribute. Columns: "Estimated household
+  income" (the stored `household_income_band.label`), "Count" (the row's stored
+  `arrest_count`) and "Percentage" (`arrest_count` divided by the scope's
+  `site_arrest_coverage.arrest_count`, one decimal place, "%" with no space
+  before it). Every row comes from `site_arrest_breakdown` and
+  `household_income_band`, in the order the loader gives. The table has no
+  Total row and no row for arrests with no income band (owner, 2026-12-26:
+  "missing data is skipped and an annotation is added"; 2026-12-27: "No Total
+  row"; "Percent of all arrests").
+  `[PersonnelArrestProfiles.astro:<caption>Estimated household income</caption>]`
+  `[PersonnelArrestProfiles.astro:const incomePercentage]`
+- The income-table note is a `<p>` inside the same `<details>`, after the
+  table: "Income here is the typical (median) household income of the
+  neighborhood where the arrested person lived, based on the home address in
+  the arrest record. It is not the person's own income. It does not show where
+  the arrest happened." It is in the page only when the table is. The removed
+  sentence "Residential tracts describe home neighborhoods, not arrest
+  locations or personal income." described a table that is no longer shown.
+  `[PersonnelArrestProfiles.astro:<p>{incomeNote}</p>]`
+- After the income table's `<details>`, `PersonnelArrestProfiles` shows "No
+  neighborhood income is recorded for {count} of this officer's arrests." when
+  the stored `coverage.arrestsWithoutIncomeBand` is above zero. An assignment
+  with no income rows has no income table and shows the sentence alone (owner,
+  2026-12-28: "Show the sentence alone").
+  `[PersonnelArrestProfiles.astro:profile.coverage.arrestsWithoutIncomeBand > 0 && (]`
+- Order inside each assignment's `<article>` in `PersonnelArrestProfiles`: the
+  count tables, then the income table with its note and its sentence, then the
+  beat map (`ArrestBeatMap`
+  with an `<h4>` in the slot `heading`, the caption "Arrests where this officer
+  was the arresting officer" and no `source`) when the record has a `beatMap`,
+  then "No police beat is recorded for {count} of this officer's arrests." when
+  the stored `coverage.arrestsWithoutBeat` is above zero. An assignment with no
+  map shows the sentence alone, last (owner, 2026-12-28: "Tables, income, then
+  map"; "Show the sentence alone").
+  `[PersonnelArrestProfiles.astro:<h4 slot="heading">Arrests by police beat</h4>]`
+  `[PersonnelArrestProfiles.astro:profile.coverage.arrestsWithoutBeat > 0 && (]`
 - `PersonnelArrestProfiles` links each profile's agency name to
   `profile.agency.href` when it is set and shows the name as text otherwise.
   `[PersonnelArrestProfiles.astro:profile.agency.href ? (]`
@@ -176,8 +254,17 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   license with the id `license-{id}`. "Issued by" links to
   `license.authority.href` when it is set and is plain text otherwise.
   `[PersonnelLicenseCards.astro:license.authority.href ? (]`
+- `PersonnelLicenseCards` holds the card styles in its own `<style>` block.
+  The license status pill is neutral: text `--ipc-color-ink-soft`, border
+  `--ipc-color-rule-strong`, background `--ipc-color-paper-raised`. A license
+  with no stored status has no pill.
+  `[PersonnelLicenseCards.astro:.personnel-license-card .personnel-status-pill {]`
+  `[PersonnelLicenseCards.astro:{license.status ? (]`
 - `PersonnelEducation`: prop `records: EducationRecord[]`.
   `[PersonnelEducation.astro:EducationRecord]`
+- `PersonnelTopicPage`: props `slug`, `topic`, `currentPage`; the page of a
+  person's reports, civil cases or training.
+  `[PersonnelTopicPage.astro:currentPage: number;]`
 - `UsaChoroplethMap`: props `stats` (`code`, `count`, optional `href`,
   `hoverLabel`), optional `title`, `subtitle`, `emptyLabel`,
   `interactionLabel`, `federalPanel`, `headerAction`.
@@ -198,7 +285,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[CivicScopedRowsTable.astro:renderTable && !empty]`
   `[CivicScopedRowsTable.astro:records.totalCount.toLocaleString("en-US")]`
 - `ComplaintSummaryUnavailable`: prop
-  `unavailability: ComplaintSummaryUnavailability | null`; the message depends
+  `unavailability: ComplaintSummaryUnavailability` (required); the message depends
   on `reason` (`missing_copy`, `available_unsummarized`, or anything else).
   `[ComplaintSummaryUnavailable.astro:available_unsummarized]`
 - `CivilCaseParties`: props `officers: CivilCaseDetailOfficer[]` and
@@ -215,7 +302,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   error" and "Correction"; any other type is labeled "Correction".
   `[DataAnnotations.astro:parseAnnotations]`
   `[../lib/data/annotation-values.js:export function annotationNoteLabel(entry)]`
-- `RecordDataNotes`: prop `recordPath`; shows the data notes whose
+- `RecordDataNotes`: prop `recordPath`; shows the data annotations whose
   `record_url` equals `recordPath`. `[RecordDataNotes.astro:recordPath]`
 - `ReportDisclaimer`: no props; fixed text linking to
   `/legal-notice/terms-of-service`.
@@ -285,7 +372,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[AgencyStaffOtherJobCases.astro:{" — while at "}]`
   `[AgencyStaffOtherJobCases.astro:agency.href ? (]`
 - `AgencyReportsPage` wraps `AgencyTopicPage` with `topicSlug="reports"`, lists
-  `pageReports` with a `formatShortDate` incident date when the report has
+  `pageReports` with a `formatIncidentDate` (UTC day) incident date when the report has
   one, and adds `Pagination`
   when `lastPage > 1`. `[AgencyReportsPage.astro:topicSlug="reports"]`
 - `AgencyTopicPage` passes a six-item breadcrumb trail (Home, category,
@@ -363,7 +450,9 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   and links to `summary.source.sourcePage`.
   `[AiComplaintSummary.astro:summary.source.sourcePage]`
 - `ComplaintSummaryUnavailable` links to `unavailability.sourceUrl` only for
-  `available_unsummarized`, and always links to `/donate/`.
+  `available_unsummarized`, links to `/help-center/court-documents/` only for
+  `missing_copy` (before the donation sentence), and always links to
+  `/donate/`.
   `[ComplaintSummaryUnavailable.astro:unavailability.sourceUrl]`
 - `CoverageLinks` renders a `data-page-part="news"` section with one list item
   per link (title, `source_name`, `published_at`, `summary`, `notes`, officers)
@@ -407,15 +496,15 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[LicenseActionDetails.astro:Details]`
   `[LicenseActionDetails.astro:{details.documentUrl && (]`
 - `PersonnelEducation` renders one card per record (name, completion date,
-  credits, sponsor, instructor) under controls that start `hidden`.
-  `[PersonnelEducation.astro:data-education-controls hidden]`
+  credits, sponsor, instructor), in the order given.
+  `[PersonnelEducation.astro:data-education-id={record.id}]`
 - `PersonnelAssignments` renders columns Agency, Role, License, Start Date and
   End Date; a null date shows an empty cell; the Start Date cell shows the
   assignment's labels with `RecordLabels`; `DataAnnotations` is
   rendered for the `start_date` and `end_date` fields.
   `[PersonnelAssignments.astro:field="end_date"]`
 - `PersonnelArrestProfiles` renders one `<article data-arrest-profile-id>` per
-  profile; the year, month, ISO week and day-of-week tables always render, and
+  profile, and the attribute holds the scope's `agency_personnel_id`; the year, month, ISO week and day-of-week tables always render, and
   the other dimensions render only when the breakdown key exists.
   `[PersonnelArrestProfiles.astro:Object.hasOwn(profile.breakdowns, key)]`
 - `UsaChoroplethMap` renders one SVG path per entry of `USA_STATE_PATHS`,
@@ -440,6 +529,10 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[StatCell.astro:props.empty ?? (value == null || value === "")]`
 - `DataAnnotationIndex` does not link the record label when the entry field is
   `excluded_records`. `[DataAnnotationIndex.astro:excluded_records]`
+- `AgencyPersonnelList` shows, on each assignment's context line, the type
+  and status of that assignment's `license` as stored, after the title and
+  dates, and nothing for an assignment with no license.
+  `[AgencyPersonnelList.astro:assignment.license?.licenseType,]`
 - `AgencyPersonnelList` renders a name without a link when the officer has no
   `path`; names and titles are shown as stored.
   `[AgencyPersonnelList.astro:roster-name--inert]`
@@ -499,8 +592,12 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `StatCell` never renders a numeric zero for an unavailable metric; it shows
   `--`, or `$--` when `currency` is set.
   `[StatCell.astro:an unavailable metric never renders a]`
-- `ArrestBeatMap` renders the map container only when `data.beats` is not
-  empty. `[ArrestBeatMap.astro:data.beats.length > 0]`
+- `ArrestBeatMap` renders the map box and the drag text only when `data.beats`
+  is not empty. They sit in a `hidden` wrapper that the script shows, so neither
+  is visible without JavaScript. `[ArrestBeatMap.astro:data.beats.length > 0]`
+  `[ArrestBeatMap.astro:<div class="arrest-beat-view" hidden>]`
+- `ArrestBeatMap` shows "Source: {source}." only when the page passes a
+  `source`. `[ArrestBeatMap.astro:{source &&]`
 - `UsaChoroplethMap` fills states on a log scale of `count`, and a state is
   interactive only when its stat has an `href`.
   `[UsaChoroplethMap.astro:isInteractive]`
@@ -550,14 +647,16 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[GoogleAnalytics.astro:initializeAnalytics]`
 - `ArrestBeatMap` creates a Leaflet map in the browser from the `data-beats`
   attribute and repositions labels on `zoomend moveend resize`; it adds no tile
-  layer. `[ArrestBeatMap.astro:arrangeLabels]`
+  layer. It removes `hidden` from the wrapper before it creates the map.
+  `[ArrestBeatMap.astro:arrangeLabels]`
+  `[ArrestBeatMap.astro:.hidden = false]`
+- When no free spot is found, a label stays on its anchor and may overlap.
+  `[ArrestBeatMap.astro:if (point) {]`
 - `AgencyPersonnelList` filters roster items in the browser by name and
   adverse action checkbox, and rewrites the summary text.
   `[AgencyPersonnelList.astro:data-roster-input]`
 - `LicensingAuthorityRecords` filters and pages license action details in the
   browser, 10 per page. `[LicensingAuthorityRecords.astro:data-action-detail-browser]`
-- `PersonnelEducation` filters and pages education records in the browser, 10
-  per page. `[PersonnelEducation.astro:data-education-browser]`
 - `CivicAgencyHierarchyPage` hides hierarchy items that do not match the
   filter input in the browser.
   `[CivicAgencyHierarchyPage.astro:data-civic-hierarchy-filter-input]`
@@ -580,3 +679,24 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - Run: `npm run test:e2e` (specs under `tests/e2e/` exercise the rendered
   components in the browser).
 - Run: `npm test` for the full chain.
+
+## Search state filter values
+
+- `CivicIndexPage`, `CivicScopedOverviewPage` (and `CivicScopedIndexPage`
+  through it) and `CivicChildIndexPage` pass `model.locationPathId` to
+  `PageShell` as `searchLocationPathIds`, or an empty list when the model has
+  none (the federal index). `[CivicIndexPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+  `[CivicScopedOverviewPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+  `[CivicChildIndexPage.astro:model.locationPathId === undefined ? [] : [model.locationPathId]]`
+- `AgencyTopicPage` requires `data.locationPathId` (the agency's own
+  `location_path_id`) and passes it; `AgencyCivilCasesPage` and
+  `AgencyReportsPage` pass their `data` through unchanged.
+  `[AgencyTopicPage.astro:searchLocationPathIds={[data.locationPathId]}]`
+- `ReportArchivePage` requires the prop `locationPathId` (the archive's own
+  scope location) and passes it.
+  `[ReportArchivePage.astro:searchLocationPathIds={[locationPathId]}]`
+- `WatchPage` requires the prop `searchLocationPathIds` (its parent record's
+  ids) and passes it through.
+  `[WatchPage.astro:searchLocationPathIds={searchLocationPathIds}]`
+- `CivicAgencyHierarchyPage` and `PersonnelTopicPage` pass none: a federal
+  agency has no state, and personnel pages are not searchable.

@@ -14,7 +14,7 @@ and forms API remain.
 
 The inputs for this stack are tracked in `submission-notifications.auto.tfvars`.
 Use the existing S3-backed state for this stack. Review `terraform plan` before
-applying. Manual merge and production deployment require approval.
+applying. Apply from `main` after the pull request merges; there is no approval gate.
 
 The recovered bootstrap stack owns the forms Lambda environment. Change its
 notification inputs through the guarded Terraform wrapper after inspecting a
@@ -33,4 +33,4 @@ notification before verification, and staff notification after verification.
 Record receipt metadata only. Never use synthetic production requests.
 
 Code deletion does not prove AWS resource deletion. Verify the retired resources
-are absent after the approved apply. Historical secret cleanup remains INS-78.
+are absent after the apply. Historical secret cleanup remains INS-78.

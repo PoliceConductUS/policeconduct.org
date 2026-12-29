@@ -35,7 +35,7 @@ export function annotationFilters(
     }),
   );
 }
-export function annotationPages(
+function buildAnnotationPages(
   entries: AnnotationEntry[],
   authorityId?: string,
 ) {
@@ -54,6 +54,24 @@ export function annotationPages(
       }),
     ),
   );
+}
+// Every caller passes the one loadDataAnnotations() collection, so the pages
+// for the whole site ("") and for each authority are built once per build.
+const annotationPagesByAuthority = new Map<
+  string,
+  ReturnType<typeof buildAnnotationPages>
+>();
+export function annotationPages(
+  entries: AnnotationEntry[],
+  authorityId?: string,
+) {
+  const key = authorityId ?? "";
+  let pages = annotationPagesByAuthority.get(key);
+  if (!pages) {
+    pages = buildAnnotationPages(entries, authorityId);
+    annotationPagesByAuthority.set(key, pages);
+  }
+  return pages;
 }
 export function annotationHref(base: string, parts: string) {
   return parts ? `${base}${parts}/` : base;

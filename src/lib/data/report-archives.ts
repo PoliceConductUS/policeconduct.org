@@ -119,6 +119,7 @@ export const buildReportArchiveStaticPaths = (
       return {
         params: paramsFor(first, scope, parts),
         props: {
+          locationPathId: archive.locationPathId,
           pagePath: archive.path,
           breadcrumbs: breadcrumbsFor(first, scope, parts, publishedPaths),
           reports: archiveReports,

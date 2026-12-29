@@ -13,8 +13,17 @@ interface Props {
   parentTitle: string;
   parentPath: string;
   watchPath: string;
+  /** The parent record's location_path_id values, for the search state filter. */
+  searchLocationPathIds: readonly string[];
 }
-const { video, videos, parentTitle, parentPath, watchPath } = Astro.props;
+const {
+  video,
+  videos,
+  parentTitle,
+  parentPath,
+  watchPath,
+  searchLocationPathIds,
+} = Astro.props;
 const pageUrl = new URL(watchPath, getSiteUrl(Astro.site)).toString();
 const index = videos.findIndex((link) => link.id === video.id);
 const previous = videos[index - 1];
@@ -41,6 +50,7 @@ const structuredData = {
   structuredData={structuredData}
   heading={video.title}
   eyebrow="Watch"
+  searchLocationPathIds={searchLocationPathIds}
   breadcrumbs={[
     { label: "Home", href: "/" },
     { label: parentTitle, href: parentPath },

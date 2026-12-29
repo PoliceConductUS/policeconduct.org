@@ -20,6 +20,8 @@ const {
     administrativeAreaPath?: string;
     categoryLabel: string;
     categoryPath?: string;
+    /** The agency's own location_path_id (public.agency.location_path_id). */
+    locationPathId: string;
     placeLabel: string;
     placePath?: string;
   };
@@ -63,6 +65,7 @@ const structuredData = buildCollectionPage({
   eyebrow={agencyDisplayName}
   heading={topicLabel}
   lede={description}
+  searchLocationPathIds={[data.locationPathId]}
 >
   <section class="civic-section civic-section--last">
     <slot />

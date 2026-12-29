@@ -169,7 +169,8 @@ export default defineConfig({
             assets: ["dist/_astro/**/*"],
           }
         : {
-            disable: true,
+            upload: false,
+            injectDebugIds: false,
           },
     }),
   ],

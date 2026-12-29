@@ -438,7 +438,8 @@ migration. Rollback is a revert of the change's commits followed by a rebuild.
 
 ## Open Questions
 
-- Approval: the owner has not approved this design yet.
+- Approval: the owner has not approved this design yet. On 2026-12-23 the owner
+  said "Hold, I will read it"; nothing is built until the owner approves.
 - Agent call, open to correction: while a filter is active, an A–Z letter moves
   the filtered view to the first result with that letter instead of leaving the
   page (D4).

@@ -5,53 +5,42 @@ export type BeatBoundary = {
 };
 export type BeatMap = {
   beats: (BeatBoundary & { count: number; anchor: [number, number] })[];
-  total: number;
-  unmapped: number;
 };
 
-export function buildBeatMap(
-  boundaries: unknown,
-  counts: Record<string, number>,
-  total: number,
-): BeatMap {
-  if (!Array.isArray(boundaries))
-    throw new Error(
-      "Missing arrest beat boundaries; reacquire and transform the agency source",
-    );
-  const codes = new Set<string>();
-  const beats = boundaries.map((beat: BeatBoundary) => {
-    if (
-      !beat ||
-      typeof beat.code !== "string" ||
-      !beat.code ||
-      typeof beat.name !== "string" ||
-      !beat.name ||
-      !beat.geometry ||
-      !["Polygon", "MultiPolygon"].includes(beat.geometry.type) ||
-      !Array.isArray(beat.geometry.coordinates) ||
-      !beat.geometry.coordinates.length
-    )
-      throw new Error("Invalid arrest beat boundary");
-    if (codes.has(beat.code))
-      throw new Error(`Duplicate arrest beat boundary ${beat.code}`);
-    codes.add(beat.code);
-    return {
-      ...beat,
-      anchor: interiorPoint(beat.geometry),
-      count: counts[beat.code] ?? 0,
-    };
-  });
-  let sum = 0;
-  for (const [code, count] of Object.entries(counts)) {
-    if (!Number.isSafeInteger(count) || count < 0)
-      throw new Error(`Invalid arrest beat count ${code}`);
-    if (code !== "unknown" && !codes.has(code))
-      throw new Error(`Missing boundary for arrest beat ${code}`);
-    sum += count;
-  }
-  if (sum !== total)
-    throw new Error("Arrest beat counts do not match profile total");
-  return { beats, total, unmapped: counts.unknown ?? 0 };
+/**
+ * Builds the map of one arrest scope from its beat rows, in the order given.
+ * Each row is a beat's `code`, `name` and `geometry` with `count`, the scope's
+ * arrests in that beat.
+ */
+export function buildBeatMap(rows: unknown[]): BeatMap {
+  return {
+    beats: rows.map((row) => {
+      const { code, name, geometry, count } = (row ?? {}) as Partial<
+        BeatBoundary & { count: number }
+      >;
+      if (
+        typeof code !== "string" ||
+        !code ||
+        typeof name !== "string" ||
+        !name
+      )
+        throw new Error("Invalid arrest beat boundary");
+      if (
+        !geometry ||
+        !["Polygon", "MultiPolygon"].includes(geometry.type) ||
+        !Array.isArray(geometry.coordinates) ||
+        !geometry.coordinates.length
+      )
+        throw new Error(`Invalid arrest beat boundary ${code}`);
+      if (
+        typeof count !== "number" ||
+        !Number.isSafeInteger(count) ||
+        count < 1
+      )
+        throw new Error(`Invalid arrest beat count ${code}`);
+      return { code, name, geometry, count, anchor: interiorPoint(geometry) };
+    }),
+  };
 }
 
 // A horizontal scan between vertex latitudes yields interior spans. Pairing all

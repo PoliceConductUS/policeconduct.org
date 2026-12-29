@@ -8,10 +8,9 @@ Preserve exact redirects for the verified legacy privacy and prosecutor URLs wit
 
 ### Requirement: Verified legacy static aliases preserve exact slash variants
 
-The generated redirect inventory SHALL contain exactly one 301 entry for each of /privacy-policy and /privacy-policy/ to /legal-notice/privacy/, and /partner/prosecutor and /partner/prosecutor/ to /partner/.
+Requests for `/privacy-policy` and `/privacy-policy/` SHALL redirect to `/legal-notice/privacy/`, and requests for `/partner/prosecutor` and `/partner/prosecutor/` SHALL redirect to `/partner/`.
 
 #### Scenario: A legacy request omits its trailing slash
 
-- **WHEN** the redirect inventory is generated
-- **THEN** both no-slash source keys appear unchanged with their specified targets
-- **AND** the existing trailing-slash source keys remain present once
+- **WHEN** `/privacy-policy` is requested
+- **THEN** the redirect file that answers `/privacy-policy/` answers it with the same 301

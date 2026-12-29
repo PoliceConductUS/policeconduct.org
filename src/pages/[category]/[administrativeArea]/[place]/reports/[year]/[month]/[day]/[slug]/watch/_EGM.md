@@ -12,7 +12,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/report
 - Render: builds the report path from the seven report params (all but `videoId`) and reloads the report with `loadReportDetail(reportPath)`. `[[videoId].astro:const data = await loadReportDetail(reportPath);]`
 - The video is selected with `requireWatchVideo(data.evidenceLinks, videoId!)` from `#src/lib/video.js`. `[[videoId].astro:const video = requireWatchVideo(data.evidenceLinks, videoId!);]`
 - `watchPath` is `data.canonicalPath` followed by `watch/`, the video id and `/`. `[[videoId].astro:data.canonicalPath}watch/]`
-- Renders `WatchPage` (`#src/components/WatchPage.astro`) with `video`, `videos` (all evidence links with a truthy `getVideoEmbedUrl`), `parentTitle` (`data.report.title`), `parentPath` (`data.canonicalPath`) and `watchPath`. `[[videoId].astro:parentTitle={data.report.title as string}]`
+- Renders `WatchPage` (`#src/components/WatchPage.astro`) with `video`, `videos` (all evidence links with a truthy `getVideoEmbedUrl`), `parentTitle` (`data.report.title`), `parentPath` (`data.canonicalPath`), `watchPath` and `searchLocationPathIds` (the `locationPathId` of the report's summary row, loaded with `loadReportSummaryByPath(reportPath)`, the same id the report page passes). `[[videoId].astro:parentTitle={data.report.title as string}]` `[[videoId].astro:searchLocationPathIds={[locationPathId]}]`
 - No pagination.
 
 ## Invariants

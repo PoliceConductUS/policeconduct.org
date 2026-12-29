@@ -377,7 +377,7 @@ variable "alert_email_endpoints" {
 
 variable "submission_notification_email_endpoints" {
   description = <<-EOT
-    Email endpoints told when a form submission arrives or is verified (INS-35).
+    Email endpoints told when a form submission is confirmed (INS-35).
 
     Different audience from alert_email_endpoints: these are the people who work
     the submissions queue, not the people who get paged by a Lambda p95 alarm.

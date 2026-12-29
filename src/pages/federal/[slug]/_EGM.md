@@ -2,7 +2,7 @@
 
 ## Overview
 
-Astro dynamic page for the routes `/federal/{slug}/`, one per federal agency. It reloads the agency by slug, builds the agency detail model and hands it to one shared component, with the record data notes in its default slot. The page has no pagination, no form and no client script of its own. The subdirectories hold the per-agency topic pages.
+Astro dynamic page for the routes `/federal/{slug}/`, one per federal agency. It reloads the agency by slug, builds the agency detail model and hands it to one shared component, with the record data annotations in its default slot. The page has no pagination, no form and no client script of its own. The subdirectories hold the per-agency topic pages.
 
 ## Interface
 

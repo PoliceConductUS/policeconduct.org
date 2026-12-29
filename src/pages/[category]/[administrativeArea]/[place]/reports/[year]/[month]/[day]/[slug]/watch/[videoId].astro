@@ -1,6 +1,9 @@
 ---
 import WatchPage from "#src/components/WatchPage.astro";
-import { loadReportPageRoutes } from "#src/lib/data/build-payloads.js";
+import {
+  loadReportPageRoutes,
+  loadReportSummaryByPath,
+} from "#src/lib/data/build-payloads.js";
 import { loadReportDetail } from "#src/lib/report-detail.js";
 import { getVideoEmbedUrl, requireWatchVideo } from "#src/lib/video.js";
 export async function getStaticPaths() {
@@ -22,6 +25,7 @@ const { administrativeArea, category, day, month, place, slug, videoId, year } =
 const reportPath = `/${category}/${administrativeArea}/${place}/reports/${year}/${month}/${day}/${slug}/`;
 const data = await loadReportDetail(reportPath);
 if (!data) throw new Error(`Report ${reportPath} not found.`);
+const { locationPathId } = await loadReportSummaryByPath(reportPath);
 const video = requireWatchVideo(data.evidenceLinks, videoId!);
 const watchPath = `${data.canonicalPath}watch/${video.id}/`;
 if (Astro.url.pathname !== watchPath)
@@ -36,4 +40,5 @@ if (Astro.url.pathname !== watchPath)
   parentTitle={data.report.title as string}
   parentPath={data.canonicalPath}
   watchPath={watchPath}
+  searchLocationPathIds={[locationPathId]}
 />

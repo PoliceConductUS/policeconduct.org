@@ -17,17 +17,18 @@ const entries = await loadDataAnnotations();
 const view = annotationPages(entries).find(
   (view) => view.parts === (Astro.params.parts || ""),
 );
-if (!view) throw new Error("Data notes route does not match a generated view.");
+if (!view)
+  throw new Error("Data annotations route does not match a generated view.");
 const base = "/data-annotations/";
 ---
 
 <PageShell
   robots="noindex,follow"
   searchable={false}
-  title="Data notes | PoliceConduct.org"
-  heading="Data notes"
+  title="Data annotations | PoliceConduct.org"
+  heading="Data annotations"
   pagePath={annotationHref(base, view.parts)}
-  breadcrumbs={[{ label: "Data notes", current: true }]}
+  breadcrumbs={[{ label: "Data annotations", current: true }]}
   lede="Reported values, source errors, warnings, and corrections."
 >
   <DataAnnotationIndex

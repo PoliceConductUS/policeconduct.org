@@ -133,7 +133,8 @@ test("PersonnelLicenseCards shows an authority whose page is not published as pl
     ],
   });
   assert.match(html, /id="license-lic-1"/);
-  assert.match(html, /<dd>\s*ESB\s*<\/dd>/);
+  // The component styles its own cards, so each element carries its scope class.
+  assert.match(html, /<dd[^>]*>\s*ESB\s*<\/dd>/);
   assert.doesNotMatch(html, /<a /);
 });
 
@@ -151,6 +152,6 @@ test("PersonnelLicenseCards links an authority whose page is published", async (
   });
   assert.match(
     html,
-    /<a href="\/tx\/licensing-authorities\/esb\/">\s*Example Standards Board\s*<\/a>/,
+    /<a href="\/tx\/licensing-authorities\/esb\/"[^>]*>\s*Example Standards Board\s*<\/a>/,
   );
 });

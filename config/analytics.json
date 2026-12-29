@@ -127,6 +127,6 @@
     }
   ],
   "googleSignalsSettings": {
-    "state": "GOOGLE_SIGNALS_DISABLED"
+    "state": "GOOGLE_SIGNALS_ENABLED"
   }
 }

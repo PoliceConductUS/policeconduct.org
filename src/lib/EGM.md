@@ -43,6 +43,9 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 - `formatShortDate(value)` returns a short `en-US` date (for example `Jan 5, 2024`). `[format.js:formatShortDate]`
 - `formatLongDate(value)` returns a long `en-US` date (for example `January 5, 2024`). `[format.js:formatLongDate]`
+- `formatIncidentDate(value)` returns a short `en-US` date in UTC, so an incident date stored as midnight UTC keeps its day west of UTC. `[format.js:formatIncidentDate]`
+- `formatMonth(value)` takes a stored month (`2024-01`) and returns the month and year in `en-US` (`January 2024`), formatted in UTC. `[format.js:formatMonth]`
+- `personnel-training.js:requireTrainingPage(personnelId, courses, topics)` throws when the person has courses but no published `training` topic. `[personnel-training.js:requireTrainingPage]`
 
 ### `icons.ts`
 
@@ -175,6 +178,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 - The date formatters throw for a falsy value and for a value that does not parse as a date; they return no placeholder text. `[format.js:Cannot format a missing date.]` `[format.js:Cannot format invalid date]`
 - A bare `YYYY-MM-DD` string is formatted in UTC, so a stored calendar date shows on its own day in every time zone. `[format.js:timeZone: "UTC"]`
 - The date formatters use the `en-US` locale; every value other than a bare `YYYY-MM-DD` string is formatted in the runtime's local time zone. `[format.js:Intl.DateTimeFormat]`
+- `formatMonth` throws `Cannot format invalid month {value}.` for a value that is not four digits, a hyphen and the two digits of a month (`01` to `12`). `[format.js:Cannot format invalid month]`
 - The `Record<IconId, IconSymbol>` annotation makes the compiler require one entry per icon id; there is no runtime check. `[icons.ts:Record<IconId, IconSymbol>]`
 - Icon view boxes are `0 0 24 24` or `0 0 16 16`. `[icons.ts:0 0 16 16]`
 - `metricVisuals` keys must be keys of `metricLabels`; this is checked by the compiler only, and some label keys have no visual. `[metric-vocabulary.ts:satisfies Partial]`

@@ -256,8 +256,8 @@ Compute:
   `RELEASE_DATA_BUCKET`, `S3_BUCKET`, `CLOUDFRONT_DIST_ID`; no Function URL. `[release.tf:resource "aws_lambda_function" "release_api"]`
 - `random_password.forms_email_verification_hmac_secret` (64 characters, shared
   by both forms functions). `[main.tf:resource "random_password" "forms_email_verification_hmac_secret"]`
-- `aws_cloudwatch_log_group.existing_lambda`: the two forms API log groups and
-  a retired canary's log group, adopted by import. `[logs.tf:resource "aws_cloudwatch_log_group" "existing_lambda"]`
+- `aws_cloudwatch_log_group.existing_lambda`: the two forms API log groups,
+  adopted by import. `[logs.tf:resource "aws_cloudwatch_log_group" "existing_lambda"]`
 
 Identity:
 

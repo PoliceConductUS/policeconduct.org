@@ -63,6 +63,9 @@ const statColumns = model.statCells.length + 1;
   breadcrumbs={model.breadcrumbs}
   heading={heading}
   lede={model.description}
+  searchLocationPathIds={
+    model.locationPathId === undefined ? [] : [model.locationPathId]
+  }
 >
   {authorityHref && (
     <a slot="actions" href={authorityHref}>

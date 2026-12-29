@@ -1,7 +1,7 @@
 // The redirect build. Compares the www sitemap with the local build of a target,
 // derives the full set of redirects and writes each one at its old path in the
 // folder that holds the target's pages. See "Redirect build" in
-// openspec/changes/atomic-sha-deploys/design.md.
+// openspec/changes/archive/2026-12-18-atomic-sha-deploys/design.md.
 //
 // Usage: build-redirects.mjs [<commit>] [--derive | --write]
 //        build-redirects.mjs --preview <label> [--derive | --write]

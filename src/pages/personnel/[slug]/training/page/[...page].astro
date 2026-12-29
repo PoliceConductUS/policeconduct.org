@@ -1,0 +1,18 @@
+---
+import PersonnelTopicPage from "#src/components/PersonnelTopicPage.astro";
+import { loadPersonnelTrainingPageStaticPaths } from "#src/lib/data/personnel.js";
+
+// Enumerates params only. The render reloads the person by slug and pages
+// their courses.
+export async function getStaticPaths() {
+  return loadPersonnelTrainingPageStaticPaths();
+}
+
+const { slug, page } = Astro.params;
+const currentPage = Number(page);
+if (!slug || String(currentPage) !== page || currentPage < 2) {
+  throw new Error(`Invalid training page route ${slug || ""}/${page || ""}.`);
+}
+---
+
+<PersonnelTopicPage slug={slug} topic="training" currentPage={currentPage} />

@@ -11,7 +11,7 @@ export const GET: APIRoute = async ({ params }) => {
   const filter = annotationFilters(await loadDataAnnotations()).find(
     (filter) => filter.parts === (params.parts || ""),
   );
-  if (!filter) throw new Error("Unknown data notes export.");
+  if (!filter) throw new Error("Unknown data annotations export.");
   return new Response(annotationsCsv(filter.entries), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

@@ -261,6 +261,41 @@ test("renders complaint summaries with a compact source link", async ({
   }
 });
 
+test("case page sections are spaced 1.6rem apart and the facts section has no top padding", async ({
+  page,
+}) => {
+  const { Client } = await import("pg");
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  let casePath: string;
+  try {
+    // Any one published case page.
+    const { rows } = await client.query<{ path: string }>(
+      `select p.path
+        from public.page_path p
+        where p.page_type = 'civil_case' and p.entity_kind = 'CivilCase'
+          and p.status = 'published'
+        order by p.entity_id limit 1`,
+    );
+    expect(rows).toHaveLength(1);
+    casePath = rows[0].path;
+  } finally {
+    await client.end();
+  }
+  await page.goto(casePath);
+  const rootFontSize = await page.evaluate(() =>
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
+  const rowGap = await page
+    .locator(".detail-body--sections")
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).rowGap));
+  expect(rowGap).toBeCloseTo(1.6 * rootFontSize, 3);
+  await expect(page.locator(".civic-section--facts")).toHaveCSS(
+    "padding-top",
+    "0px",
+  );
+});
+
 test("agency and place civil-case counts use only that agency's personnel links", async ({
   page,
 }) => {
