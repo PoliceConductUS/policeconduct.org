@@ -31,6 +31,16 @@ const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const labelFor = (key: string, bucket: string) =>
   key === "by_month" ? formatMonth(bucket) : bucket;
 // The stored count of the scope's arrests with no beat, under the map or alone.
+// The note under the income table, inside the table's <details>.
+const incomeNote =
+  "Income here is the typical (median) household income of the neighborhood where the arrested person lived, based on the home address in the arrest record. It is not the person's own income. It does not show where the arrest happened.";
+// An income row's stored count as a percent of the scope's stored arrest total.
+const incomePercentage = (count: number, profile: ArrestProfile) =>
+  `${((count / profile.coverage.totalArrests) * 100).toFixed(1)}%`;
+// The stored count of the scope's arrests with no neighborhood income, under
+// the income table or alone.
+const noIncomeSentence = (count: number) =>
+  `No neighborhood income is recorded for ${count.toLocaleString("en-US")} of this officer's arrests.`;
 const noBeatSentence = (count: number) =>
   `No police beat is recorded for ${count.toLocaleString("en-US")} of this officer's arrests.`;
 const rowsFor = (
@@ -161,6 +171,38 @@ const rowsFor = (
               </div>
             </details>
           ))}
+        {profile.incomeRows.length > 0 && (
+          <details open>
+            <summary>
+              {`Estimated household income (${profile.incomeRows.length.toLocaleString("en-US")} groups)`}
+            </summary>
+            <div class="table-responsive">
+              <table class="table">
+                <caption>Estimated household income</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Estimated household income</th>
+                    <th scope="col">Count</th>
+                    <th scope="col">Percentage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profile.incomeRows.map((row) => (
+                    <tr>
+                      <th scope="row">{row.label}</th>
+                      <td>{row.arrestCount.toLocaleString("en-US")}</td>
+                      <td>{incomePercentage(row.arrestCount, profile)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>{incomeNote}</p>
+          </details>
+        )}
+        {profile.coverage.arrestsWithoutIncomeBand > 0 && (
+          <p>{noIncomeSentence(profile.coverage.arrestsWithoutIncomeBand)}</p>
+        )}
         {profile.beatMap && (
           <ArrestBeatMap
             data={profile.beatMap}

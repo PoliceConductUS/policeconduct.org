@@ -23,6 +23,10 @@ The earlier design had a fourth column, "Share of agency arrests": the officer's
 - Nothing in this change waits on intake's agency count for each band in an assignment's months (intake `import-arrest-records` open question 3). That question stays in intake.
 - The earlier answers that concern only the column stay below as history and are marked superseded: "Answered on 2026-12-27", item 3; "Answered on 2026-12-28", item 3 and the last sentence of item 5; "Settled by the main session on 2026-12-28", item 1; and owner decision Q39 in "Alternatives Considered".
 
+## Approved on 2026-12-28
+
+Asked to finish the remaining designed work, the owner said, 2026-12-28: "can get this to done? no scope increases, get it done", and then: "done a new release to prod with all in-progress work, including branches and prs, merged into main, a full new build and release to prod". This change is approved for building. Nothing was added to it. The website tasks **Income table**, **No-income sentence**, **Income wording**, **EGM notes**, **Real data check** and **Full validate** were built that day on the branch `personnel-section-order` (verify.md "Built on 2026-12-28").
+
 ## What Changes
 
 - Replace the income-matching table with a table of arrests by estimated household income range: one row for each income band the database has for the agency assignment. The table has no row for arrests with no income band.
@@ -62,9 +66,9 @@ Not there yet:
 - `arrest_profile` and `agency_arrest_profile` still exist; intake task 4.2 of `import-arrest-records` drops them after the website reads the views.
 - `data_annotation_message` does not exist (intake `supply-site-display-data` task 4.1 is open). This change does not depend on it: an annotation's message is stored on the annotation.
 
-## Until the website tasks are built
+## Before the website tasks were built
 
-A separate code change removed the site-side matching (by source and months) from `src/lib/data/arrest-profiles.ts` and deleted `src/lib/data/arrest-income.js`. The site reads the views `site_arrest_coverage` and `site_arrest_breakdown` since map-arrests-by-beat tasks 3.1, 3.2 and 3.11 were built on 2026-12-28 (commit 11a3fa11), with this change's **Source line**. Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605), so nothing waits on intake. Personnel pages show no income table until the website tasks are built.
+A separate code change removed the site-side matching (by source and months) from `src/lib/data/arrest-profiles.ts` and deleted `src/lib/data/arrest-income.js`. The site reads the views `site_arrest_coverage` and `site_arrest_breakdown` since map-arrests-by-beat tasks 3.1, 3.2 and 3.11 were built on 2026-12-28 (commit 11a3fa11), with this change's **Source line**. Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605), so nothing waits on intake. Personnel pages showed no income table until the website tasks were built on 2026-12-28 ("Approved on 2026-12-28").
 
 ## Answered on 2026-12-27
 
@@ -131,10 +135,10 @@ Other text:
 Task names are the bold names in tasks.md.
 
 - Intake PR #107 merged into intake `main` on 2026-12-28 (squash commit 4f9ae605; **Intake rows** is done). Nothing in this change waits on intake.
-- Fully specified, and buildable once the owner approves this change (map-arrests-by-beat tasks 3.1, 3.2 and 3.11 are committed, 11a3fa11): **Income table** (the rows, Count, Percentage, the caption, the note, no Total row), **No-income sentence** (under the table or alone; `site_arrest_coverage.arrest_without_income_band_count` is on intake `main`), **Income wording** and **EGM notes**. The agency annotation needs no website work; the agency page shows annotations as stored, and **Real data check** reads it on the Irving agency page.
-- Built on 2026-12-28 in the commit of map-arrests-by-beat tasks 3.1, 3.2 and 3.11 (11a3fa11), as that approved change's design states: **Source line**. No other task of this change is built.
-- Waiting on the owner: the approval of this change. It is not approved for building. No question is open. The two items the EGM review of pass 1 listed for the owner are settled ("Settled by the main session on 2026-12-28"). The first of them concerned only the Share of agency arrests column, which is dropped. The order of the income table and the beat map is decided ("Answered on 2026-12-28", item 4), so neither change waits on the other for it.
-- **Real data check**, **Delta coordination** and **Full validate** wait on the fully specified tasks and **Source line**.
+- Built on 2026-12-28, after the owner's approval ("Approved on 2026-12-28"): **Income table** (the rows, Count, Percentage, the caption, the note, no Total row), **No-income sentence** (under the table or alone), **Income wording**, **EGM notes**, **Real data check** and **Full validate**. The agency annotation needed no website work; the agency page shows annotations as stored, and **Real data check** read it on the Irving agency page.
+- Built on 2026-12-28 in the commit of map-arrests-by-beat tasks 3.1, 3.2 and 3.11 (11a3fa11), as that approved change's design states: **Source line**.
+- Waiting on the owner: nothing. No question is open.
+- **Delta coordination** is the archive step: map-arrests-by-beat is archived first, then this change. It is done with the production release.
 
 ## Open Questions
 

@@ -188,6 +188,7 @@ const fixtureProfile = {
     chargeRows: 5,
     distinctChargeRecords: 4,
     arrestsWithoutBeat: 0,
+    arrestsWithoutIncomeBand: 0,
   },
   breakdowns: {
     by_year: { "2020": 4 },
@@ -195,6 +196,7 @@ const fixtureProfile = {
     by_iso_week: { "2020-W01": 4 },
     by_day_of_week: { Mon: 4 },
   },
+  incomeRows: [] as object[],
 };
 
 test("arrest profile loader retains exact assignment, source and all breakdowns", async () => {
@@ -212,6 +214,15 @@ test("arrest profile loader retains exact assignment, source and all breakdowns"
       and page.entity_id = a.id and page.status = 'published'
     where personnel.slug = 'nicholas-carter-41fa56'`);
   const breakdowns = (await storedBreakdowns()).get(row.agency_personnel_id)!;
+  // The scope's stored income rows with their band, in `lower_limit` order.
+  const { rows: income } = await client.query(
+    `select breakdown.bucket, breakdown.arrest_count, band.label
+     from public.site_arrest_breakdown breakdown
+     join public.household_income_band band on band.id = breakdown.bucket
+     where breakdown.agency_personnel_id = $1 and breakdown.dimension = 'income_band'
+     order by band.lower_limit`,
+    [row.agency_personnel_id],
+  );
   const profiles = await loadArrestProfilesForPersonnel(row.personnel_id);
   expect(profiles).toHaveLength(1);
   const { beatMap, ...record } = profiles[0];
@@ -227,9 +238,16 @@ test("arrest profile loader retains exact assignment, source and all breakdowns"
       chargeRows: row.charge_row_count,
       distinctChargeRecords: row.distinct_charge_record_count,
       arrestsWithoutBeat: row.arrest_without_beat_count,
+      arrestsWithoutIncomeBand: row.arrest_without_income_band_count,
     },
     breakdowns,
+    incomeRows: income.map((band) => ({
+      bucket: band.bucket,
+      arrestCount: band.arrest_count,
+      label: band.label,
+    })),
   });
+  expect(income.length).toBeGreaterThan(0);
   for (const key of [
     "arrests_by_offense",
     "charge_rows_by_offense",
@@ -307,6 +325,21 @@ const withBeats = (arrestsWithoutBeat: number, beatMap?: object) => ({
   coverage: { ...fixtureProfile.coverage, arrestsWithoutBeat },
   beatMap,
 });
+const fixtureIncomeRows = [
+  { bucket: "band-low", arrestCount: 1, label: "Under $25,000" },
+  { bucket: "band-high", arrestCount: 2, label: "$150,000 or more" },
+];
+// The same assignment with income rows and a stored count of arrests with no
+// neighborhood income.
+const withIncome = (
+  profile: ReturnType<typeof withBeats>,
+  incomeRows: object[],
+  arrestsWithoutIncomeBand: number,
+) => ({
+  ...profile,
+  coverage: { ...profile.coverage, arrestsWithoutIncomeBand },
+  incomeRows,
+});
 // Leaflet and the colours the page gets from the site styles.
 const mapStyles = async () =>
   `<style>:root{--ipc-color-teal:#006b68;--ipc-color-paper:#fff;--ipc-color-rule:#aaa;--ipc-color-ink:#222} ${await readFile("node_modules/leaflet/dist/leaflet.css", "utf8")}</style>`;
@@ -315,7 +348,7 @@ test("an assignment with beat rows shows its beat map last, under the tables", a
   page,
 }) => {
   const html = await renderComponent("PersonnelArrestProfiles", {
-    profiles: [withBeats(0, fixtureBeatMap)],
+    profiles: [withIncome(withBeats(0, fixtureBeatMap), fixtureIncomeRows, 0)],
   });
   await page.addScriptTag({ path: "node_modules/leaflet/dist/leaflet.js" });
   await page.setContent(`${await mapStyles()}${html}`);
@@ -343,6 +376,9 @@ test("an assignment with beat rows shows its beat map last, under the tables", a
       return {
         last: children.at(-1) === panel,
         previous: panel.previousElementSibling!.tagName,
+        // The income table comes before the map.
+        previousCaption:
+          panel.previousElementSibling!.querySelector("caption")!.textContent,
         tablesAfter: children
           .slice(children.indexOf(panel) + 1)
           .filter((child) => child.querySelector("table")).length,
@@ -352,6 +388,7 @@ test("an assignment with beat rows shows its beat map last, under the tables", a
   ).toEqual({
     last: true,
     previous: "DETAILS",
+    previousCaption: "Estimated household income",
     tablesAfter: 0,
     tablesInside: 0,
   });
@@ -387,6 +424,31 @@ test("arrests with no beat are counted in a sentence under the map, or alone", a
   const context = await browser.newContext({ javaScriptEnabled: false });
   const plain = await context.newPage();
   await plain.setContent(html);
+  // The income table, then its sentence, then the map, then its sentence.
+  await page.setContent(
+    `${styles}${await renderComponent("PersonnelArrestProfiles", {
+      profiles: [
+        withIncome(withBeats(165, fixtureBeatMap), fixtureIncomeRows, 138),
+      ],
+    })}`,
+  );
+  expect(
+    await page.locator("#arrest-records article").evaluate((element) =>
+      [...element.children]
+        .filter((child) => child.tagName !== "SCRIPT")
+        .slice(-4)
+        .map((child) =>
+          child.tagName === "P"
+            ? child.textContent
+            : (child.querySelector("caption, h4")?.textContent ?? null),
+        ),
+    ),
+  ).toEqual([
+    "Estimated household income",
+    "No neighborhood income is recorded for 138 of this officer's arrests.",
+    "Arrests by police beat",
+    sentence,
+  ]);
   await expect(plain.locator("[data-arrest-beat-map]")).not.toBeVisible();
   await expect(
     plain.locator("#arrest-records .arrest-beat-panel + script + p"),
@@ -407,21 +469,30 @@ test("arrests with no beat are counted in a sentence under the map, or alone", a
 
   await page.setContent(
     await renderComponent("PersonnelArrestProfiles", {
-      profiles: [withBeats(6)],
+      profiles: [withIncome(withBeats(6), [], 6)],
     }),
   );
   const alone = page.locator("#arrest-records article");
   await expect(alone.locator("[data-arrest-beat-map]")).toHaveCount(0);
   await expect(alone.locator(".arrest-beat-panel")).toHaveCount(0);
   expect(
-    await alone.evaluate((element) => ({
-      last: element.lastElementChild!.textContent,
-      previous: element.lastElementChild!.previousElementSibling!.tagName,
-    })),
+    await alone.evaluate((element) => {
+      const previous = element.lastElementChild!.previousElementSibling!;
+      return {
+        last: element.lastElementChild!.textContent,
+        // The sentence about neighborhood income comes before it, and both
+        // come after the last count table.
+        previous: previous.textContent,
+        beforeBoth: previous.previousElementSibling!.tagName,
+      };
+    }),
   ).toEqual({
     last: "No police beat is recorded for 6 of this officer's arrests.",
-    previous: "DETAILS",
+    previous:
+      "No neighborhood income is recorded for 6 of this officer's arrests.",
+    beforeBoth: "DETAILS",
   });
+  await expect(alone.locator("table:not([data-breakdown])")).toHaveCount(0);
 
   await page.setContent(
     await renderComponent("PersonnelArrestProfiles", {

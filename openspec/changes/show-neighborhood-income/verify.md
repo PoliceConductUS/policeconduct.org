@@ -47,3 +47,40 @@ Built in commit 11a3fa11 with map-arrests-by-beat tasks 3.1, 3.2 and 3.11, as th
 - `src/components/PersonnelArrestProfiles.astro` shows `<p>Source: {profile.coverage.source}</p>`; the loader fills `coverage.source` from `site_arrest_coverage.source_namespace`. " · Updated", the date and the `formatShortDate` import are gone, and the record has no `updatedAt`.
 - Test written first and seen to fail, in `tests/e2e/personnel-arrest-profiles.spec.ts`: "arrest section names its stored source with no date, months as month and year" (a fixture whose source is `example/arrests` renders a `<p>` whose whole text is "Source: example/arrests", and the section has no "Updated"). The real-page test "personnel page displays every recorded arrest row and share" expects "Source: " with the scope's stored `source_namespace` and no "Updated".
 - Real data: the officer pages checked for map-arrests-by-beat section 4 show "Source: gov/irvingtx/arrests" (its verify.md).
+
+## Built on 2026-12-28
+
+Approved for building: asked to finish the remaining designed work, the owner said, 2026-12-28: "can get this to done? no scope increases, get it done", and then: "done a new release to prod with all in-progress work, including branches and prs, merged into main, a full new build and release to prod" (proposal.md "Approved on 2026-12-28"). Built on the branch `personnel-section-order` (PR #70) with Node 26.15.1 (`mise.toml`); the installed packages match `package-lock.json` (all 697 versions compared, 0 differences), so `npm ci` was not run again.
+
+Tasks built: **Income table**, **No-income sentence**, **Income wording**, **EGM notes**, **Real data check**. Nothing outside tasks.md was added.
+
+Tests written first and seen to fail (6 failed, 9 passed, before the loader and the component changed):
+
+- `tests/e2e/arrest-income.spec.ts` (new): "income table shows the stored labels and counts with the percentage of all arrests", "income rows that do not add up to the arrest total render as stored", "arrests with no neighborhood income are counted in a sentence under the table, or alone". Its fourth test, "incomeTable returns stored rows in the order given and names a malformed row", failed first on the missing module `src/lib/data/arrest-income.js`.
+- `tests/e2e/personnel-arrest-profiles.spec.ts`: "arrest profile loader retains exact assignment, source and all breakdowns" (now expects `coverage.arrestsWithoutIncomeBand` and `incomeRows`), "an assignment with beat rows shows its beat map last, under the tables" (the element before the map is the income table), "arrests with no beat are counted in a sentence under the map, or alone" (income table, its sentence, the map, its sentence; and with no table and no map, the sentence about neighborhood income before the sentence about beats, both after the last count table).
+- `scripts/agency-unreached-rows.test.mjs`: its arrest fixture gained the record's two new fields (`coverage.arrestsWithoutIncomeBand`, `incomeRows`); what it asserts is unchanged.
+
+After the build, `node scripts/run-e2e.mjs` with the four arrest specs: 24 passed, 0 failed, 0 skipped (`arrest-income.spec.ts` 4, `personnel-arrest-profiles.spec.ts` 11, `agency-arrest-profiles.spec.ts` 2, `arrest-beat-map.spec.ts` 7).
+
+Pass lines of **Income table**: `grep -rn 'Under \$25,000\|No recorded date\|"Unknown"' src` finds nothing; `grep -n "firstMonth <=\|coverage.source ===" src/lib/data/arrest-profiles.ts` finds nothing.
+
+### Real data check
+
+Shared local database at 127.0.0.1:54322, read-only; no load, reset or write. The Irving data is the load of intake `main` (intake PR #107). A temporary Playwright spec, not committed, rendered every scope through the loader and the component and opened the pages on the dev server.
+
+- Every `agency_personnel` scope, chosen by query: 331 scopes; 327 have `income_band` rows and each shows one table with the caption "Estimated household income", the three column headers, one row for each stored row in `lower_limit` order with the stored label and `arrest_count`, Percentage equal to `arrest_count` / the scope's `site_arrest_coverage.arrest_count` to one decimal place, and a note that starts with the three sentences of **Income wording**. 4 scopes have arrests and no `income_band` rows and show no income table. 304 scopes have a stored count above zero and show the sentence with that count; the other 27 show none. No Total, Unknown or No recorded date row, and no beat-status or residential-tract table.
+- `/personnel/nicholas-carter-41fa56/` (640 arrests), summary "Estimated household income (6 groups)", open: "Under $25,000" 1, 0.2%; "$25,000–$49,999" 45, 7.0%; "$50,000–$74,999" 251, 39.2%; "$75,000–$99,999" 105, 16.4%; "$100,000–$149,999" 81, 12.7%; "$150,000 or more" 19, 3.0%. The six counts equal the stored rows. Under the table: "No neighborhood income is recorded for 138 of this officer's arrests." Order at the end of the section: the last count table, the income table, that sentence, the beat map, "No police beat is recorded for 165 of this officer's arrests."
+- One band by hand: distinct bookings linked to that assignment with the role `arresting` that have an incident whose home tract's estimate is at or above 50,000 and below 75,000: 251, the page's "$50,000–$74,999" row.
+- `/personnel/arturo-torres-99c6f6/` (218 arrests), five rows: "$25,000–$49,999" 16, 7.3%; "$50,000–$74,999" 109, 50.0%; "$75,000–$99,999" 33, 15.1%; "$100,000–$149,999" 12, 5.5%; "$150,000 or more" 5, 2.3%; then "No neighborhood income is recorded for 43 of this officer's arrests.", the beat map and "No police beat is recorded for 59 of this officer's arrests."
+- Arrests and no `income_band` rows (4 scopes, each with 1 arrest): `/personnel/susan-marshall-512b1f/` shows no income table and, after the last count table, "No neighborhood income is recorded for 1 of this officer's arrests." then "No police beat is recorded for 1 of this officer's arrests."; `/personnel/lewis-remington-c19cae/` shows no income table, the sentence alone and then its beat map.
+- Each of those pages has the line "Source: gov/irvingtx/arrests" and no "Updated".
+- No horizontal overflow of the page, the arrest section or the income table at 1280px and 390px with full site styles, on the four pages; the note's text is 16px.
+- Irving agency page (`/tx/dallas-county/irving/irving-police-department-049f9a/`): shows "No neighborhood income is recorded for 12053 of this agency's arrests." as stored, and no income table. The agency scope's `income_band` rows sum to 29,159; its `site_arrest_coverage.arrest_count` is 41,211 and its `arrest_without_income_band_count` is 12,053.
+
+### Checks before the commit
+
+`mise exec -- npm run <name>`, each exit 0: `format:check`; `validate:types` (401 files, 0 errors, 0 warnings, 0 hints); `lint`; `test:client` (69 passed, 0 failed, 0 skipped); `test:data` (52 passed, 0 failed, 0 skipped); `validate:schema` (39 public tables); `validate:openspec` (53 passed, 0 failed, no warning); `scan:personal-data` (0 findings).
+
+### Left open
+
+- **Delta coordination**: the archive step (map-arrests-by-beat first, then this change). It belongs to the production release.

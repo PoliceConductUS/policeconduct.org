@@ -6,7 +6,7 @@ Build-time data layer for the Astro site. The files here read the Postgres datab
 
 - Database loaders: `agencies.ts`, `agency-detail.ts`, `arrest-profiles.ts`, `build-payloads.ts`, `civic-topic-records.ts`, `civil-cases.ts`, `civil-litigation-detail.ts`, `coverage.ts`, `data-annotations.ts`, `federal-agencies.ts`, `licensing-authority.ts`, `licensing.ts`, `personnel-education.ts`, `personnel.ts`.
 - Loaders that only reuse another loader in this directory: `civic-scoped-routes.ts`, `reports.ts`, `summaries.ts`.
-- Pure functions with no input or output: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `assignment-status.js`, `civic-index.ts`, `release-news.ts`, `report-archives.ts`.
+- Pure functions with no input or output: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `arrest-income.ts`, `assignment-status.js`, `civic-index.ts`, `release-news.ts`, `report-archives.ts`.
 - Static data and types: `annotation-contract.json`, `personnel-topic-config.ts`, `types.ts`.
 
 Citations have the form `[file:text]`. `file` is relative to this directory and `text` appears verbatim in that file. All SQL in this directory is `select` only. Test files (`*.test.*`) are not documented here.
@@ -111,15 +111,21 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Type `BeatMap`: `beats` (each boundary plus `count` and `anchor`). It has no total and no count of arrests with no beat. [arrest-beats.ts:BeatMap]
 - `buildBeatMap(rows): BeatMap` takes one scope's beat rows, each with `code`, `name` and `geometry` (from `police_beat`) and `count` (the row's `arrest_count`), checks each row and adds an interior label point. [arrest-beats.ts:buildBeatMap]
 
+### arrest-income.ts
+
+- Type `IncomeRow`: `bucket` (the `household_income_band.id`), `arrestCount` (the row's stored `arrest_count`), `label` (the stored `household_income_band.label`). [arrest-income.ts:export type IncomeRow]
+- `incomeTable(scopeId, rows): IncomeRow[]` takes one scope's `income_band` rows and returns them in the order given. `scopeId` is the scope's `agency_personnel_id`. [arrest-income.ts:export const incomeTable]
+
 ### arrest-profiles.ts
 
-- Type `ArrestProfileRecord`: one arrest scope. `agency` (`name`, `href`: the agency's published page path or `null`), `coverage` (`source`, `firstMonth`, `lastMonth`, `totalArrests`, `chargeRows`, `distinctChargeRecords`, `arrestsWithoutBeat`), `breakdowns`, optional `beatMap`. [arrest-profiles.ts:ArrestProfileRecord]
-- Type `ArrestProfile`: `ArrestProfileRecord` plus `id` and `assignmentId`, both the scope's `site_arrest_coverage.agency_personnel_id`. [arrest-profiles.ts:assignmentId: string;]
+- Type `ArrestProfileRecord`: one arrest scope. `agency` (`name`, `href`: the agency's published page path or `null`), `coverage` (`source`, `firstMonth`, `lastMonth`, `totalArrests`, `chargeRows`, `distinctChargeRecords`, `arrestsWithoutBeat`, `arrestsWithoutIncomeBand`), `breakdowns`, optional `beatMap`. [arrest-profiles.ts:ArrestProfileRecord]
+- Type `ArrestProfile`: `ArrestProfileRecord` plus `id` and `assignmentId`, both the scope's `site_arrest_coverage.agency_personnel_id`, and `incomeRows` (`IncomeRow[]`), the scope's stored income rows. [arrest-profiles.ts:assignmentId: string;] [arrest-profiles.ts:incomeRows: IncomeRow[];]
 - Type `AgencyArrestProfile`: `ArrestProfileRecord` plus `agencyId`; it has no `id`. [arrest-profiles.ts:AgencyArrestProfile]
 - `beatMapFromRows(beatRows): BeatMap | undefined` takes one scope's `arrest_beat` rows left-joined to `police_beat` (`bucket`, `arrest_count`, `code`, `name`, `geometry`) and returns the scope's map, or `undefined` for no rows. It computes no count. [arrest-profiles.ts:export const beatMapFromRows]
 - `loadArrestProfilesForPersonnel(personnelId): Promise<ArrestProfile[]>` reads every `site_arrest_coverage` row that has an `agency_personnel_id`, joined to `public.agency_personnel` and `public.agency`, with the agency's published `agency` row in `public.page_path` left-joined, and those scopes' `site_arrest_breakdown` rows; it groups by person in memory and returns that person's records or `[]`. [arrest-profiles.ts:from public.site_arrest_coverage coverage]
 - `loadArrestProfilesForAgency(agencyId): Promise<AgencyArrestProfile[]>` reads every `site_arrest_coverage` row whose `agency_personnel_id` is null (an agency's own scope) by the same query, with those scopes' `site_arrest_breakdown` rows, and returns that agency's one record or `[]`. It sums no personnel scopes. [arrest-profiles.ts:await loadScopes(client, "agency")]
-- Record fields and their source: `coverage.source` `source_namespace`; `firstMonth`, `lastMonth` `first_month`, `last_month`; `totalArrests` `arrest_count`; `chargeRows`, `distinctChargeRecords` `charge_row_count`, `distinct_charge_record_count`; `arrestsWithoutBeat` `arrest_without_beat_count`. `breakdowns` holds each `bucket` with its count for the dimensions `year` (`by_year`), `month` (`by_month`), `iso_week` (`by_iso_week`), `day_of_week` (`by_day_of_week`), `hour` (`by_hour`), `charge_level` (`arrests_by_level`, `charge_rows_by_level`, `distinct_charge_records_by_level`) and `charge_literal` (`arrests_by_offense`, `charge_rows_by_offense`, `distinct_charge_records_by_offense`); a key is present only when the scope has rows. The loader reads no `source_district`, `charge_code`, `income_band`, `beat_status` or `residential_tract` rows. [arrest-profiles.ts:const dimensionKeys]
+- Record fields and their source: `coverage.source` `source_namespace`; `firstMonth`, `lastMonth` `first_month`, `last_month`; `totalArrests` `arrest_count`; `chargeRows`, `distinctChargeRecords` `charge_row_count`, `distinct_charge_record_count`; `arrestsWithoutBeat` `arrest_without_beat_count`; `arrestsWithoutIncomeBand` `arrest_without_income_band_count`, read for every scope. `breakdowns` holds each `bucket` with its count for the dimensions `year` (`by_year`), `month` (`by_month`), `iso_week` (`by_iso_week`), `day_of_week` (`by_day_of_week`), `hour` (`by_hour`), `charge_level` (`arrests_by_level`, `charge_rows_by_level`, `distinct_charge_records_by_level`) and `charge_literal` (`arrests_by_offense`, `charge_rows_by_offense`, `distinct_charge_records_by_offense`); a key is present only when the scope has rows. The loader reads no `source_district`, `charge_code`, `beat_status` or `residential_tract` rows. [arrest-profiles.ts:const dimensionKeys]
+- `incomeRows` (personnel records only): the scope's rows of `site_arrest_breakdown` with `dimension = 'income_band'`, left-joined to `household_income_band` on `household_income_band.id = bucket` and sorted by `household_income_band.lower_limit`; one `{ bucket, arrestCount, label }` for each row, and `[]` when the scope has none. The agency load reads no `income_band` rows. [arrest-profiles.ts:left join public.household_income_band band on band.id = breakdown.bucket]
 
 ### assignment-status.js
 
@@ -406,8 +412,15 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Throws `Arrest beat boundary has no interior label point` when no interior span is found. [arrest-beats.ts:has no interior label point]
 - Beats keep the order of the rows given. The function takes no total: beat counts do not add up to a scope's arrest total. [arrest-beats.ts:beats: rows.map((row) => {]
 
+### arrest-income.ts
+
+- `incomeTable` throws `Invalid income row {index} for arrest scope {scopeId}` when a row lacks a string `label` or a numeric `arrestCount`; `{index}` is the row's position, counted from 0. [arrest-income.ts:Invalid income row]
+- It counts nothing, filters nothing, sorts nothing and adds no label. [arrest-income.ts:return row as IncomeRow;]
+
 ### arrest-profiles.ts
 
+- Every income row comes from `site_arrest_breakdown` and `household_income_band`. The personnel load passes each scope's rows through `incomeTable`, so a row whose `bucket` is the ID of no `household_income_band` row (a null `label`) fails the load with the named error; it is neither dropped nor given another label. The loader matches nothing by source, months, codes or labels, counts nothing and filters no month. [arrest-profiles.ts:incomeRows: incomeTable(id, incomeRows.get(id) ?? []),]
+- There is no row for arrests with no income band (owner, 2026-12-26: "missing data is skipped and an annotation is added") and no Total row; the rows are not checked against the scope's arrest total, because they do not add up to it. The page's Percentage divides a row's `arrest_count` by the scope's `site_arrest_coverage.arrest_count`. `coverage.arrestsWithoutIncomeBand` is the stored count of the scope's arrests with no neighborhood income; the site computes none. [arrest-profiles.ts:arrestsWithoutIncomeBand: row.arrest_without_income_band_count,]
 - Each of the two loads runs at most once per process unless it rejects, in which case the next call runs it again; one invalid row fails the load for every person or agency. [arrest-profiles.ts:profilesByPersonnel ??=]
 - A scope's beat map comes from its `arrest_beat` rows of `site_arrest_breakdown`, left-joined to `police_beat` on `police_beat.id = bucket`; the site matches no code or name. `beatMapFromRows` throws `Missing police beat for arrest breakdown row {bucket}` when a row names no `police_beat`, sorts the rows by `police_beat.code` with `Intl.Collator("en", { numeric: true })` and calls `buildBeatMap`; an error fails the load. [arrest-profiles.ts:Missing police beat for arrest breakdown row]
 - A record has a `beatMap` only when its scope has `arrest_beat` rows: one map for each `agency_personnel` row and one for the agency's own scope. [arrest-profiles.ts:if (beatRows.length === 0) return undefined;]

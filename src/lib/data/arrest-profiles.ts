@@ -1,4 +1,5 @@
 import { buildBeatMap, type BeatMap } from "./arrest-beats.js";
+import { incomeTable, type IncomeRow } from "./arrest-income.js";
 import { withDb } from "#src/lib/db.js";
 
 /** One arrest scope of `site_arrest_coverage` with its `site_arrest_breakdown` rows. */
@@ -13,6 +14,7 @@ export type ArrestProfileRecord = {
     chargeRows: number;
     distinctChargeRecords: number;
     arrestsWithoutBeat: number;
+    arrestsWithoutIncomeBand: number;
   };
   breakdowns: Record<string, unknown> &
     Record<
@@ -21,10 +23,14 @@ export type ArrestProfileRecord = {
     >;
   beatMap?: BeatMap;
 };
-/** `id` and `assignmentId` are both the scope's `agency_personnel_id`. */
+/**
+ * `id` and `assignmentId` are both the scope's `agency_personnel_id`.
+ * `incomeRows` holds the scope's `income_band` rows in `lower_limit` order.
+ */
 export type ArrestProfile = ArrestProfileRecord & {
   id: string;
   assignmentId: string;
+  incomeRows: IncomeRow[];
 };
 export type AgencyArrestProfile = ArrestProfileRecord & { agencyId: string };
 
@@ -99,7 +105,8 @@ const loadScopes = async (client: Client, kind: "agency" | "personnel") => {
     await client.query(`select coverage.agency_id, coverage.agency_personnel_id,
       coverage.first_month, coverage.last_month, coverage.arrest_count,
       coverage.charge_row_count, coverage.distinct_charge_record_count,
-      coverage.arrest_without_beat_count, coverage.source_namespace,
+      coverage.arrest_without_beat_count,
+      coverage.arrest_without_income_band_count, coverage.source_namespace,
       assignment.personnel_id, agency.name as agency_name,
       agency_page.path as agency_path
       from public.site_arrest_coverage coverage
@@ -149,6 +156,7 @@ const loadScopes = async (client: Client, kind: "agency" | "personnel") => {
         chargeRows: row.charge_row_count,
         distinctChargeRecords: row.distinct_charge_record_count,
         arrestsWithoutBeat: row.arrest_without_beat_count,
+        arrestsWithoutIncomeBand: row.arrest_without_income_band_count,
       },
       // A scope with arrests has rows in the four required dimensions; the
       // arrest section fails when one is absent.
@@ -159,6 +167,26 @@ const loadScopes = async (client: Client, kind: "agency" | "personnel") => {
   }));
 };
 
+// Every personnel scope's `income_band` rows, left-joined to their band and in
+// `lower_limit` order. A row with no band keeps its place with a null label.
+const loadIncomeRows = async (client: Client) => {
+  const { rows } =
+    await client.query(`select breakdown.agency_personnel_id, breakdown.bucket,
+      breakdown.arrest_count, band.label
+      from public.site_arrest_breakdown breakdown
+      left join public.household_income_band band on band.id = breakdown.bucket
+      where breakdown.agency_personnel_id is not null
+        and breakdown.dimension = 'income_band'
+      order by band.lower_limit`);
+  const incomeRows = new Map<string, unknown[]>();
+  for (const { agency_personnel_id: id, bucket, arrest_count, label } of rows)
+    incomeRows.set(id, [
+      ...(incomeRows.get(id) ?? []),
+      { bucket, arrestCount: arrest_count, label },
+    ]);
+  return incomeRows;
+};
+
 let profilesByPersonnel: Promise<Map<string, ArrestProfile[]>> | undefined;
 
 export const loadArrestProfilesForPersonnel = async (
@@ -166,12 +194,15 @@ export const loadArrestProfilesForPersonnel = async (
 ): Promise<ArrestProfile[]> => {
   profilesByPersonnel ??= withDb(async (client) => {
     const map = new Map<string, ArrestProfile[]>();
+    const incomeRows = await loadIncomeRows(client);
     for (const { row, record } of await loadScopes(client, "personnel")) {
       const profiles = map.get(row.personnel_id!) ?? [];
+      const id = row.agency_personnel_id!;
       profiles.push({
-        id: row.agency_personnel_id!,
-        assignmentId: row.agency_personnel_id!,
+        id,
+        assignmentId: id,
         ...record,
+        incomeRows: incomeTable(id, incomeRows.get(id) ?? []),
       });
       map.set(row.personnel_id!, profiles);
     }

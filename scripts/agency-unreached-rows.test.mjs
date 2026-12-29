@@ -158,8 +158,9 @@ const licenses = [
   "arrest-profiles": `---
 import PersonnelArrestProfiles from "#src/components/PersonnelArrestProfiles.astro";
 const base = {
-  coverage: { source: "Source", firstMonth: "2020-01", lastMonth: "2020-02", totalArrests: 1, chargeRows: 1, distinctChargeRecords: 1, arrestsWithoutBeat: 0 },
+  coverage: { source: "Source", firstMonth: "2020-01", lastMonth: "2020-02", totalArrests: 1, chargeRows: 1, distinctChargeRecords: 1, arrestsWithoutBeat: 0, arrestsWithoutIncomeBand: 0 },
   breakdowns: { by_year: { "2020": 1 }, by_month: {}, by_iso_week: {}, by_day_of_week: {} },
+  incomeRows: [],
 };
 const profiles = [
   { ...base, id: "p1", assignmentId: "p1", agency: { name: "Reached Agency", href: "/example/place/reached-agency/" } },

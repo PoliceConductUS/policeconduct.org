@@ -116,6 +116,11 @@ const requiredTables = {
     columns: ["id", "code", "name", "geometry"],
     notNull: ["id", "code", "name", "geometry"],
   },
+  // The income ranges of the arrest income table's rows.
+  household_income_band: {
+    columns: ["id", "label", "lower_limit"],
+    notNull: ["id", "label", "lower_limit"],
+  },
   // Intake materialized views of arrest counts, one row for each scope and for
   // each scope, dimension and bucket. View columns report as nullable, so only
   // their presence is checked.
@@ -129,6 +134,7 @@ const requiredTables = {
       "charge_row_count",
       "distinct_charge_record_count",
       "arrest_without_beat_count",
+      "arrest_without_income_band_count",
       "source_namespace",
     ],
   },

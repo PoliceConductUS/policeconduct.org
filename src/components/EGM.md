@@ -195,9 +195,38 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   text. A Month row's label is its stored bucket shown as month and year; rows
   stay in the order of the stored bucket. There is no district table.
   `[PersonnelArrestProfiles.astro:const labelFor = (key: string, bucket: string) =>]`
+- `PersonnelArrestProfiles` income table, when the record's `incomeRows` is
+  not empty: `<details open>` (always open) with the summary "Estimated
+  household income ({N} groups)", then `<div class="table-responsive">`
+  holding `<table class="table">` with the caption "Estimated household
+  income" and no `data-breakdown` attribute. Columns: "Estimated household
+  income" (the stored `household_income_band.label`), "Count" (the row's stored
+  `arrest_count`) and "Percentage" (`arrest_count` divided by the scope's
+  `site_arrest_coverage.arrest_count`, one decimal place, "%" with no space
+  before it). Every row comes from `site_arrest_breakdown` and
+  `household_income_band`, in the order the loader gives. The table has no
+  Total row and no row for arrests with no income band (owner, 2026-12-26:
+  "missing data is skipped and an annotation is added"; 2026-12-27: "No Total
+  row"; "Percent of all arrests").
+  `[PersonnelArrestProfiles.astro:<caption>Estimated household income</caption>]`
+  `[PersonnelArrestProfiles.astro:const incomePercentage]`
+- The income-table note is a `<p>` inside the same `<details>`, after the
+  table: "Income here is the typical (median) household income of the
+  neighborhood where the arrested person lived, based on the home address in
+  the arrest record. It is not the person's own income. It does not show where
+  the arrest happened." It is in the page only when the table is. The removed
+  sentence "Residential tracts describe home neighborhoods, not arrest
+  locations or personal income." described a table that is no longer shown.
+  `[PersonnelArrestProfiles.astro:<p>{incomeNote}</p>]`
+- After the income table's `<details>`, `PersonnelArrestProfiles` shows "No
+  neighborhood income is recorded for {count} of this officer's arrests." when
+  the stored `coverage.arrestsWithoutIncomeBand` is above zero. An assignment
+  with no income rows has no income table and shows the sentence alone (owner,
+  2026-12-28: "Show the sentence alone").
+  `[PersonnelArrestProfiles.astro:profile.coverage.arrestsWithoutIncomeBand > 0 && (]`
 - Order inside each assignment's `<article>` in `PersonnelArrestProfiles`: the
-  count tables, then the income table and its sentence (change
-  `show-neighborhood-income`, not built), then the beat map (`ArrestBeatMap`
+  count tables, then the income table with its note and its sentence, then the
+  beat map (`ArrestBeatMap`
   with an `<h4>` in the slot `heading`, the caption "Arrests where this officer
   was the arresting officer" and no `source`) when the record has a `beatMap`,
   then "No police beat is recorded for {count} of this officer's arrests." when
