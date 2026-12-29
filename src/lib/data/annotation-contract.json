@@ -703,6 +703,11 @@
       "primaryKey": "id"
     },
     {
+      "kind": "AgencyAlternateName",
+      "table": "public.agency_alternate_name",
+      "primaryKey": "id"
+    },
+    {
       "kind": "FederalAgency",
       "table": "public.federal_agency",
       "primaryKey": "id"
@@ -738,13 +743,43 @@
       "primaryKey": "id"
     },
     {
-      "kind": "ArrestProfile",
-      "table": "public.arrest_profile",
+      "kind": "PoliceBeat",
+      "table": "public.police_beat",
       "primaryKey": "id"
     },
     {
-      "kind": "AgencyArrestProfile",
-      "table": "public.agency_arrest_profile",
+      "kind": "Arrest",
+      "table": "public.arrest",
+      "primaryKey": "id"
+    },
+    {
+      "kind": "ArrestAgencyPersonnel",
+      "table": "public.arrest_agency_personnel",
+      "primaryKey": "id"
+    },
+    {
+      "kind": "ArrestCharge",
+      "table": "public.arrest_charge",
+      "primaryKey": "id"
+    },
+    {
+      "kind": "ArrestIncident",
+      "table": "public.arrest_incident",
+      "primaryKey": "id"
+    },
+    {
+      "kind": "ArrestOffense",
+      "table": "public.arrest_offense",
+      "primaryKey": "id"
+    },
+    {
+      "kind": "CensusTractHouseholdIncome",
+      "table": "public.census_tract_household_income",
+      "primaryKey": "id"
+    },
+    {
+      "kind": "HouseholdIncomeBand",
+      "table": "public.household_income_band",
       "primaryKey": "id"
     },
     {
