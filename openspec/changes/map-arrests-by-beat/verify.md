@@ -101,7 +101,7 @@ The year, week, day-of-week, charge-level and offense tables hold the same rows 
 
 Section 4:
 
-- 4.1: this session was the only writer on the shared database's worktrees, and no deploy or rebuild was running. A dev server of another checkout was listening on port 4321; it reads only.
+- 4.1: this session was the only writer on the shared database's worktrees, and no deploy or rebuild was running. A dev server of this checkout, started earlier that day, was listening on port 4321; it was left running.
 - 4.2: no load was run. The shared local database holds the Irving data loaded from the branch of intake PR #107, every migration of intake `main` is applied, and both views are filled (332 `site_arrest_coverage` rows, 118,048 `site_arrest_breakdown` rows).
 - 4.3, read-only queries on 2026-12-28:
   - `select count(*) from police_beat`: 26. The agency scope (`agency_personnel_id is null`) has 26 `arrest_beat` rows that sum to 28,749; beat 52 has 1,549 and beat 23 has 1,577.
@@ -124,6 +124,11 @@ Section 4:
   - Beat names as stored: 21, 22, 23, 24, 25, 29, 31, 32, 33, 34, 35, 36, 41, 42, 43, 44, 48, 51, 52, 53, 54, 61, 62, 63, 64, 65.
   - `beat_status` rows of the Irving agency scope: `matched` 28,747, `missing_arrest_location` 1,936, `unreliable_geocode` 10,529. There is no `ambiguous_polygon_match` row: no arrest of the agency has that status.
   - The agency's `arrest_beat` rows sum to 28,749; `site_arrest_coverage.arrest_count` is 41,211; the annotation's count is 12,464 (28,747 bookings with a beat, two of them in two beats, and 12,464 with none).
+
+- 4.6 and 4.8, the full `npm run validate` (run as `caffeinate -dims mise exec -- npm run validate`, with the database read at 127.0.0.1:54322) on commit 772bfd92: exit 0, 11 min 7 s. `format:check` pass; `lint` (ESLint and sqlfluff) pass; `validate:types` 0 errors, 0 warnings, 0 hints (399 files); `validate:shell` pass; `validate:schema` pass (38 tables); `validate:openspec` 53 passed, 0 failed; `scan:personal-data` 1,667 files, 0 findings. Tests, none skipped: `test:contacts` 2, `test:annotations` 19, `test:analytics-config` 20, `test:client` 69, `test:redirects` 145, `test:media` 3, `test:lambda` 81, `test:css` 8, `test:personal-data` 16, `test:data` 52, `test:coverage` 59, `test:e2e` 324 passed, `test:infra` 166, `test:audit` 16.
+  - In that `test:e2e` run: `tests/e2e/arrest-beat-map.spec.ts` 7 of 7 pass (the 3.4 check that the place, county, state and federal pages have no map among them), `tests/e2e/agency-arrest-profiles.spec.ts` 2 of 2, `tests/e2e/personnel-arrest-profiles.spec.ts` 11 of 11.
+  - Warnings: 63 dev-server lines "A `getStaticPaths()` route pattern was matched, but no matching static path was found", from the e2e tests that request pages that do not exist (expected; owner, 2026-12-22). No other warning.
+  - The commit after 772bfd92 changes this file and ticks 4.6 and 4.8 in tasks.md; it changes no source file.
 
 ## Current state
 
