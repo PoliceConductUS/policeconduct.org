@@ -112,40 +112,35 @@ const requiredTables = {
     ],
     notNull: ["id", "personnel_id", "title", "labels"],
   },
-  agency_arrest_profile: {
+  police_beat: {
+    columns: ["id", "code", "name", "geometry"],
+    notNull: ["id", "code", "name", "geometry"],
+  },
+  // Intake materialized views of arrest counts, one row for each scope and for
+  // each scope, dimension and bucket. View columns report as nullable, so only
+  // their presence is checked.
+  site_arrest_coverage: {
     columns: [
-      "id",
       "agency_id",
-      "coverage",
-      "breakdowns",
-      "created_at",
-      "updated_at",
-    ],
-    notNull: [
-      "id",
-      "agency_id",
-      "coverage",
-      "breakdowns",
-      "created_at",
-      "updated_at",
+      "agency_personnel_id",
+      "first_month",
+      "last_month",
+      "arrest_count",
+      "charge_row_count",
+      "distinct_charge_record_count",
+      "arrest_without_beat_count",
+      "source_namespace",
     ],
   },
-  arrest_profile: {
+  site_arrest_breakdown: {
     columns: [
-      "id",
+      "agency_id",
       "agency_personnel_id",
-      "coverage",
-      "breakdowns",
-      "created_at",
-      "updated_at",
-    ],
-    notNull: [
-      "id",
-      "agency_personnel_id",
-      "coverage",
-      "breakdowns",
-      "created_at",
-      "updated_at",
+      "dimension",
+      "bucket",
+      "arrest_count",
+      "charge_row_count",
+      "distinct_charge_record_count",
     ],
   },
   // Intake materialized view that lists every page. The held agency count reads

@@ -61,7 +61,7 @@ for (const timeZone of [undefined, "America/Chicago", "Asia/Tokyo"]) {
   });
 }
 
-for (const value of ["2020-13", "2020"]) {
+for (const value of ["2020-13", "2020", undefined]) {
   test(`fails loudly on an invalid month (${value})`, () => {
     assert.throws(
       () => formatMonth(value),

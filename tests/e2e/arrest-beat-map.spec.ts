@@ -17,18 +17,77 @@ const boundary = {
     ],
   },
 };
-test("beat counts keep unmapped arrests and zero-count boundaries", () => {
-  const map = buildBeatMap(
-    [boundary, { ...boundary, code: "22", name: "North" }],
-    { "21": 3, unknown: 2 },
-    5,
+test("beat counts come from the rows", () => {
+  const map = buildBeatMap([{ ...boundary, count: 3 }]);
+  expect(map.beats.map((b) => [b.name, b.count])).toEqual([["21", 3]]);
+  expect(Object.keys(map)).toEqual(["beats"]);
+});
+test("a beat row with a bad count or boundary fails with a named error", () => {
+  expect(() => buildBeatMap([{ ...boundary, count: 0 }])).toThrow(
+    new Error("Invalid arrest beat count 21"),
   );
-  expect(map.beats.map((b) => [b.name, b.count])).toEqual([
-    ["21", 3],
-    ["North", 0],
+  expect(() => buildBeatMap([{ ...boundary, count: 1.5 }])).toThrow(
+    new Error("Invalid arrest beat count 21"),
+  );
+  expect(() =>
+    buildBeatMap([
+      {
+        ...boundary,
+        geometry: { type: "Point", coordinates: [0, 0] },
+        count: 1,
+      },
+    ]),
+  ).toThrow(new Error("Invalid arrest beat boundary 21"));
+  expect(() =>
+    buildBeatMap([{ name: "21", geometry: boundary.geometry, count: 1 }]),
+  ).toThrow(new Error("Invalid arrest beat boundary"));
+  expect(() => buildBeatMap([{ ...boundary, name: "", count: 1 }])).toThrow(
+    new Error("Invalid arrest beat boundary"),
+  );
+});
+test("beat rows whose counts sum to any number do not fail", () => {
+  expect(
+    buildBeatMap([
+      { ...boundary, count: 7 },
+      { ...boundary, code: "22", name: "22", count: 40 },
+    ]).beats.map((b) => b.count),
+  ).toEqual([7, 40]);
+});
+test("beat rows from the view are joined, checked and put in beat-code order", async () => {
+  const configuredDatabaseUrl = process.env.DATABASE_URL;
+  dotenv.config({ path: ".env", override: true, quiet: true });
+  if (configuredDatabaseUrl !== undefined)
+    process.env.DATABASE_URL = configuredDatabaseUrl;
+  const { beatMapFromRows } =
+    await import("../../src/lib/data/arrest-profiles");
+  const row = (code: string, arrest_count: number) => ({
+    bucket: `beat-${code}`,
+    arrest_count,
+    code,
+    name: `Beat ${code}`,
+    geometry: boundary.geometry,
+  });
+  const map = beatMapFromRows([row("22", 4), row("9", 2), row("21", 3)]);
+  expect(map!.beats.map((b) => [b.code, b.name, b.count, b.geometry])).toEqual([
+    ["9", "Beat 9", 2, boundary.geometry],
+    ["21", "Beat 21", 3, boundary.geometry],
+    ["22", "Beat 22", 4, boundary.geometry],
   ]);
-  expect(map.unmapped).toBe(2);
-  expect(map.total).toBe(5);
+  expect(() =>
+    beatMapFromRows([
+      row("21", 3),
+      {
+        bucket: "beat-gone",
+        arrest_count: 1,
+        code: null,
+        name: null,
+        geometry: null,
+      },
+    ]),
+  ).toThrow(
+    new Error("Missing police beat for arrest breakdown row beat-gone"),
+  );
+  expect(beatMapFromRows([])).toBeUndefined();
 });
 test("label anchors stay inside concave boundaries and outside holes", () => {
   const concave = {
@@ -50,7 +109,7 @@ test("label anchors stay inside concave boundaries and outside holes", () => {
       ],
     },
   };
-  const [lat, lng] = buildBeatMap([concave], { "21": 1 }, 1).beats[0].anchor;
+  const [lat, lng] = buildBeatMap([{ ...concave, count: 1 }]).beats[0].anchor;
   expect(lat > 0 && lat < 4 && lng > 0 && lng < 4).toBe(true);
   expect(lat < 1 || lng < 1 || lng > 3).toBe(true);
   const donut = {
@@ -77,22 +136,9 @@ test("label anchors stay inside concave boundaries and outside holes", () => {
       ],
     },
   };
-  const [holeLat, holeLng] = buildBeatMap([donut], { "21": 1 }, 1).beats[0]
+  const [holeLat, holeLng] = buildBeatMap([{ ...donut, count: 1 }]).beats[0]
     .anchor;
   expect(holeLat < 1 || holeLat > 3 || holeLng < 1 || holeLng > 3).toBe(true);
-});
-
-test("missing, duplicate and unmatched boundaries fail visibly", () => {
-  expect(() => buildBeatMap(undefined, { "21": 3 }, 3)).toThrow(/boundar/i);
-  expect(() => buildBeatMap([boundary, boundary], { "21": 3 }, 3)).toThrow(
-    /duplicate/i,
-  );
-  expect(() => buildBeatMap([boundary], { "22": 3 }, 3)).toThrow(/22/);
-  expect(() => buildBeatMap([boundary], { "21": 3 }, 4)).toThrow(/total/i);
-});
-test("agency and personnel use their own counts with the same boundary evidence", () => {
-  expect(buildBeatMap([boundary], { "21": 1 }, 1).total).toBe(1);
-  expect(buildBeatMap([boundary], { "21": 2 }, 2).total).toBe(2);
 });
 
 test("map shows permanent beat names/counts and preserves a no-JavaScript count list", async ({
@@ -151,16 +197,11 @@ test("map shows permanent beat names/counts and preserves a no-JavaScript count 
         return `data:text/javascript,${encodeURIComponent(ts.transpile(script.code.replace(/import L from "leaflet";/, "const L = window.L;"), { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext }))}`;
       },
     });
-    const boundaries = [
-      boundary,
-      { ...boundary, code: "22", name: "22" },
-      { ...boundary, code: "23", name: "23" },
-    ];
-    const data = buildBeatMap(
-      boundaries,
-      { "21": 3, "22": 3, "23": 3, unknown: 2 },
-      11,
-    );
+    const data = buildBeatMap([
+      { ...boundary, count: 3 },
+      { ...boundary, code: "22", name: "22", count: 3 },
+      { ...boundary, code: "23", name: "23", count: 3 },
+    ]);
     const css = await readFile("node_modules/leaflet/dist/leaflet.css", "utf8");
     const styles = `<style>:root{--ipc-color-teal:#006b68;--ipc-color-paper:#fff;--ipc-color-rule:#aaa;--ipc-color-ink:#222} ${css} ${compiled.css.join("\n")}</style>`;
     const period = {
@@ -255,6 +296,9 @@ test("map shows permanent beat names/counts and preserves a no-JavaScript count 
     );
     await expect(personnelPanel).not.toContainText("Source:");
     await expect(personnelPanel).not.toContainText("Agency arrests");
+    await expect(page.locator("body")).not.toContainText(
+      "No police beat is recorded",
+    );
     const context = await browser.newContext({ javaScriptEnabled: false });
     const plain = await context.newPage();
     await plain.setContent(html);

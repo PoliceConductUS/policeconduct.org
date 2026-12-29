@@ -1,8 +1,8 @@
 ---
-import type { ArrestProfileRecord } from "#src/lib/data/arrest-profiles.js";
-import { formatShortDate } from "#src/lib/format.js";
+import type { ArrestProfile } from "#src/lib/data/arrest-profiles.js";
+import { formatMonth } from "#src/lib/format.js";
 interface Props {
-  profiles: ArrestProfileRecord[];
+  profiles: ArrestProfile[];
 }
 const { profiles } = Astro.props;
 const dimensions = [
@@ -26,9 +26,12 @@ const dimensions = [
 ] as const;
 const collator = new Intl.Collator("en", { numeric: true });
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// A Month row shows its stored bucket (`2020-01`) as month and year.
+const labelFor = (key: string, bucket: string) =>
+  key === "by_month" ? formatMonth(bucket) : bucket;
 const rowsFor = (
-  profile: ArrestProfileRecord,
-  key: keyof ArrestProfileRecord["breakdowns"],
+  profile: ArrestProfile,
+  key: keyof ArrestProfile["breakdowns"],
 ) =>
   Object.entries(profile.breakdowns[key] as Record<string, number>).sort(
     ([left], [right]) => {
@@ -49,8 +52,8 @@ const rowsFor = (
       <h2>Arrest records</h2>
       <slot name="introduction">
         <p>
-          These are recorded arrests linked to this agency assignment. They do
-          not measure safety or misconduct.
+          These are recorded arrests where this officer was the arresting
+          officer. They do not measure safety or misconduct.
         </p>
       </slot>
     </div>
@@ -68,13 +71,10 @@ const rowsFor = (
             {profile.coverage.totalArrests.toLocaleString("en-US")} recorded
             arrests
           </strong>{" "}
-          · Recorded months: {profile.coverage.firstMonth} to{" "}
-          {profile.coverage.lastMonth}
+          · Recorded months: {formatMonth(profile.coverage.firstMonth)} to{" "}
+          {formatMonth(profile.coverage.lastMonth)}
         </p>
-        <p>
-          Source: {profile.coverage.source} · Updated{" "}
-          {formatShortDate(profile.updatedAt)}
-        </p>
+        <p>Source: {profile.coverage.source}</p>
         <p>
           {profile.coverage.chargeRows.toLocaleString("en-US")} charge rows ·{" "}
           {profile.coverage.distinctChargeRecords.toLocaleString("en-US")}{" "}
@@ -87,9 +87,8 @@ const rowsFor = (
           entries within a booking, not a count of separate legal charges.
         </p>
         <p>
-          Source wording and unknown groups are kept as recorded.
-          Arrest-location beats use supplied polygons without historical
-          boundary dates.
+          Source wording is kept as recorded. Arrest-location beats use supplied
+          polygons without historical boundary dates.
         </p>
         {dimensions
           .filter(
@@ -131,7 +130,7 @@ const rowsFor = (
                   <tbody>
                     {rowsFor(profile, key).map(([label, count]) => (
                       <tr>
-                        <th scope="row">{label}</th>
+                        <th scope="row">{labelFor(key, label)}</th>
                         <td>{count.toLocaleString("en-US")}</td>
                         <td>
                           {(key.startsWith("charge_rows_")

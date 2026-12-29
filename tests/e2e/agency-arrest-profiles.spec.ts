@@ -14,26 +14,46 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await client.end();
 });
-test("agency arrest loader uses the imported agency profile without summing personnel", async () => {
+test("agency arrest loader uses the agency scope without summing personnel", async () => {
   const { loadArrestProfilesForAgency } =
     await import("../../src/lib/data/arrest-profiles");
   const {
     rows: [row],
-  } = await client.query(`select profile.*, a.name, page.path href
-    from public.agency_arrest_profile profile join public.agency a on a.id=profile.agency_id
+  } = await client.query(`select coverage.*, a.name, page.path href
+    from public.site_arrest_coverage coverage join public.agency a on a.id=coverage.agency_id
     left join public.page_path page on page.page_type='agency' and page.entity_kind='Agency'
       and page.entity_id=a.id and page.status='published'
-    where a.slug='irving-police-department-049f9a'`);
+    where a.slug='irving-police-department-049f9a' and coverage.agency_personnel_id is null`);
   expect(row).toBeDefined();
+  const { rows: beats } = await client.query(
+    `select beat.code, breakdown.arrest_count from public.site_arrest_breakdown breakdown
+     join public.police_beat beat on beat.id = breakdown.bucket
+     where breakdown.agency_id = $1 and breakdown.agency_personnel_id is null
+       and breakdown.dimension = 'arrest_beat'`,
+    [row.agency_id],
+  );
+  expect(beats.length).toBeGreaterThan(0);
   const profiles = await loadArrestProfilesForAgency(row.agency_id);
   expect(profiles).toHaveLength(1);
+  expect(profiles[0]).not.toHaveProperty("id");
   expect(profiles[0]).toMatchObject({
-    id: row.id,
     agencyId: row.agency_id,
-    coverage: row.coverage,
-    breakdowns: row.breakdowns,
+    coverage: {
+      source: row.source_namespace,
+      firstMonth: row.first_month,
+      lastMonth: row.last_month,
+      totalArrests: row.arrest_count,
+    },
     agency: { name: row.name, href: row.href },
   });
+  const collator = new Intl.Collator("en", { numeric: true });
+  expect(
+    profiles[0].beatMap!.beats.map((beat) => [beat.code, beat.count]),
+  ).toEqual(
+    beats
+      .map((beat) => [beat.code, beat.arrest_count])
+      .sort((left, right) => collator.compare(left[0], right[0])),
+  );
   expect(await loadArrestProfilesForAgency("no-such-agency")).toEqual([]);
 });
 test("Irving agency page shows a beat map without the deferred full arrest display", async ({
