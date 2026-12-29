@@ -81,6 +81,16 @@ Shared local database at 127.0.0.1:54322, read-only; no load, reset or write. Th
 
 `mise exec -- npm run <name>`, each exit 0: `format:check`; `validate:types` (401 files, 0 errors, 0 warnings, 0 hints); `lint`; `test:client` (69 passed, 0 failed, 0 skipped); `test:data` (52 passed, 0 failed, 0 skipped); `validate:schema` (39 public tables); `validate:openspec` (53 passed, 0 failed, no warning); `scan:personal-data` (0 findings).
 
+### Full validate
+
+`caffeinate -dims mise exec -- npm run validate` on commit `0f35b30f` (Node 26.15.1, packages equal to `package-lock.json`), against the database of **Real data check**: exit 0.
+
+- `format:check` passed; `lint` (ESLint and sqlfluff) passed; `validate:types`: 401 files, 0 errors, 0 warnings, 0 hints; `validate:shell` passed; `validate:schema`: 39 public tables; `validate:openspec`: 53 passed, 0 failed, no warning; `scan:personal-data`: 1,669 files, 0 findings.
+- `npm run test`: 656 Node tests in 13 runs, 656 passed, 0 failed, 0 skipped (contacts 2, annotations 19, analytics-config 20, client 69, redirects 145, media 3, lambda 81, css 8, personal-data 16, data 52, coverage 59, infra 166, audit 16). Browser suite: 328 passed, 0 failed, 0 skipped.
+- `tests/e2e/arrest-income.spec.ts`: 4 passed. `tests/e2e/personnel-arrest-profiles.spec.ts`: 11 passed.
+- Warnings: none from a check. The dev server printed 63 router messages ("A `getStaticPaths()` route pattern was matched, but no matching static path was found") for paths the browser tests request to confirm a 404; they are expected (owner ruling, 2026-12-22).
+- The commit that records this result changes verify.md and tasks.md only.
+
 ### Left open
 
 - **Delta coordination**: the archive step (map-arrests-by-beat first, then this change). It belongs to the production release.
