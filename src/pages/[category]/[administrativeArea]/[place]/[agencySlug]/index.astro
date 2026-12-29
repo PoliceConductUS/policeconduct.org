@@ -477,8 +477,11 @@ const structuredData = {
           agencyName={profile.agency.name}
           firstMonth={profile.coverage.firstMonth}
           lastMonth={profile.coverage.lastMonth}
+          caption="Agency arrests"
           source={profile.coverage.source}
-        />
+        >
+          <h2 slot="heading">Arrests by police beat</h2>
+        </ArrestBeatMap>
       ),
   )}
 

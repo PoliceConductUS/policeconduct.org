@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import dotenv from "dotenv";
+import { Client } from "pg";
 import { buildBeatMap } from "../../src/lib/data/arrest-beats.js";
 const boundary = {
   code: "21",
@@ -96,7 +98,7 @@ test("agency and personnel use their own counts with the same boundary evidence"
 test("map shows permanent beat names/counts and preserves a no-JavaScript count list", async ({
   page,
   browser,
-}) => {
+}, testInfo) => {
   const { readFile, mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -112,7 +114,10 @@ test("map shows permanent beat names/counts and preserves a no-JavaScript count 
     {
       internalURL: import.meta.resolve("astro/compiler-runtime"),
       resultScopedSlot: true,
-      resolvePath: (specifier) => specifier,
+      resolvePath: (specifier) =>
+        specifier.startsWith("#src/")
+          ? new URL(`../../src/${specifier.slice(5)}`, import.meta.url).href
+          : specifier,
     },
   );
   const dir = await mkdtemp(join(tmpdir(), "beat-map-render-"));
@@ -123,7 +128,10 @@ test("map shows permanent beat names/counts and preserves a no-JavaScript count 
       ts.transpile(
         compiled.code
           .replace(/^import "<stdin>\?astro&type=style[^"\n]*";$/gm, "")
-          .replace(/^import "leaflet\/dist\/leaflet.css";$/gm, ""),
+          .replace(/^import "leaflet\/dist\/leaflet.css";$/gm, "")
+          .replace(/(["'])#src\/([^"']+)\1/g, (_match, _quote, path) =>
+            JSON.stringify(new URL(`../../src/${path}`, import.meta.url).href),
+          ),
         { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
       ),
     );
@@ -154,7 +162,16 @@ test("map shows permanent beat names/counts and preserves a no-JavaScript count 
       11,
     );
     const css = await readFile("node_modules/leaflet/dist/leaflet.css", "utf8");
-    const html = `<style>:root{--ipc-color-teal:#006b68;--ipc-color-paper:#fff;--ipc-color-rule:#aaa;--ipc-color-ink:#222} ${css} ${compiled.css.join("\n")}</style>${await container.renderToString(component, { props: { data, agencyName: "Example agency", firstMonth: "2024-01", lastMonth: "2024-12", source: "Example source" } })}`;
+    const styles = `<style>:root{--ipc-color-teal:#006b68;--ipc-color-paper:#fff;--ipc-color-rule:#aaa;--ipc-color-ink:#222} ${css} ${compiled.css.join("\n")}</style>`;
+    const period = {
+      data,
+      agencyName: "Example agency",
+      firstMonth: "2024-01",
+      lastMonth: "2024-12",
+    };
+    const slots = { heading: "<h2>Arrests by police beat</h2>" };
+    const html = `${styles}${await container.renderToString(component, { props: { ...period, caption: "Agency arrests", source: "Example source" }, slots })}`;
+    const personnelHtml = `${styles}${await container.renderToString(component, { props: { ...period, caption: "Arrests where this officer was the arresting officer" }, slots })}`;
     page.on("pageerror", (error) => {
       throw error;
     });
@@ -168,6 +185,36 @@ test("map shows permanent beat names/counts and preserves a no-JavaScript count 
     await expect(
       page.locator(".leaflet-overlay-pane path.leaflet-interactive"),
     ).toHaveCount(3);
+    const panel = page.locator(".arrest-beat-panel");
+    await expect(
+      panel.getByRole("heading", { level: 2, name: "Arrests by police beat" }),
+    ).toBeVisible();
+    await expect(panel).toContainText(
+      "Example agency · January 2024 to December 2024 · Agency arrests",
+    );
+    await expect(panel).toContainText(
+      "Source: Example source. Boundaries are the supplied map snapshot; historical boundary dates were not provided.",
+    );
+    await expect(page.locator("[data-arrest-beat-map]")).toBeVisible();
+    await expect(page.getByText("Drag or zoom")).toBeVisible();
+    await expect(panel).toHaveAttribute(
+      "aria-label",
+      "Arrests by police beat — Example agency",
+    );
+    await expect(page.locator("[data-arrest-beat-map]")).toHaveAttribute(
+      "aria-label",
+      "Police beat boundaries and arrest counts",
+    );
+    await expect(panel).not.toContainText("Total");
+    await expect(panel).not.toContainText("Not mapped");
+    await expect(panel).not.toContainText(/patrol beat/i);
+    expect(
+      await page
+        .locator("[aria-label]")
+        .evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("aria-label")),
+        ),
+    ).not.toContainEqual(expect.stringMatching(/patrol beat/i));
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.locator(".leaflet-tooltip").first()).toBeVisible();
@@ -197,22 +244,81 @@ test("map shows permanent beat names/counts and preserves a no-JavaScript count 
         )
         .toBe(true);
       await page.screenshot({
-        path: `/tmp/beat-map-${width}.png`,
+        path: testInfo.outputPath(`beat-map-${width}.png`),
         fullPage: true,
       });
     }
+    await page.setContent(personnelHtml);
+    const personnelPanel = page.locator(".arrest-beat-panel");
+    await expect(personnelPanel).toContainText(
+      "Example agency · January 2024 to December 2024 · Arrests where this officer was the arresting officer",
+    );
+    await expect(personnelPanel).not.toContainText("Source:");
+    await expect(personnelPanel).not.toContainText("Agency arrests");
     const context = await browser.newContext({ javaScriptEnabled: false });
     const plain = await context.newPage();
     await plain.setContent(html);
+    const plainPanel = plain.locator(".arrest-beat-panel");
+    await expect(plain.locator("[data-arrest-beat-map]")).not.toBeVisible();
+    await expect(plain.getByText("Drag or zoom")).not.toBeVisible();
+    await expect(plainPanel).toContainText("Agency arrests");
+    await expect(plainPanel).toContainText("Source: Example source.");
+    await expect(
+      plain.getByText("Boundaries are the supplied map snapshot"),
+    ).toBeVisible();
     await plain.getByText("Arrest counts by beat", { exact: true }).click();
     await expect(plain.locator(".arrest-beat-counts")).toContainText(
-      "Beat 21: 3 arrests",
+      "21: 3 arrests",
     );
-    await expect(plain.locator(".arrest-beat-counts")).toContainText(
-      "Not mapped to a patrol beat: 2 arrests",
-    );
+    await expect(plain.locator(".arrest-beat-counts li")).toHaveText([
+      "21: 3 arrests",
+      "22: 3 arrests",
+      "23: 3 arrests",
+    ]);
+    await expect(plainPanel).not.toContainText("Total");
+    await expect(plainPanel).not.toContainText("Not mapped");
+    await expect(plainPanel).not.toContainText(/patrol beat/i);
     await context.close();
   } finally {
     await rm(dir, { recursive: true });
+  }
+});
+
+test("pages above the Irving agency and the federal index show no beat map", async ({
+  page,
+}) => {
+  const configuredDatabaseUrl = process.env.DATABASE_URL;
+  dotenv.config({ path: ".env", override: true, quiet: true });
+  if (configuredDatabaseUrl !== undefined)
+    process.env.DATABASE_URL = configuredDatabaseUrl;
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  let rows: { path: string; level: string }[];
+  try {
+    ({ rows } = await client.query(`with recursive above as (
+        select lp.path, lp.level, lp.parent_location_path_id
+          from public.agency a
+          join public.location_path lp on lp.location_path_id = a.location_path_id
+          where a.slug = 'irving-police-department-049f9a'
+        union all
+        select parent.path, parent.level, parent.parent_location_path_id
+          from above
+          join public.location_path parent
+            on parent.location_path_id = above.parent_location_path_id
+      )
+      select path, level from above`));
+  } finally {
+    await client.end();
+  }
+  expect(rows.map((row) => row.level).sort()).toEqual([
+    "administrative_area",
+    "place",
+    "state",
+  ]);
+  for (const path of [...rows.map((row) => row.path), "/federal/"]) {
+    const response = await page.goto(path);
+    expect(response?.ok(), path).toBe(true);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator("[data-arrest-beat-map]")).toHaveCount(0);
   }
 });

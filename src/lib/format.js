@@ -29,3 +29,16 @@ export const formatIncidentDate = (value) =>
     year: "numeric",
     timeZone: "UTC",
   });
+
+// A stored month is `YYYY-MM`; it is shown as month and year
+// (owner, 2026-12-28: "January 2020 everywhere").
+export const formatMonth = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+    throw new Error(`Cannot format invalid month ${String(value)}.`);
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value}-01T00:00:00Z`));
+};

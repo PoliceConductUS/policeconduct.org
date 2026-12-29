@@ -146,8 +146,15 @@ of this directory.
   grouped by first letter. `[AgencyPersonnelList.astro:assignments: AssignmentLike[];]`
   `[AgencyPersonnelList.astro:type StaffCounts]`
 - `ArrestBeatMap`: props `data: BeatMap`, `agencyName`, `firstMonth`,
-  `lastMonth`, `source`; it labels the counts as agency arrests.
-  `[ArrestBeatMap.astro:Agency arrests]`
+  `lastMonth`, `caption` and optional `source` (the agency scope's stored
+  `site_arrest_coverage.source_namespace`, passed by the agency page only), and
+  the named slot `heading`. It takes no `scope` and no count. The months are
+  shown with `formatMonth`. `[ArrestBeatMap.astro:caption: string;]`
+  `[ArrestBeatMap.astro:source?: string;]`
+  `[ArrestBeatMap.astro:<slot name="heading" />]`
+  `[ArrestBeatMap.astro:formatMonth(firstMonth)]`
+- `ArrestBeatMap` lists each beat's stored name and its count; the count list
+  has no total line. `[ArrestBeatMap.astro:<strong>{beat.name}</strong>]`
 - `LicenseTimeline`: props `entries: LicenseTimelineEntry[]` and optional
   `initialCount` (default 8). `[LicenseTimeline.astro:initialCount = 8]`
 - `LicenseActionDetails`: props `action` and `details: LicenseActionDetails`.
@@ -525,8 +532,12 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `StatCell` never renders a numeric zero for an unavailable metric; it shows
   `--`, or `$--` when `currency` is set.
   `[StatCell.astro:an unavailable metric never renders a]`
-- `ArrestBeatMap` renders the map container only when `data.beats` is not
-  empty. `[ArrestBeatMap.astro:data.beats.length > 0]`
+- `ArrestBeatMap` renders the map box and the drag text only when `data.beats`
+  is not empty. They sit in a `hidden` wrapper that the script shows, so neither
+  is visible without JavaScript. `[ArrestBeatMap.astro:data.beats.length > 0]`
+  `[ArrestBeatMap.astro:<div class="arrest-beat-view" hidden>]`
+- `ArrestBeatMap` shows "Source: {source}." only when the page passes a
+  `source`. `[ArrestBeatMap.astro:{source &&]`
 - `UsaChoroplethMap` fills states on a log scale of `count`, and a state is
   interactive only when its stat has an `href`.
   `[UsaChoroplethMap.astro:isInteractive]`
@@ -576,7 +587,11 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[GoogleAnalytics.astro:initializeAnalytics]`
 - `ArrestBeatMap` creates a Leaflet map in the browser from the `data-beats`
   attribute and repositions labels on `zoomend moveend resize`; it adds no tile
-  layer. `[ArrestBeatMap.astro:arrangeLabels]`
+  layer. It removes `hidden` from the wrapper before it creates the map.
+  `[ArrestBeatMap.astro:arrangeLabels]`
+  `[ArrestBeatMap.astro:.hidden = false]`
+- When no free spot is found, a label stays on its anchor and may overlap.
+  `[ArrestBeatMap.astro:if (point) {]`
 - `AgencyPersonnelList` filters roster items in the browser by name and
   adverse action checkbox, and rewrites the summary text.
   `[AgencyPersonnelList.astro:data-roster-input]`

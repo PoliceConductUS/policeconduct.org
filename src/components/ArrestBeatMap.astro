@@ -1,58 +1,53 @@
 ---
 import "leaflet/dist/leaflet.css";
 import type { BeatMap } from "#src/lib/data/arrest-beats.js";
+import { formatMonth } from "#src/lib/format.js";
 interface Props {
   data: BeatMap;
   agencyName: string;
   firstMonth: string;
   lastMonth: string;
-  source: string;
+  caption: string;
+  source?: string;
 }
-const { data, agencyName, firstMonth, lastMonth, source } = Astro.props;
+const { data, agencyName, firstMonth, lastMonth, caption, source } =
+  Astro.props;
 ---
 
 <section
   class="arrest-beat-panel"
-  aria-label={`Arrests by patrol beat — ${agencyName}`}
+  aria-label={`Arrests by police beat — ${agencyName}`}
 >
-  <h2>Arrests by patrol beat</h2>
+  <slot name="heading" />
   <p>
-    {agencyName} · {firstMonth} to {lastMonth} · Agency arrests
-  </p>
-  <p>
-    <strong>{data.total.toLocaleString("en-US")} recorded arrests</strong> ·{" "}
-    {data.unmapped.toLocaleString("en-US")} not mapped to a patrol beat
+    {agencyName} · {formatMonth(firstMonth)} to {formatMonth(lastMonth)} ·{" "}
+    {caption}
   </p>
   {data.beats.length > 0 && (
-    <div
-      class="arrest-beat-map"
-      data-arrest-beat-map
-      data-beats={JSON.stringify(data.beats)}
-      role="region"
-      aria-label="Patrol beat boundaries and arrest counts"
-    />
+    <div class="arrest-beat-view" hidden>
+      <div
+        class="arrest-beat-map"
+        data-arrest-beat-map
+        data-beats={JSON.stringify(data.beats)}
+        role="region"
+        aria-label="Police beat boundaries and arrest counts"
+      />
+      <p>Labels show beat name · arrest count. Drag or zoom to explore.</p>
+    </div>
   )}
   <p>
-    Labels show beat name · arrest count. Drag or zoom to explore. Source:{" "}
-    {source}. Boundaries are the supplied map snapshot; historical boundary
-    dates were not provided.
+    {source && `Source: ${source}. `}Boundaries are the supplied map snapshot;
+    historical boundary dates were not provided.
   </p>
   <details>
     <summary>Arrest counts by beat</summary>
     <ul class="arrest-beat-counts">
       {data.beats.map((beat) => (
         <li>
-          <strong>Beat {beat.name}</strong>:{" "}
-          {beat.count.toLocaleString("en-US")} arrests
+          <strong>{beat.name}</strong>: {beat.count.toLocaleString("en-US")}{" "}
+          arrests
         </li>
       ))}
-      <li>
-        <strong>Not mapped to a patrol beat</strong>:{" "}
-        {data.unmapped.toLocaleString("en-US")} arrests
-      </li>
-      <li>
-        <strong>Total</strong>: {data.total.toLocaleString("en-US")} arrests
-      </li>
     </ul>
   </details>
 </section>
@@ -63,6 +58,8 @@ const { data, agencyName, firstMonth, lastMonth, source } = Astro.props;
     .querySelectorAll<HTMLElement>("[data-arrest-beat-map]")
     .forEach((element) => {
       const beats: BeatMap["beats"] = JSON.parse(element.dataset.beats!);
+      // The map box and its drag text stay hidden without JavaScript.
+      element.closest<HTMLElement>(".arrest-beat-view")!.hidden = false;
       const map = L.map(element, { scrollWheelZoom: false });
       const layers = L.featureGroup();
       const color = getComputedStyle(element)

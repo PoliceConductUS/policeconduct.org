@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   formatIncidentDate,
   formatLongDate,
+  formatMonth,
   formatShortDate,
 } from "./format.js";
 
@@ -45,3 +46,26 @@ for (const value of [null, undefined, ""]) {
 test("fails loudly on an invalid date", () => {
   assert.throws(() => formatShortDate("not a date"), /invalid date/);
 });
+
+for (const timeZone of [undefined, "America/Chicago", "Asia/Tokyo"]) {
+  test(`formats a stored month as month and year (TZ ${String(timeZone)})`, () => {
+    const previousTimeZone = process.env.TZ;
+    if (timeZone !== undefined) process.env.TZ = timeZone;
+    try {
+      assert.equal(formatMonth("2020-01"), "January 2020");
+      assert.equal(formatMonth("2026-12"), "December 2026");
+    } finally {
+      if (previousTimeZone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimeZone;
+    }
+  });
+}
+
+for (const value of ["2020-13", "2020"]) {
+  test(`fails loudly on an invalid month (${value})`, () => {
+    assert.throws(
+      () => formatMonth(value),
+      new Error(`Cannot format invalid month ${value}.`),
+    );
+  });
+}

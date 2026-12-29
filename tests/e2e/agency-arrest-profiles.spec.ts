@@ -43,4 +43,20 @@ test("Irving agency page shows a beat map without the deferred full arrest displ
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Irving");
   await expect(page.locator("#arrest-records")).toHaveCount(0);
   await expect(page.locator("[data-arrest-beat-map]")).toBeVisible();
+  const panel = page.locator(".arrest-beat-panel");
+  await expect(
+    panel.getByRole("heading", { level: 2, name: "Arrests by police beat" }),
+  ).toBeVisible();
+  await expect(panel).toContainText(
+    /Irving Police Department · [A-Z][a-z]+ \d{4} to [A-Z][a-z]+ \d{4} · Agency arrests/,
+  );
+  await expect(panel).toContainText(
+    /Source: \S+\. Boundaries are the supplied map snapshot/,
+  );
+  await expect(panel.locator(".arrest-beat-counts li").first()).toHaveText(
+    /^\S+: [\d,]+ arrests$/,
+  );
+  await expect(panel).not.toContainText("Total");
+  await expect(panel).not.toContainText("Not mapped");
+  await expect(panel).not.toContainText(/patrol beat/i);
 });
