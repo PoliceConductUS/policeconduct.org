@@ -13,7 +13,7 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 
 - **WHEN** the table is displayed
 - **THEN** its caption is "Estimated household income" and its column headers are "Estimated household income", "Count" and "Percentage"
-- **AND** it has no Share of agency arrests column while intake supplies no agency count for the rows
+- **AND** it has no Share of agency arrests column, info button or Share sentences while intake supplies no agency count for the rows
 
 #### Scenario: No Total row
 
@@ -52,18 +52,18 @@ When an agency assignment has `income_band` rows in `site_arrest_breakdown`, the
 
 #### Scenario: Income row with no band record
 
-- **WHEN** an `income_band` row's `bucket` is the ID of no `household_income_band` row
+- **WHEN** an `income_band` row's `bucket` is the ID of no `household_income_band` row (the view inner-joins the band, so only a test fixture has such a row today)
 - **THEN** the left join gives the row no label, and the build fails with the same named error
 - **AND** the row is not dropped, and no label is shown in its place
 
 #### Scenario: Public explanation
 
 - **WHEN** the table is displayed
-- **THEN** the note under it reads "Each row counts arrests by the household income of the neighborhood where the arrested person's home address is. The home address comes from the arrest record. The neighborhood is the census tract that address is in, and the income is the Census estimate of the middle (median) yearly household income there. It is not the arrested person's own income, and it is not where the arrest took place. An arrest whose record lists home addresses in more than one income range counts once in each."
+- **THEN** the note under it starts with "Income here is the typical (median) household income of the neighborhood where the arrested person lived, based on the home address in the arrest record. It is not the person's own income. It does not show where the arrest happened."
 
 ### Requirement: Share of agency arrests column
 
-This requirement applies once intake stores, for each `income_band` row of an `agency_personnel` scope, the agency's arrest count for that band in the assignment's months (the agency count). Until then the table SHALL have no Share of agency arrests column, info button or Share sentences. From then it SHALL have a fourth column, Share of agency arrests: the row's `arrest_count` divided by its agency count, with an info button. A row without a numeric agency count SHALL fail the build.
+This requirement applies once intake stores, for each `income_band` row of an `agency_personnel` scope, the agency's arrest count for that band in the assignment's months (the agency count). From then the table SHALL have a fourth column, Share of agency arrests: the row's `arrest_count` divided by its agency count, with an info button. A row without a numeric agency count SHALL fail the build.
 
 #### Scenario: Same-range comparison
 
