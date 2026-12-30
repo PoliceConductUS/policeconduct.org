@@ -13,6 +13,15 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+const DEPLOY_SCRIPT =
+  "infrastructure/bootstrap-policeconduct/scripts/deploy-forms-api.sh";
+// The deploy script accepts one AWS account. The fixtures read it from the
+// script, so this file names no account.
+const ACCOUNT = (await readFile(DEPLOY_SCRIPT, "utf8")).match(
+  /^readonly EXPECTED_ACCOUNT="(\d+)"$/m,
+)[1];
+const TOPIC_ARN = `arn:aws:sns:us-east-1:${ACCOUNT}:fixture`;
+const OTHER_TOPIC_ARN = `arn:aws:sns:us-east-1:${ACCOUNT}:other`;
 
 for (const scenario of [
   "match",
@@ -36,10 +45,7 @@ for (const scenario of [
         mkdir(scripts),
         mkdir(source, { recursive: true }),
       ]);
-      await copyFile(
-        "infrastructure/bootstrap-policeconduct/scripts/deploy-forms-api.sh",
-        join(scripts, "deploy.sh"),
-      );
+      await copyFile(DEPLOY_SCRIPT, join(scripts, "deploy.sh"));
       await writeFile(
         join(source, "index.mjs"),
         "export const handler = () => {};\n",
@@ -51,7 +57,7 @@ for (const scenario of [
         `#!/bin/bash
 printf '%s\n' "$*" >> "$CALL_LOG"
 case "$1 $2" in
-  'sts get-caller-identity') echo 942370948729 ;;
+  'sts get-caller-identity') echo ${ACCOUNT} ;;
   'sns get-topic-attributes') echo '{}' ;;
   'sns list-subscriptions-by-topic') echo '{"Subscriptions":[{"SubscriptionArn":"arn:fixture"}]}' ;;
   'lambda get-function-configuration')
@@ -59,8 +65,8 @@ case "$1 $2" in
     [[ "$SCENARIO" != read-failure ]] || exit 1
     label=""; origin='"production"'; fn=prod
     if [[ "$*" == *preview* ]]; then label=preview; origin='"preview"'; fn=preview; fi
-    topic=arn:aws:sns:us-east-1:942370948729:fixture
-    if [[ "$SCENARIO" == mismatch && "$fn" == prod ]]; then topic=arn:aws:sns:us-east-1:942370948729:other; fi
+    topic=${TOPIC_ARN}
+    if [[ "$SCENARIO" == mismatch && "$fn" == prod ]]; then topic=${OTHER_TOPIC_ARN}; fi
     if [[ "$SCENARIO" == "origin-missing-$fn" ]]; then origin=null; fi
     if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == prod ]]; then origin='"preview"'; fi
     if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == preview ]]; then origin='"production"'; fi
@@ -95,7 +101,7 @@ printf 'npm %s\\n' "$*" >> "$CALL_LOG"
         join(scripts, "deploy.sh"),
         "--apply",
         "--topic-arn",
-        "arn:aws:sns:us-east-1:942370948729:fixture",
+        TOPIC_ARN,
       ];
       if (scenario === "unknown") args.push("--only", "unmanaged-function");
       const result = spawnSync("bash", args, {

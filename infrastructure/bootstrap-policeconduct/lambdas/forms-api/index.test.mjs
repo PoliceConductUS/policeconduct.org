@@ -837,7 +837,7 @@ test("the notification body carries routing facts and no submission content", ()
     eventType: "verified",
     formName: "dataSubjectAccessRequest",
     submissionId: "sub_abc123",
-    bucket: "policeconduct-submissions-942370948729",
+    bucket: "test-submissions-bucket",
     key: "submissions/2026-08-24/dataSubjectAccessRequest/sub_abc123.json",
     occurredAt: "2026-08-24T12:00:00.000Z",
   });
