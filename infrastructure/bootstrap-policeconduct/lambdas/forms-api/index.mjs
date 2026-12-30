@@ -781,10 +781,10 @@ function submissionNotificationBody({
  * Deliberately non-fatal: by the time this runs the submission is already
  * durably stored, and failing the request would only push the submitter to
  * resubmit and create a duplicate record. A failure here is surfaced through
- * the `forms.notify.publish_failed` log line, which a CloudWatch metric filter
- * and alarm read (infrastructure/bootstrap-policeconduct/main.tf), and through
- * the independent S3 event notification on the bucket, which fires for
- * `submissions/status/` writes whether or not this code path ran.
+ * the `forms.notify.publish_failed` and `forms.notify.topic_not_configured`
+ * log lines, which a CloudWatch metric filter and alarm read
+ * (infrastructure/bootstrap-policeconduct/main.tf). This SNS message is the
+ * only notice staff get for a confirmed submission.
  */
 async function publishSubmissionNotification({
   eventType,
@@ -800,11 +800,10 @@ async function publishSubmissionNotification({
   ).trim();
 
   if (!topicArn) {
-    // This is the INS-20 state: a submission lands and nobody is told. It is
-    // logged at warn with its own message so a search can find it. No alarm
-    // reads this line; when it leaves nobody told, forms.notify.nobody_told
-    // alarms.
-    console.warn(
+    // This is the INS-20 state: a submission is confirmed and nobody is told.
+    // It is logged at error level with its own message so a CloudWatch alarm
+    // reads it.
+    console.error(
       JSON.stringify({
         msg: "forms.notify.topic_not_configured",
         requestId,
@@ -881,173 +880,10 @@ async function publishSubmissionNotification({
   }
 }
 
-/** Staff recipient addresses come from deployment configuration. */
-function submissionNotificationRecipients() {
-  return (process.env.SUBMISSION_NOTIFICATION_RECIPIENTS || "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-}
-
-/**
- * Send the notification over the transport we can observe.
- *
- * SNS email subscriptions are deliberately NOT the human-facing path. SNS does
- * not report delivery status for the `email` protocol, so a subscription to a
- * mailbox that quietly dies keeps reporting `Confirmed` forever and nobody
- * finds out. That is exactly the INS-55 failure — mail bouncing for 3.5 months,
- * believed live, discovered by accident.
- *
- * Resend reports a per-message `last_event` (`delivered`, `bounced`, ...), so a
- * dead mailbox becomes a machine-checkable fact instead of a belief. It is also
- * already the transport behind the submitter verification email, so this adds
- * no vendor and no spend.
- */
-async function sendSubmissionNotificationEmail({
-  eventType,
-  formName,
-  submissionId,
-  bucket,
-  key,
-  occurredAt,
-  requestId,
-}) {
-  const recipients = submissionNotificationRecipients();
-  const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
-  const fromAddress = (
-    process.env.SUBMISSION_NOTIFICATION_FROM_ADDRESS ||
-    process.env.EMAIL_VERIFICATION_FROM_ADDRESS ||
-    ""
-  ).trim();
-
-  if (recipients.length === 0) {
-    // The INS-20 state, stated out loud: a submission was confirmed and there
-    // is nobody to tell. Logged with its own message. No alarm reads this line;
-    // when it leaves nobody told, forms.notify.nobody_told alarms.
-    console.warn(
-      JSON.stringify({
-        msg: "forms.notify.recipients_not_configured",
-        requestId,
-        eventType,
-        formName,
-        submissionId,
-      }),
-    );
-    return { sent: false, reason: "recipients_not_configured", recipients };
-  }
-
-  if (!resendApiKey || !fromAddress) {
-    // Name the variables that are missing rather than logging a derived
-    // Boolean of each. Same diagnostic value, more precise, and no expression
-    // reading a secret ever reaches a log sink — CodeQL flags
-    // `Boolean(resendApiKey)` as clear-text logging of the key, and it is
-    // right to: the day someone "improves" that to log a length or a prefix,
-    // the log line starts leaking key material and nothing objects.
-    const missing = [];
-    if (!resendApiKey) missing.push("RESEND_API_KEY");
-    if (!fromAddress) {
-      missing.push("SUBMISSION_NOTIFICATION_FROM_ADDRESS");
-    }
-    console.error(
-      JSON.stringify({
-        msg: "forms.notify.email_misconfigured",
-        requestId,
-        eventType,
-        formName,
-        submissionId,
-        missingConfig: missing,
-      }),
-    );
-    return { sent: false, reason: "email_misconfigured", recipients };
-  }
-
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: fromAddress,
-        to: recipients,
-        subject: submissionNotificationSubject({
-          eventType,
-          formName,
-          submissionId,
-        }),
-        text: submissionNotificationBody({
-          eventType,
-          formName,
-          submissionId,
-          bucket,
-          key,
-          occurredAt,
-        }),
-        tags: [
-          { name: "kind", value: "submission_notification" },
-          { name: "eventType", value: eventType },
-          { name: "formName", value: formName },
-        ],
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-
-    const payload = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(
-        `Resend notification send failed (${response.status})${
-          payload?.message ? `: ${payload.message}` : ""
-        }`,
-      );
-    }
-
-    const emailId = payload?.id || null;
-    console.info(
-      JSON.stringify({
-        msg: "forms.notify.email_sent",
-        requestId,
-        eventType,
-        formName,
-        submissionId,
-        emailId,
-        recipientCount: recipients.length,
-      }),
-    );
-    return { sent: true, emailId, recipients };
-  } catch (error) {
-    captureLambdaException(
-      error,
-      { requestId },
-      {
-        operation: "send_submission_notification_email",
-        eventType,
-        formName,
-        submissionId,
-      },
-    );
-    console.error(
-      JSON.stringify({
-        msg: "forms.notify.email_failed",
-        requestId,
-        eventType,
-        formName,
-        submissionId,
-        error: errorInfo(error),
-      }),
-    );
-    return { sent: false, reason: "email_failed", recipients };
-  }
-}
-
 /**
  * The receipt prefix sits BESIDE `submissions/`, never under it.
  *
- * Two reasons. The S3 event notification filters on `submissions/status/`, so
- * a receipt written under `submissions/status/` would fire a notification about
- * a notification — an infinite loop billed by the message.
- * And the established invariant that a count over `submissions/<date>/` is a
+ * The established invariant that a count over `submissions/<date>/` is a
  * complete count of real submissions (INS-20) must keep holding; a fourth key
  * layout inside that namespace would quietly break it.
  */
@@ -1061,7 +897,7 @@ function notificationReceiptKey({ submissionId, eventType, occurredAt }) {
 
 /**
  * Store notification-attempt metadata for audit and receipt verification.
- * Contains routing facts and staff recipient addresses, never request content.
+ * Contains routing facts and the SNS publish outcome, never request content.
  * This record does not prove a human read or handled the request.
  */
 async function writeNotificationReceipt({
@@ -1074,7 +910,6 @@ async function writeNotificationReceipt({
   occurredAt,
   requestId,
   sns,
-  email,
 }) {
   const receiptKey = notificationReceiptKey({
     submissionId,
@@ -1096,10 +931,6 @@ async function writeNotificationReceipt({
           statutoryClock: CLOCKED_FORM_NAMES.has(formName),
           snsPublished: Boolean(sns?.published),
           snsReason: sns?.reason ?? null,
-          emailSent: Boolean(email?.sent),
-          emailId: email?.emailId ?? null,
-          emailReason: email?.reason ?? null,
-          recipients: email?.recipients ?? [],
         }),
         ContentType: "application/json",
         ServerSideEncryption: "aws:kms",
@@ -1129,14 +960,15 @@ async function writeNotificationReceipt({
 }
 
 /**
- * Notify staff only after verification and record the delivery outcome.
+ * Notify staff only after verification and record the publish outcome.
  *
- * Every step is non-fatal. By the time this runs the submission is durably
- * stored; failing the request would only push the submitter to resubmit and
- * create a duplicate record about a named person. Failures surface through the
- * `forms.notify.*` log lines and the receipt. A CloudWatch metric filter and
- * alarm read each error-level line: nobody_told, publish_failed, email_failed,
- * email_misconfigured and receipt_failed (infrastructure/bootstrap-policeconduct/main.tf).
+ * Staff get one notice per confirmed submission: the SNS message. Every step is
+ * non-fatal. By the time this runs the submission is durably stored; failing
+ * the request would only push the submitter to resubmit and create a duplicate
+ * record about a named person. Failures surface through the `forms.notify.*`
+ * log lines and the receipt. A CloudWatch metric filter and alarm read each
+ * error-level line: publish_failed, topic_not_configured and receipt_failed
+ * (infrastructure/bootstrap-policeconduct/main.tf).
  */
 async function notifySubmissionEvent({
   eventType,
@@ -1149,7 +981,7 @@ async function notifySubmissionEvent({
   requestId,
 }) {
   // Board direction: receipt alone must never notify staff. Keep this gate
-  // ahead of every transport, receipt write, and delivery-failure log line.
+  // ahead of the SNS publish, the receipt write, and every failure log line.
   if (eventType !== "verified") return;
 
   const sns = await publishSubmissionNotification({
@@ -1162,34 +994,6 @@ async function notifySubmissionEvent({
     requestId,
   });
 
-  const email = await sendSubmissionNotificationEmail({
-    eventType,
-    formName,
-    submissionId,
-    bucket,
-    key,
-    occurredAt,
-    requestId,
-  });
-
-  // Nothing reached a human. This is the condition the whole issue exists to
-  // prevent, so it gets its own log line rather than being inferred from the
-  // absence of a success line. A CloudWatch alarm reads this log line.
-  if (!sns.published && !email.sent) {
-    console.error(
-      JSON.stringify({
-        msg: "forms.notify.nobody_told",
-        requestId,
-        eventType,
-        formName,
-        submissionId,
-        key,
-        snsReason: sns.reason ?? null,
-        emailReason: email.reason ?? null,
-      }),
-    );
-  }
-
   const receipt = await writeNotificationReceipt({
     bucket,
     kmsKeyId,
@@ -1200,10 +1004,9 @@ async function notifySubmissionEvent({
     occurredAt,
     requestId,
     sns,
-    email,
   });
 
-  return { sns, email, receipt };
+  return { sns, receipt };
 }
 
 export const __testables = {
@@ -1218,10 +1021,8 @@ export const __testables = {
   notificationReceiptKey,
   notifySubmissionEvent,
   publishSubmissionNotification,
-  sendSubmissionNotificationEmail,
   sendVerificationEmail,
   submissionNotificationBody,
-  submissionNotificationRecipients,
   sanitizeAssessment,
   submissionNotificationSubject,
   submitForm,

@@ -118,8 +118,6 @@ Forms API:
 - `submission_notifications_topic_arn` (string, default empty): ARN of the
   topic owned by the separate `infrastructure/submission-notifications` stack;
   empty means no publish grant. `[variables.tf:variable "submission_notifications_topic_arn"]`
-- `submission_notification_email_endpoints` (list(string), default `[]`): staff
-  recipients passed to the Lambdas. `[variables.tf:variable "submission_notification_email_endpoints"]`
 
 reCAPTCHA (the first five are required, with no default):
 
@@ -161,8 +159,7 @@ Analytics and error reporting (all string, default null):
 - `sentry_auth_token` (sensitive). `[variables.tf:variable "sentry_auth_token"]`
 
 `policeconduct.auto.tfvars` sets non-secret values for many of these on every
-plan, including the tags, the OIDC provider ARN to reuse, the alert and
-submission-notification recipients, and three `extra_dns_records` entries (apex
+plan, including the tags, the OIDC provider ARN to reuse, the alert recipients, and three `extra_dns_records` entries (apex
 MX, apex TXT, and a `77169755` CNAME to `google.com.`). It holds no secrets. `[policeconduct.auto.tfvars:Secrets never go here]` `[policeconduct.auto.tfvars:name    = "77169755.policeconduct.org."]`
 
 ### Outputs
@@ -243,7 +240,7 @@ Compute:
   `EMAIL_VERIFICATION_FROM_ADDRESS`, `RESEND_API_KEY`,
   `EMAIL_VERIFICATION_HMAC_SECRET`, `EMAIL_VERIFICATION_TTL_SECONDS`,
   `SUBMISSIONS_VERIFY_PREFIX`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
-  `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`, `SUBMISSION_NOTIFICATION_RECIPIENTS`.
+  `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`.
   The preview function also gets `NOTIFICATION_ENV_LABEL`. `[main.tf:SUBMISSIONS_VERIFY_PREFIX]` `[main.tf:NOTIFICATION_ENV_LABEL]`
 - `FORMS_ORIGIN_ENVIRONMENT` selects the allowed request origins: `production`
   on `forms_api_prod` (apex, `www` and release hosts) and `preview` on
@@ -345,15 +342,12 @@ Monitoring:
 - `aws_cloudwatch_log_metric_filter`, for prod and preview each, matching the
   Forms API log messages `forms.submit.verification_email_failed` and
   `forms.submit.verification_email_not_sent`, and (`_notify_failed`) the
-  error-level staff notification messages `forms.notify.nobody_told`,
-  `forms.notify.publish_failed`, `forms.notify.email_failed`,
-  `forms.notify.email_misconfigured` and `forms.notify.receipt_failed`. Every
+  error-level staff notification messages `forms.notify.publish_failed`,
+  `forms.notify.topic_not_configured` and `forms.notify.receipt_failed`. Every
   one of these filters and alarms uses the function's `/aws/lambda/` log group,
   the `<project_name>/FormsApi` namespace, a 300-second `Sum` of at least 1,
   missing data as not breaching, and `local.effective_alarm_actions` for alarm
-  and OK. The warn-level `forms.notify.topic_not_configured` and
-  `forms.notify.recipients_not_configured` have no alarm; when they leave
-  nobody told, `forms.notify.nobody_told` is logged. `[main.tf:forms.submit.verification_email_failed]` `[main.tf:forms.submit.verification_email_not_sent]` `[main.tf:forms_notify_failure_alarms = {]` `[main.tf:local.effective_alarm_actions]`
+  and OK. `[main.tf:forms.submit.verification_email_failed]` `[main.tf:forms.submit.verification_email_not_sent]` `[main.tf:forms_notify_failure_alarms = {]` `[main.tf:local.effective_alarm_actions]`
 
 GitHub:
 

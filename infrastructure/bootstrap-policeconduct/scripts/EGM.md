@@ -111,8 +111,6 @@ Caller: operators directly. Covered by repo root
   mutating command prefixed with `[dry-run]`. `[deploy-forms-api.sh:--apply)]`
 - `--topic-arn <arn>` (required): the submission-notifications SNS topic the
   live Lambdas are expected to use. Must be an SNS ARN in the expected account. `[deploy-forms-api.sh:--topic-arn)]`
-- `--recipients <csv>` (required): the recipient list the live Lambdas are
-  expected to carry. `[deploy-forms-api.sh:--recipients)]`
 - `--only <csv>` (optional): comma-separated function names to deploy instead of
   the default `policeconduct-forms-api-preview` then
   `policeconduct-forms-api-prod`. `[deploy-forms-api.sh:--only)]`
@@ -183,10 +181,9 @@ Caller: operators directly. Covered by repo root
 - The topic must exist before any code is deployed. Zero confirmed
   subscriptions is a warning, not a failure. `[deploy-forms-api.sh:no CONFIRMED subscription]`
 - The script never changes Lambda configuration. For every target it compares
-  the live `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`,
-  `SUBMISSION_NOTIFICATION_RECIPIENTS` and `NOTIFICATION_ENV_LABEL` (`preview`
-  for the preview function, empty for prod) against the flags and aborts on any
-  difference, before building or deploying anything. `[deploy-forms-api.sh:reconcile bootstrap Terraform before deploying code]`
+  the live `SUBMISSION_NOTIFICATIONS_TOPIC_ARN` against `--topic-arn` and
+  `NOTIFICATION_ENV_LABEL` against its expected value (`preview` for the preview
+  function, empty for prod) and aborts on any difference, before building or deploying anything. `[deploy-forms-api.sh:reconcile bootstrap Terraform before deploying code]`
 - It also requires `FORMS_ORIGIN_ENVIRONMENT` to be `preview` on the preview
   function and `production` on prod, and stops before any `publish-version`
   otherwise, because the code throws on every request without it. `[deploy-forms-api.sh:FORMS_ORIGIN_ENVIRONMENT differs for $fn; apply bootstrap Terraform before deploying code]`

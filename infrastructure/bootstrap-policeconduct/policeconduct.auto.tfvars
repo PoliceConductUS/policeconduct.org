@@ -73,4 +73,3 @@ tags = {
   Repository  = "PoliceConductUS/policeconduct.org"
   ManagedBy   = "Terraform"
 }
-submission_notification_email_endpoints = ["hello@policeconduct.org"]

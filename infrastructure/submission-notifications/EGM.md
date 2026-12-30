@@ -3,11 +3,9 @@
 ## Overview
 
 A standalone Terraform root that manages the staff notification path for form
-submissions: one SNS topic, its access policy, one email subscription per
-recipient, and an S3 event notification on each of two existing submissions
-buckets (production and preview) that publishes to the topic when an object is
-created under `submissions/status/`. The buckets are looked up, not created.
-State lives in an S3 backend. There is no apply wrapper in this directory.
+submissions: one SNS topic, its access policy, and one email subscription per
+recipient. The forms API publishes to the topic; this root manages no bucket
+event notification. State lives in an S3 backend. There is no apply wrapper in this directory.
 `README.md` and `DESIGN.md` here are hand-written notes.
 
 ## Interface
@@ -24,11 +22,6 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
   email addresses to subscribe; validation requires at least one non-blank
   entry.
   `[variables.tf:submission_notification_recipients must name at least one address.]`
-- `submissions_bucket` (string, default the production submissions bucket name,
-  which embeds the account ID). `[variables.tf:variable "submissions_bucket" {]`
-- `submissions_bucket_preview` (string, default the preview submissions bucket
-  name, which embeds the account ID).
-  `[variables.tf:variable "submissions_bucket_preview"]`
 
 ### Tracked inputs (`submission-notifications.auto.tfvars`)
 
@@ -39,9 +32,9 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
 
 - `submission_notifications_topic_arn` — ARN of the SNS topic.
   `[outputs.tf:output "submission_notifications_topic_arn"]`
-- `verify_commands` — a multi-line string of three `aws` CLI commands (list the
-  topic's subscriptions; read the notification configuration of the production
-  and the preview submissions bucket) for an operator to run after apply. Terraform only prints them.
+- `verify_commands` — a comment line and one `aws` CLI command (list the
+  topic's subscriptions) for an operator to run after apply. Terraform only
+  prints them.
   `[outputs.tf:output "verify_commands"]`
 
 ### Provider and backend (`versions.tf`)
@@ -63,10 +56,6 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
   `var.aws_account_id`. A failed check block assertion is reported as a warning
   and does not stop the plan or apply. `[main.tf:check "correct_account"]`
   `[main.tf:it does not stop the run.]`
-- `data.aws_s3_bucket.submissions` — looks up `var.submissions_bucket`.
-  `[main.tf:data "aws_s3_bucket" "submissions" {]`
-- `data.aws_s3_bucket.submissions_preview` — looks up
-  `var.submissions_bucket_preview`. `[main.tf:data "aws_s3_bucket" "submissions_preview"]`
 - `local.recipients` — the recipient list trimmed, with blank entries removed
   and duplicates removed. `[main.tf:recipients = distinct(]`
 - `data.aws_iam_policy_document.submission_notifications` — the topic policy
@@ -82,11 +71,6 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
 - `aws_sns_topic_subscription.submission_notifications` — `for_each` over
   `local.recipients`, protocol `email`.
   `[main.tf:resource "aws_sns_topic_subscription" "submission_notifications"]`
-- `aws_s3_bucket_notification.submissions` — production bucket; one topic rule
-  with id `submission-verified`, events `s3:ObjectCreated:*`, prefix
-  `submissions/status/`. `[main.tf:resource "aws_s3_bucket_notification" "submissions" {]`
-- `aws_s3_bucket_notification.submissions_preview` — preview bucket; the same
-  rule. `[main.tf:resource "aws_s3_bucket_notification" "submissions_preview"]`
 
 ### Callers
 
@@ -116,16 +100,9 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
 - The topic policy keeps an account-owner statement
   (`AllowAccountOwnerManagement`) granting the account root the SNS management
   and publish actions. `[main.tf:sid    = "AllowAccountOwnerManagement"]`
-- The topic policy statement `AllowSubmissionsBucketPublish` lets the S3
-  service publish only when the source ARN is one of the two submissions buckets
-  and the source account is the caller account.
-  `[main.tf:sid       = "AllowSubmissionsBucketPublish"]`
-- Both bucket notifications fire only for objects created under
-  `submissions/status/`. `[main.tf:filter_prefix = "submissions/status/"]`
-- Both bucket notifications are created after the topic policy.
-  `[main.tf:depends_on = [aws_sns_topic_policy.submission_notifications]`
-- The two submissions buckets are referenced as data sources and never created
-  or deleted here. `[variables.tf:Referenced, never created here.]`
+- The topic policy has no other statement: no AWS service principal may
+  publish, and this root declares no bucket event notification.
+  `[main.tf:Nothing else publishes to it.]`
 - This root declares no scheduled monitor, Lambda, alarm, or IAM role.
   `[main.tf:Verified-submission notifications. No scheduled monitoring.]`
 - Tracked inputs must not hold secrets.
@@ -135,18 +112,13 @@ State lives in an S3 backend. There is no apply wrapper in this directory.
 
 ## Side Effects
 
-- Plan and apply call AWS STS `GetCallerIdentity`, S3 (read both buckets, put
-  their notification configuration), and SNS (topic, topic policy,
-  subscriptions). `[main.tf:bucket = data.aws_s3_bucket.submissions.id]`
-- Writes the notification configuration of both existing submissions buckets,
-  declaring a single topic rule, `submission-verified`, on each.
-  `[main.tf:id            = "submission-verified"]`
+- Plan and apply call AWS STS `GetCallerIdentity` and SNS (topic, topic policy,
+  subscriptions). `[main.tf:resource "aws_sns_topic_policy" "submission_notifications"]`
 - Creating an email subscription makes SNS send a confirmation email to that
   address; the subscription delivers nothing until a person confirms it.
   `[main.tf:An unconfirmed subscription receives nothing]`
-- Once deployed, each object created under `submissions/status/` in either
-  bucket causes an SNS publish, which emails every confirmed recipient.
-  `[main.tf:events        = ]`
+- Each message the forms API publishes to the topic is emailed to every
+  confirmed recipient. `[main.tf:protocol  = "email"]`
 - Reads and writes Terraform state and its lock file in the S3 backend.
   `[versions.tf:use_lockfile = true]`
 - All taggable resources receive the provider default tags.

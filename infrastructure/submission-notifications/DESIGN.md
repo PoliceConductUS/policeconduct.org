@@ -2,10 +2,12 @@
 
 The forms API stores the request and sends its submitter a verification link.
 After successful verification it writes `submissions/status/<id>.json`, then
-sends staff notifications through Resend and SNS. The status write also triggers
-the S3-to-SNS backstop. Initial request writes do not trigger staff notifications.
+publishes one message to the SNS topic. That message is the only staff notice.
+The submissions buckets publish no events, and the forms API sends no staff
+email. Initial request writes do not trigger staff notifications.
 
-Notification receipts retain transport metadata for audit and acceptance checks.
+Notification receipts retain the SNS publish outcome for audit and acceptance
+checks.
 No request body is copied into a notification. Reviewing or ignoring requests
 remains a manual responsibility.
 

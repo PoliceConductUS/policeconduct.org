@@ -1,5 +1,5 @@
 variable "aws_region" {
-  description = "Region holding the submissions buckets and the forms API Lambdas."
+  description = "Region holding the topic and the forms API Lambdas."
   type        = string
   default     = "us-east-1"
 }
@@ -34,16 +34,4 @@ variable "submission_notification_recipients" {
     condition     = length([for e in var.submission_notification_recipients : e if trimspace(e) != ""]) > 0
     error_message = "submission_notification_recipients must name at least one address. A topic with no subscriber is the failure this stack exists to fix."
   }
-}
-
-variable "submissions_bucket" {
-  description = "Production submissions bucket. Referenced, never created here."
-  type        = string
-  default     = "policeconduct-submissions-942370948729"
-}
-
-variable "submissions_bucket_preview" {
-  description = "Preview submissions bucket. Referenced, never created here."
-  type        = string
-  default     = "policeconduct-preview-submissions-942370948729"
 }

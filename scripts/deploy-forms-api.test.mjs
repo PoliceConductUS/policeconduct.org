@@ -59,12 +59,12 @@ case "$1 $2" in
     [[ "$SCENARIO" != read-failure ]] || exit 1
     label=""; origin='"production"'; fn=prod
     if [[ "$*" == *preview* ]]; then label=preview; origin='"preview"'; fn=preview; fi
-    recipients=staff@example.test
-    if [[ "$SCENARIO" == mismatch && "$fn" == prod ]]; then recipients=other@example.test; fi
+    topic=arn:aws:sns:us-east-1:942370948729:fixture
+    if [[ "$SCENARIO" == mismatch && "$fn" == prod ]]; then topic=arn:aws:sns:us-east-1:942370948729:other; fi
     if [[ "$SCENARIO" == "origin-missing-$fn" ]]; then origin=null; fi
     if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == prod ]]; then origin='"preview"'; fi
     if [[ "$SCENARIO" == "origin-wrong-$fn" && "$fn" == preview ]]; then origin='"production"'; fi
-    printf '{"topic":"arn:aws:sns:us-east-1:942370948729:fixture","recipients":"%s","label":"%s","origin":%s}\n' "$recipients" "$label" "$origin" ;;
+    printf '{"topic":"%s","label":"%s","origin":%s}\n' "$topic" "$label" "$origin" ;;
   'lambda publish-version') echo 1 ;;
   'lambda update-function-configuration')
     for arg in "$@"; do [[ "$arg" != file://* ]] || cat "\${arg#file://}" >> "$ENV_LOG"; done ;;
@@ -96,8 +96,6 @@ printf 'npm %s\\n' "$*" >> "$CALL_LOG"
         "--apply",
         "--topic-arn",
         "arn:aws:sns:us-east-1:942370948729:fixture",
-        "--recipients",
-        "staff@example.test",
       ];
       if (scenario === "unknown") args.push("--only", "unmanaged-function");
       const result = spawnSync("bash", args, {

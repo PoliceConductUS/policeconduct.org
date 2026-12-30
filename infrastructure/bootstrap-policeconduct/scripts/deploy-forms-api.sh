@@ -4,11 +4,11 @@
 # except FORMS_API_VERSION, which both set to the commit they deploy from.
 # The bootstrap state has been recovered; notification settings must be changed
 # through its guarded Terraform apply, never merged by this release script.
-# --topic-arn and --recipients assert expected live settings before code writes.
+# --topic-arn asserts the expected live setting before code writes.
 #
 # USAGE
 #   export AWS_PROFILE=<profile with write access to 942370948729>
-#   ./deploy-forms-api.sh --topic-arn <arn> --recipients <csv>
+#   ./deploy-forms-api.sh --topic-arn <arn>
 #   ./deploy-forms-api.sh ... --apply        # actually do it
 #
 # Dry run by default: prints the plan, mutates nothing.
@@ -26,7 +26,6 @@ readonly COMMIT
 
 APPLY=0
 TOPIC_ARN=""
-RECIPIENTS=""
 TARGETS=""
 
 log()  { printf '\033[1m==>\033[0m %s\n' "$*"; }
@@ -44,7 +43,6 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --apply)          APPLY=1; shift ;;
     --topic-arn)      TOPIC_ARN="${2:?}"; shift 2 ;;
-    --recipients)     RECIPIENTS="${2:?}"; shift 2 ;;
     --only)           TARGETS="${2:?}"; shift 2 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -66,12 +64,9 @@ log "account $ACCOUNT as $(aws sts get-caller-identity --query Arn --output text
   die "--topic-arn is required. Take it from the submission_notifications_topic_arn output of infrastructure/submission-notifications. Without it the Lambda stores submissions and tells nobody, which is the pre-INS-35 state."
 [[ "$TOPIC_ARN" == arn:aws:sns:*:${EXPECTED_ACCOUNT}:* ]] ||
   die "--topic-arn '$TOPIC_ARN' is not an SNS ARN in account $EXPECTED_ACCOUNT."
-[[ -n "$RECIPIENTS" ]] ||
-  die "--recipients is required. A configured topic with no recipient list in the Lambda means the Resend path has nowhere to send."
 
-
-# The topic must exist and the recipients must be subscribed to it before the
-# Lambda is told to use it. Deploying code that publishes to a topic nobody
+# The topic must exist and staff must be subscribed to it before the Lambda is
+# told to use it. Deploying code that publishes to a topic nobody
 # listens to recreates the INS-20 state with extra steps.
 aws sns get-topic-attributes --topic-arn "$TOPIC_ARN" >/dev/null 2>&1 ||
   die "topic $TOPIC_ARN does not exist. Apply infrastructure/submission-notifications first."
@@ -83,8 +78,7 @@ log "topic has ${CONFIRMED} confirmed and ${PENDING} pending subscription(s)"
 if [[ "$CONFIRMED" -eq 0 ]]; then
   warn "no CONFIRMED subscription on $TOPIC_ARN."
   warn "Someone with access to the recipient mailbox has to click the SNS confirmation link."
-  warn "Until they do, the SNS backstop path delivers nothing. The Resend path does not"
-  warn "need a click and will still work, so this is a warning and not fatal."
+  warn "Until they do, staff get no notice of a confirmed submission."
 fi
 
 if [[ -n "$TARGETS" ]]; then
@@ -106,13 +100,13 @@ for fn in "${_fns[@]}"; do
     *) die "unknown function '$fn'. Expected $PREVIEW_FN or $PROD_FN." ;;
   esac
   settings="$(aws lambda get-function-configuration --function-name "$fn" \
-    --query 'Environment.Variables.{topic:SUBMISSION_NOTIFICATIONS_TOPIC_ARN,recipients:SUBMISSION_NOTIFICATION_RECIPIENTS,label:NOTIFICATION_ENV_LABEL,origin:FORMS_ORIGIN_ENVIRONMENT}' --output json)" ||
+    --query 'Environment.Variables.{topic:SUBMISSION_NOTIFICATIONS_TOPIC_ARN,label:NOTIFICATION_ENV_LABEL,origin:FORMS_ORIGIN_ENVIRONMENT}' --output json)" ||
     die "cannot read notification configuration for $fn"
   # The code throws on every request without its own environment's origin rule.
   jq -e --arg origin "$expected_origin" '.origin == $origin' <<< "$settings" >/dev/null ||
     die "FORMS_ORIGIN_ENVIRONMENT differs for $fn; apply bootstrap Terraform before deploying code"
-  jq -e --arg topic "$TOPIC_ARN" --arg recipients "$RECIPIENTS" --arg label "$expected_label" \
-    '.topic == $topic and .recipients == $recipients and (.label // "") == $label' \
+  jq -e --arg topic "$TOPIC_ARN" --arg label "$expected_label" \
+    '.topic == $topic and (.label // "") == $label' \
     <<< "$settings" >/dev/null ||
     die "notification configuration differs for $fn; reconcile bootstrap Terraform before deploying code"
 done

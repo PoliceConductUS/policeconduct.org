@@ -97,13 +97,9 @@ locals {
     if trimspace(endpoint) != ""
   ])
   # Submission notifications (INS-35) live in their OWN stack —
-  # infrastructure/submission-notifications — which owns the topic and the S3
-  # event notifications. This stack only has to know the topic ARN so the forms
+  # infrastructure/submission-notifications — which owns the topic and its
+  # email subscriptions. This stack only has to know the topic ARN so the forms
   # API can publish to it; it neither creates nor owns the topic.
-  normalized_submission_notification_emails = distinct([
-    for endpoint in var.submission_notification_email_endpoints : trimspace(endpoint)
-    if trimspace(endpoint) != ""
-  ])
   enable_submission_notifications = trimspace(var.submission_notifications_topic_arn) != ""
   has_sentry_auth_token           = nonsensitive(local.sentry_auth_token != null)
   effective_alarm_actions         = concat(var.alarm_actions, length(local.normalized_alert_email_endpoints) > 0 ? [aws_sns_topic.infrastructure_alerts[0].arn] : [])
@@ -1270,7 +1266,6 @@ resource "aws_lambda_function" "forms_api_prod" {
       SENTRY_ENVIRONMENT                   = "production"
       FORMS_ORIGIN_ENVIRONMENT             = "production"
       SUBMISSION_NOTIFICATIONS_TOPIC_ARN   = trimspace(var.submission_notifications_topic_arn)
-      SUBMISSION_NOTIFICATION_RECIPIENTS   = join(",", local.normalized_submission_notification_emails)
     }
   }
 
@@ -1323,8 +1318,7 @@ resource "aws_lambda_function" "forms_api_preview" {
       # without writing a synthetic DSAR into the production submissions store.
       # The label prefixes the subject with [PREVIEW] so a drill is never
       # mistaken for a real request with a real clock on it.
-      NOTIFICATION_ENV_LABEL             = "preview"
-      SUBMISSION_NOTIFICATION_RECIPIENTS = join(",", local.normalized_submission_notification_emails)
+      NOTIFICATION_ENV_LABEL = "preview"
     }
   }
 
@@ -1770,16 +1764,13 @@ resource "aws_cloudwatch_metric_alarm" "forms_api_preview_verification_email_not
 
 # The forms API logs these staff-notification failures at error level. Each one
 # gets a metric filter and alarm per environment, like the verification email
-# alarms above. The warn-level configuration lines (topic_not_configured,
-# recipients_not_configured) get no alarm of their own: when they leave nobody
-# told, nobody_told is logged and alarms.
+# alarms above. The SNS message is the only notice staff get for a confirmed
+# submission, so a failed publish and a missing topic ARN each alarm.
 locals {
   forms_notify_failure_alarms = {
-    nobody_told         = "did not tell anyone about a confirmed submission"
-    publish_failed      = "failed to publish a submission notification to SNS"
-    email_failed        = "failed to send the staff notification email"
-    email_misconfigured = "is missing staff notification email settings"
-    receipt_failed      = "failed to write a notification receipt"
+    publish_failed       = "failed to publish a submission notification to SNS"
+    topic_not_configured = "has no SNS topic for submission notifications"
+    receipt_failed       = "failed to write a notification receipt"
   }
 }
 

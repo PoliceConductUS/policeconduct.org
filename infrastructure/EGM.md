@@ -12,7 +12,7 @@ Citations use the form `[path:text]`, where the path is relative to this directo
 - bootstrap-iceconduct: [./bootstrap-iceconduct/EGM.md](./bootstrap-iceconduct/EGM.md) - Terraform root for the iceconduct.org redirect: a Route 53 zone, certificates, and a CloudFront distribution whose function redirects to the matching policeconduct.org host.
 - bootstrap-recaptcha: [./bootstrap-recaptcha/EGM.md](./bootstrap-recaptcha/EGM.md) - Terraform root for Google Cloud reCAPTCHA Enterprise: site keys, an assessor service account, and a workload identity pool with an AWS provider.
 - intake-workspace: [./intake-workspace/EGM.md](./intake-workspace/EGM.md) - Terraform root for the private, versioned intake workspace bucket and its three prefix-scoped operator roles.
-- submission-notifications: [./submission-notifications/EGM.md](./submission-notifications/EGM.md) - Terraform root for staff submission notifications: an SNS topic, email subscriptions, and S3 event notifications on the existing submissions buckets.
+- submission-notifications: [./submission-notifications/EGM.md](./submission-notifications/EGM.md) - Terraform root for staff submission notifications: an SNS topic, its access policy, and email subscriptions.
 
 ## Global Invariants
 
@@ -31,7 +31,7 @@ Citations use the form `[path:text]`, where the path is relative to this directo
 - Applying `bootstrap-policeconduct` changes the live site's CloudFront distributions, and its CloudFront Functions go live on apply. `[bootstrap-policeconduct/main.tf:resource "aws_cloudfront_distribution" "site"]` `[bootstrap-policeconduct/main.tf:publish = true]`
 - Applying `bootstrap-iceconduct` changes the redirect distribution for iceconduct.org. `[bootstrap-iceconduct/main.tf:resource "aws_cloudfront_distribution" "redirect"]`
 - Applying `bootstrap-recaptcha` changes Google Cloud resources, including the workload identity provider that the production and preview forms Lambdas use; that provider admits only those two Lambda roles. `[bootstrap-recaptcha/main.tf:resource "google_iam_workload_identity_pool_provider" "aws"]`
-- Applying `submission-notifications` writes the notification configuration of the existing submissions buckets, for objects created under one prefix. `[submission-notifications/main.tf:filter_prefix = "submissions/status/"]`
+- Applying `submission-notifications` manages the staff notification topic, its policy and its email subscriptions; a new subscription makes SNS send a confirmation email. `[submission-notifications/main.tf:protocol  = "email"]`
 - `intake-workspace` publishes the bucket name that the workspace push and pull commands read. `[intake-workspace/main.tf:output "intake_workspace_bucket_name"]`
 
 ## System Verification
