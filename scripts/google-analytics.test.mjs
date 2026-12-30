@@ -3,9 +3,17 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-const analytics = readFileSync(
+// The build replaces this expression with the configured measurement ID
+// (astro.config.mjs). The tests do the same with a placeholder.
+const MEASUREMENT_ID = "G-TEST000000";
+const MEASUREMENT_ID_EXPRESSION = "import.meta.env.PUBLIC_GA_MEASUREMENT_ID";
+const analyticsSource = readFileSync(
   new URL("../src/lib/client/analytics.js", import.meta.url),
   "utf8",
+);
+const analytics = analyticsSource.replaceAll(
+  MEASUREMENT_ID_EXPRESSION,
+  JSON.stringify(MEASUREMENT_ID),
 );
 
 const consentModule = readFileSync(
@@ -44,6 +52,21 @@ function loadTag(choice, navigator = {}) {
   return { browser, atExternalLoad };
 }
 
+test("the measurement ID comes from build configuration, not from the source", () => {
+  assert.equal(analyticsSource.split(MEASUREMENT_ID_EXPRESSION).length, 2);
+  assert.doesNotMatch(analyticsSource, /G-[A-Z0-9]{6,}/);
+  const config = readFileSync(
+    new URL("../astro.config.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.ok(config.includes(`"${MEASUREMENT_ID_EXPRESSION}":`));
+  const required = readFileSync(
+    new URL("./validate-build-env.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(required, /requiredVars = \[[^\]]*"PUBLIC_GA_MEASUREMENT_ID"/);
+});
+
 test("advertising is denied before the external tag can load", () => {
   const { atExternalLoad } = loadTag();
   assert.equal(atExternalLoad.length, 1);
@@ -79,7 +102,7 @@ test("page views default to advertising opt-out while retaining ordinary analyti
   const configs = browser.dataLayer.filter((entry) => entry[0] === "config");
   assert.equal(configs.length, 1);
   const [, id, config] = configs[0];
-  assert.equal(id, "G-40S6M70XP7");
+  assert.equal(id, MEASUREMENT_ID);
   const flags = browser.dataLayer.find(
     (entry) => entry[0] === "set" && "allow_google_signals" in entry[1],
   )[1];

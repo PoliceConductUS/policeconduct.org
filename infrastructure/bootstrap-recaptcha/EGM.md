@@ -85,16 +85,14 @@ trust. State lives in an S3 backend. Applies go through the wrapper in
 
 - Terraform `>= 1.11.0`; providers `hashicorp/aws`, `hashicorp/google`, and
   `hashicorp/google-beta`, each `>= 5.40.0`. `[versions.tf:google-beta = {]`
-- `aws` provider: region `var.aws_region`, restricted to one AWS account ID,
-  default tags `var.aws_tags`. `[providers.tf:tags = var.aws_tags]`
+- `aws` provider: region `var.aws_region`, default tags `var.aws_tags`. `[providers.tf:tags = var.aws_tags]`
 - `google` and `google-beta` providers: project `var.recaptcha_project_id`.
   `[providers.tf:provider "google-beta" {]`
 - `google-beta` alias `legacy`: same project, with the Terraform attribution
   label turned off. `[legacy-key.tf:add_terraform_attribution_label = false]`
 - Backend `s3`: key `bootstrap-recaptcha/terraform.tfstate`, region
-  `us-east-1`, encrypted, native lock file, restricted to one AWS account ID.
-  The bucket name embeds that account ID.
-  `[backend.tf:key                 = "bootstrap-recaptcha/terraform.tfstate"]`
+  `us-east-1`, encrypted, native lock file. The block names no bucket.
+  `[backend.tf:key          = "bootstrap-recaptcha/terraform.tfstate"]`
 
 ### Locals and data sources (`main.tf`)
 
@@ -148,9 +146,6 @@ trust. State lives in an S3 backend. Applies go through the wrapper in
   display name `PoliceConduct.org`, no labels, integration type `SCORE`, one
   allowed domain, `allow_all_domains` and `allow_amp_traffic` false.
   `[legacy-key.tf:resource "google_recaptcha_enterprise_key" "legacy_site"]`
-- `import` block — adopts an existing key, identified by its full resource
-  name, into `google_recaptcha_enterprise_key.legacy_site`.
-  `[legacy-key.tf:to = google_recaptcha_enterprise_key.legacy_site]`
 
 ### Callers
 
@@ -173,8 +168,9 @@ trust. State lives in an S3 backend. Applies go through the wrapper in
 
 - The stack is bound to one Google project: `recaptcha_project_id` validation
   fails for any other value. `[variables.tf:condition     = var.recaptcha_project_id == ]`
-- The stack is bound to one AWS account in both the provider and the backend.
-  `[providers.tf:allowed_account_ids]`
+- The backend block names no bucket; `scripts/terraform-init.sh` in the
+  repository root passes the state bucket of the signed-in AWS account at init.
+  `[backend.tf:bash scripts/terraform-init.sh infrastructure/bootstrap-recaptcha]`
 - The legacy key cannot be destroyed by Terraform.
   `[legacy-key.tf:prevent_destroy = true]`
 - Destroying the stack does not disable the reCAPTCHA Enterprise API.
@@ -211,10 +207,8 @@ trust. State lives in an S3 backend. Applies go through the wrapper in
   `[main.tf:role               = "roles/iam.serviceAccountTokenCreator"]`
 - Calls AWS STS `GetCallerIdentity`; creates no AWS resources.
   `[main.tf:account_id = data.aws_caller_identity.current.account_id]`
-- The first apply of the `import` block brings an existing Google key under
-  Terraform management without recreating it. `[legacy-key.tf:import {]`
 - Reads and writes Terraform state and its lock file in the S3 backend.
-  `[backend.tf:use_lockfile        = true]`
+  `[backend.tf:use_lockfile = true]`
 - No file in this directory is written by the Terraform configuration; it
   declares no provisioner, `local_file`, or `external` block.
   `[versions.tf:source  = "hashicorp/google-beta"]`

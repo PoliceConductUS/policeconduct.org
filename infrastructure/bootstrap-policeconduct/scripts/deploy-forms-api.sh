@@ -7,7 +7,7 @@
 # --topic-arn asserts the expected live setting before code writes.
 #
 # USAGE
-#   export AWS_PROFILE=<profile with write access to 942370948729>
+#   export AWS_PROFILE=<profile with write access to the account that owns the topic>
 #   ./deploy-forms-api.sh --topic-arn <arn>
 #   ./deploy-forms-api.sh ... --apply        # actually do it
 #
@@ -15,7 +15,6 @@
 #
 set -euo pipefail
 
-readonly EXPECTED_ACCOUNT="942370948729"
 readonly PROD_FN="policeconduct-forms-api-prod"
 readonly PREVIEW_FN="policeconduct-forms-api-preview"
 
@@ -55,15 +54,16 @@ command -v zip >/dev/null || die "zip not found"
 # ---------------------------------------------------------------- preflight --
 
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
-[[ "$ACCOUNT" == "$EXPECTED_ACCOUNT" ]] ||
-  die "wrong AWS account: $ACCOUNT (expected $EXPECTED_ACCOUNT). Check AWS_PROFILE."
+[[ "$ACCOUNT" =~ ^[0-9]{12}$ ]] ||
+  die "AWS caller account is missing or invalid. Check AWS_PROFILE."
 log "account $ACCOUNT as $(aws sts get-caller-identity --query Arn --output text)"
 [[ $APPLY -eq 1 ]] || log "DRY RUN — nothing will be modified. Re-run with --apply."
 
 [[ -n "$TOPIC_ARN" ]] ||
   die "--topic-arn is required. Take it from the submission_notifications_topic_arn output of infrastructure/submission-notifications. Without it the Lambda stores submissions and tells nobody, which is the pre-INS-35 state."
-[[ "$TOPIC_ARN" == arn:aws:sns:*:${EXPECTED_ACCOUNT}:* ]] ||
-  die "--topic-arn '$TOPIC_ARN' is not an SNS ARN in account $EXPECTED_ACCOUNT."
+# The signed-in account must be the account that owns the topic.
+[[ "$TOPIC_ARN" == arn:aws:sns:*:${ACCOUNT}:* ]] ||
+  die "wrong AWS account: --topic-arn '$TOPIC_ARN' is not an SNS ARN in the signed-in account $ACCOUNT. Check AWS_PROFILE."
 
 # The topic must exist and staff must be subscribed to it before the Lambda is
 # told to use it. Deploying code that publishes to a topic nobody

@@ -61,10 +61,11 @@ reads this root's outputs by the name `bootstrap-policeconduct`.
   the same default tags; `aws.existing_logs` in `us-east-1` without default
   tags; `github` with `owner = var.github_org`. `[providers.tf:us_east_1]` `[logs.tf:existing_logs]` `[providers.tf:owner = var.github_org]`
 - Seventeen more `aws` provider aliases named `security_<region>`, one per
-  region, each restricted with `allowed_account_ids`. `[account-security.tf.json:security_us_east_1]`
+  region. `[account-security.tf.json:security_us_east_1]`
 - Backend: S3, key `bootstrap-policeconduct/terraform.tfstate`, region
-  `us-east-1`, encrypted, S3 lockfile locking, restricted to one account. The
-  bucket name embeds that account's ID. `[backend.tf:use_lockfile]` `[backend.tf:allowed_account_ids]`
+  `us-east-1`, encrypted, S3 lockfile locking. The block names no bucket;
+  `scripts/terraform-init.sh` in the repository root passes the state bucket of
+  the signed-in AWS account at init. `[backend.tf:use_lockfile]` `[backend.tf:bash scripts/terraform-init.sh infrastructure/bootstrap-policeconduct]`
 
 ### Input variables (`variables.tf`)
 
@@ -78,9 +79,6 @@ Naming and identity:
   `policeconduct.org`): repository trusted by the OIDC role and targeted by the
   GitHub provider resources. `[variables.tf:variable "github_org"]` `[variables.tf:variable "github_repo"]`
 - `role_name` (string, default `policeconduct-github-actions`). `[variables.tf:variable "role_name"]`
-- `existing_oidc_provider_arn` (string, default null): reuse an existing GitHub
-  OIDC provider; null creates one. `[variables.tf:variable "existing_oidc_provider_arn"]`
-- `github_oidc_thumbprints` (list(string), default one SHA-1 thumbprint). `[variables.tf:variable "github_oidc_thumbprints"]`
 
 Buckets (each name defaults to null, which derives
 `<project_name>-<purpose>-<account id>`; each `*_force_destroy` defaults to
@@ -261,8 +259,6 @@ Identity:
 - `aws_iam_role` and inline `aws_iam_role_policy`: `forms_lambda`,
   `forms_lambda_preview`, `forms_readonly`, `github_actions`, `release_api`,
   `intake_news`; plus `aws_iam_role_policy_attachment.release_api_logs`. `[main.tf:resource "aws_iam_role" "forms_lambda_preview"]` `[main.tf:resource "aws_iam_role" "github_actions"]` `[release.tf:resource "aws_iam_role" "intake_news"]` `[release.tf:release_api_logs]`
-- `aws_iam_openid_connect_provider.github` (only when no existing provider ARN
-  is supplied). `[main.tf:resource "aws_iam_openid_connect_provider" "github"]`
 - `github_actions` policy statements: `S3CreateBucket`, `StateBucketAccess`,
   `DeploymentBucketsAccess`, `CloudFrontAccess`, `AcmAccess`, `Route53Access`,
   `WafReadAccess`. `[main.tf:WafReadAccess]`
@@ -354,7 +350,7 @@ GitHub:
 - `github_repository_environment.environments` (`production`, `preview`). `[main.tf:resource "github_repository_environment" "environments"]`
 - `github_actions_environment_variable.environment_variables`: `AWS_ROLE_ARN`,
   `S3_BUCKET`, `CLOUDFRONT_DIST_ID`, `FORMS_API_URL`, and when their inputs are
-  set `GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`,
+  set `PUBLIC_GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`,
   `RECAPTCHA_SITE_KEY`, and for production only `SENTRY_ORG` and
   `SENTRY_PROJECT`. `[main.tf:github_environment_variable_bindings]` `[main.tf:PUBLIC_SENTRY_ENVIRONMENT]`
 - `github_actions_environment_secret.sentry_auth_token` (production only, when
@@ -401,10 +397,10 @@ calls it.
 ## Invariants
 
 - The AWS provider version is pinned exactly; the lockfile must agree. `[versions.tf:= 6.73.0]`
-- State lives only in the S3 backend, in one allowed account, with lockfile
-  locking. `[backend.tf:allowed_account_ids]`
-- Every security-region provider is restricted to one account, so a plan with
-  credentials for another account fails. `[account-security.tf.json:allowed_account_ids]`
+- State lives only in the S3 backend, with lockfile locking. `[backend.tf:use_lockfile]`
+- The GitHub OIDC provider is not managed here; the role trust policies use
+  the provider the account already has, found by its URL. `[main.tf:data "aws_iam_openid_connect_provider" "github"]`
+- Inspector is enabled for the signed-in account only. `[account-security.tf.json:data.aws_caller_identity.current.account_id]`
 - The five required reCAPTCHA variables reject blank values, and
   `recaptcha_site_key` rejects placeholder values. `[variables.tf:recaptcha_site_key must be an actual key value, not a placeholder.]`
 - `www_record_mode` and `price_class` accept only their listed values. `[variables.tf:www_record_mode must be one of: alias, cname, none.]` `[variables.tf:price_class must be one of]`

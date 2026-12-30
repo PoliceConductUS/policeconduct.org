@@ -40,10 +40,9 @@ It creates:
 ## Usage
 
 ```bash
-cd infrastructure/bootstrap-policeconduct
 export GITHUB_TOKEN=<github-token-with-repo-admin-access>
-terraform init
-bash scripts/apply.sh
+bash scripts/terraform-init.sh infrastructure/bootstrap-policeconduct
+bash infrastructure/bootstrap-policeconduct/scripts/apply.sh
 ```
 
 If you want the full infrastructure bootstrap in the correct order across stacks, run the repo-level wrapper from the project root:
@@ -104,7 +103,7 @@ If reCAPTCHA apply fails with Google auth errors (`invalid_grant` /
 - **Deployed resource names** (buckets, CloudFront IDs, release pointer stores, the preview forms API URL, the reCAPTCHA site key) are Terraform outputs. Scripts read them at run time through `scripts/terraform-outputs.mjs`; nothing copies them into a file. A value already set in the environment is kept, which is how CI passes them in.
 - **Machine settings** go in the git-ignored `.env` at the repo root: `AWS_PROFILE`, `DATABASE_URL`, `INTAKE_WORKSPACE`, and the public `PUBLIC_GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN` and `PUBLIC_SENTRY_ENVIRONMENT`.
 
-Reading a Terraform output needs AWS credentials for the account that holds the state. The first read in a new checkout runs `terraform init` for that stack.
+Reading a Terraform output needs AWS credentials for the account that holds the state. The first read in a new checkout runs `scripts/terraform-init.sh` for that stack, which names the state bucket from the signed-in account.
 
 The inputs for this stack are tracked in `policeconduct.auto.tfvars`, which Terraform loads on every plan and apply, so every checkout and worktree plans against the same values. Secrets never go in that file. A private `terraform.tfvars` is not needed; values in `policeconduct.auto.tfvars` take precedence over one.
 
@@ -247,8 +246,9 @@ Optional GA inputs in `policeconduct.auto.tfvars`:
 - `ga_measurement_id_production`
 - `ga_measurement_id_preview`
 
-If set, Terraform also creates `GA_MEASUREMENT_ID` in the matching GitHub environment.
-If unset/null, no GA variable is written and the GA component renders nothing.
+If set, Terraform also creates `PUBLIC_GA_MEASUREMENT_ID` in the matching GitHub environment.
+If unset/null, no GA variable is written. A site build reads `PUBLIC_GA_MEASUREMENT_ID`
+from its own environment and fails when it is missing.
 
 Optional Sentry inputs in `policeconduct.auto.tfvars`, or `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_DSN_PRODUCTION` and `SENTRY_DSN_PREVIEW` in `.env`. The auth token is a secret: set `SENTRY_AUTH_TOKEN` in `.env` only.
 
@@ -353,10 +353,10 @@ that requires authenticated state refresh and plan review.
 ## Existing regional account security
 
 `account-security.tf.json` declares the existing GuardDuty detectors, Security Hub
-accounts and enabled standards, and Inspector scanning in 17 regions. Its 85
-import blocks adopt existing resources into this bootstrap root; they do not
-authorize enabling new services. The `security_` provider aliases restrict the
-account and preserve existing untagged resources without inheriting site tags.
+accounts and enabled standards, and Inspector scanning in 17 regions. These
+resources were adopted into this bootstrap root's state; the file does not
+authorize enabling new services. The `security_` provider aliases preserve
+existing untagged resources without inheriting site tags.
 Every declared security resource has `prevent_destroy`.
 
 Before adoption, inspect a fresh saved plan against this root's authoritative

@@ -18,6 +18,17 @@ The inputs for this stack are tracked in `submission-notifications.auto.tfvars`.
 Use the existing S3-backed state for this stack. Review `terraform plan` before
 applying. Apply from `main` after the pull request merges; there is no approval gate.
 
+From the repository root, using the configured AWS operator profile. The init
+script names the state bucket from the signed-in account, and the account guard
+refuses a caller outside the account recorded in this stack's state:
+
+```sh
+bash scripts/terraform-init.sh infrastructure/submission-notifications
+bash scripts/require-terraform-account.sh infrastructure/submission-notifications
+terraform -chdir=infrastructure/submission-notifications plan -out=notifications.tfplan
+terraform -chdir=infrastructure/submission-notifications apply notifications.tfplan
+```
+
 The recovered bootstrap stack owns the forms Lambda environment. Change its
 notification inputs through the guarded Terraform wrapper after inspecting a
 scoped plan. The forms API deployment script accepts `--topic-arn` as an

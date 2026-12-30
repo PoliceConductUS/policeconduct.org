@@ -15,9 +15,7 @@ data "external" "resend_domain" {
 }
 
 locals {
-  provided_oidc_provider_arn            = var.existing_oidc_provider_arn == null || trimspace(var.existing_oidc_provider_arn) == "" ? null : trimspace(var.existing_oidc_provider_arn)
-  create_oidc_provider                  = local.provided_oidc_provider_arn == null
-  oidc_provider_arn                     = local.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : local.provided_oidc_provider_arn
+  oidc_provider_arn                     = data.aws_iam_openid_connect_provider.github.arn
   state_bucket_name                     = var.state_bucket_name == null || trimspace(var.state_bucket_name) == "" ? "${var.project_name}-tfstate-${data.aws_caller_identity.current.account_id}" : trimspace(var.state_bucket_name)
   site_bucket_name                      = var.bucket_name == null || trimspace(var.bucket_name) == "" ? "${var.project_name}-site-${data.aws_caller_identity.current.account_id}" : trimspace(var.bucket_name)
   preview_bucket_name                   = var.preview_bucket_name == null || trimspace(var.preview_bucket_name) == "" ? "${var.project_name}-preview-${data.aws_caller_identity.current.account_id}" : trimspace(var.preview_bucket_name)
@@ -113,7 +111,7 @@ locals {
         FORMS_API_URL      = "/api"
       },
       local.ga_measurement_id_production == null ? {} : {
-        GA_MEASUREMENT_ID = local.ga_measurement_id_production
+        PUBLIC_GA_MEASUREMENT_ID = local.ga_measurement_id_production
       },
       local.sentry_dsn_production == null ? {} : {
         PUBLIC_SENTRY_DSN         = local.sentry_dsn_production
@@ -137,7 +135,7 @@ locals {
         FORMS_API_URL      = "/api"
       },
       local.ga_measurement_id_preview == null ? {} : {
-        GA_MEASUREMENT_ID = local.ga_measurement_id_preview
+        PUBLIC_GA_MEASUREMENT_ID = local.ga_measurement_id_preview
       },
       local.sentry_dsn_preview == null ? {} : {
         PUBLIC_SENTRY_DSN         = local.sentry_dsn_preview
@@ -1844,12 +1842,9 @@ resource "aws_cloudwatch_metric_alarm" "forms_api_preview_notify_failed" {
   }
 }
 
-resource "aws_iam_openid_connect_provider" "github" {
-  count = local.create_oidc_provider ? 1 : 0
-
-  url             = "https://token.actions.githubusercontent.com"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = var.github_oidc_thumbprints
+# The account's GitHub OIDC provider exists outside this stack. Look it up by URL.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
 }
 
 data "aws_iam_policy_document" "github_actions_assume_role" {

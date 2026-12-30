@@ -14,8 +14,6 @@ event notification. State lives in an S3 backend. There is no apply wrapper in t
 
 - `aws_region` (string, default `us-east-1`) — provider region.
   `[variables.tf:variable "aws_region"]`
-- `aws_account_id` (string, default one fixed AWS account ID) — the account the
-  caller is expected to be in. `[variables.tf:variable "aws_account_id"]`
 - `project_name` (string, default `policeconduct`) — topic name prefix.
   `[variables.tf:variable "project_name"]`
 - `submission_notification_recipients` (list(string), no default, required) —
@@ -42,20 +40,18 @@ event notification. State lives in an S3 backend. There is no apply wrapper in t
 - Terraform `>= 1.11.0`, provider `hashicorp/aws` `~> 6.0`.
   `[versions.tf:version = "~> 6.0"]`
 - Backend `s3`: key `submission-notifications/terraform.tfstate`, region
-  `us-east-1`, encrypted, native lock file. The bucket name embeds an AWS
-  account ID. The backend block sets no `allowed_account_ids`.
+  `us-east-1`, encrypted, native lock file. The block names no bucket;
+  `scripts/terraform-init.sh` in the repository root passes the state bucket of
+  the signed-in AWS account at init.
+  `[versions.tf:bash scripts/terraform-init.sh infrastructure/submission-notifications]`
   `[versions.tf:key          = "submission-notifications/terraform.tfstate"]`
 - `aws` provider: region `var.aws_region`, default tags `Project`,
   `Environment = "shared"`, `Stack = "submission-notifications"`, `Repository`,
   `ManagedBy`. `[versions.tf:Stack       = "submission-notifications"]`
 
-### Locals, data sources, and checks (`main.tf`)
+### Locals and data sources (`main.tf`)
 
 - `data.aws_caller_identity.current`. `[main.tf:data "aws_caller_identity" "current" {}]`
-- `check.correct_account` — asserts the caller account equals
-  `var.aws_account_id`. A failed check block assertion is reported as a warning
-  and does not stop the plan or apply. `[main.tf:check "correct_account"]`
-  `[main.tf:it does not stop the run.]`
 - `local.recipients` — the recipient list trimmed, with blank entries removed
   and duplicates removed. `[main.tf:recipients = distinct(]`
 - `data.aws_iam_policy_document.submission_notifications` — the topic policy
@@ -95,8 +91,6 @@ event notification. State lives in an S3 backend. There is no apply wrapper in t
 
 - At least one non-blank recipient is required; there is no default.
   `[variables.tf:trimspace(e) != ""]) > 0]`
-- The caller's AWS account is compared with `var.aws_account_id` in a `check`
-  block. `[main.tf:Check AWS_PROFILE.]`
 - The topic policy keeps an account-owner statement
   (`AllowAccountOwnerManagement`) granting the account root the SNS management
   and publish actions. `[main.tf:sid    = "AllowAccountOwnerManagement"]`

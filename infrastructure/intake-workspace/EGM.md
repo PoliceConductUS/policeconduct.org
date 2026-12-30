@@ -143,7 +143,7 @@ file and is not documented here.
 - Creates IAM roles that the trusted principals can assume; by default that is
   the whole caller account. `[main.tf:Action = "sts:AssumeRole"]`
 - Reads and writes its Terraform state in the S3 state bucket, locked with a
-  lock file. `[backend.tf:key                 = "intake-workspace/terraform.tfstate"]`
+  lock file. `[backend.tf:key          = "intake-workspace/terraform.tfstate"]`
 - All resources receive the provider default tags.
   `[main.tf:ManagedBy   = "Terraform"]`
 - No file is written by the Terraform configuration itself; it declares no

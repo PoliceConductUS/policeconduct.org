@@ -15,16 +15,15 @@ import { spawnSync } from "node:child_process";
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const DEPLOY_SCRIPT =
   "infrastructure/bootstrap-policeconduct/scripts/deploy-forms-api.sh";
-// The deploy script accepts one AWS account. The fixtures read it from the
-// script, so this file names no account.
-const ACCOUNT = (await readFile(DEPLOY_SCRIPT, "utf8")).match(
-  /^readonly EXPECTED_ACCOUNT="(\d+)"$/m,
-)[1];
+// Placeholder accounts: the caller must be in the account that owns the topic.
+const ACCOUNT = "123456789012";
+const OTHER_ACCOUNT = "000000000000";
 const TOPIC_ARN = `arn:aws:sns:us-east-1:${ACCOUNT}:fixture`;
 const OTHER_TOPIC_ARN = `arn:aws:sns:us-east-1:${ACCOUNT}:other`;
 
 for (const scenario of [
   "match",
+  "account-mismatch",
   "mismatch",
   "read-failure",
   "unknown",
@@ -57,7 +56,7 @@ for (const scenario of [
         `#!/bin/bash
 printf '%s\n' "$*" >> "$CALL_LOG"
 case "$1 $2" in
-  'sts get-caller-identity') echo ${ACCOUNT} ;;
+  'sts get-caller-identity') echo "$CALLER" ;;
   'sns get-topic-attributes') echo '{}' ;;
   'sns list-subscriptions-by-topic') echo '{"Subscriptions":[{"SubscriptionArn":"arn:fixture"}]}' ;;
   'lambda get-function-configuration')
@@ -113,6 +112,7 @@ printf 'npm %s\\n' "$*" >> "$CALL_LOG"
           CALL_LOG: log,
           ENV_LOG: envLog,
           SCENARIO: scenario,
+          CALLER: scenario === "account-mismatch" ? OTHER_ACCOUNT : ACCOUNT,
         },
       });
       const calls = await readFile(log, "utf8").catch(() => {
@@ -137,6 +137,15 @@ printf 'npm %s\\n' "$*" >> "$CALL_LOG"
       } else {
         assert.notEqual(result.status, 0);
         assert.doesNotMatch(calls, /publish-version|update-function-/);
+      }
+      if (scenario === "account-mismatch") {
+        assert.match(
+          result.stderr,
+          new RegExp(
+            `wrong AWS account: --topic-arn '${TOPIC_ARN}' is not an SNS ARN in the signed-in account ${OTHER_ACCOUNT}`,
+          ),
+        );
+        assert.doesNotMatch(calls, /sns|lambda/);
       }
       if (scenario.startsWith("origin-")) {
         const fn = scenario.endsWith("-prod")

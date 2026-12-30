@@ -95,18 +95,6 @@ variable "forms_readonly_role_assume_principals" {
   default     = []
 }
 
-variable "existing_oidc_provider_arn" {
-  description = "Existing GitHub OIDC provider ARN override. Leave null to create token.actions.githubusercontent.com provider."
-  type        = string
-  default     = null
-}
-
-variable "github_oidc_thumbprints" {
-  description = "SHA-1 thumbprints for token.actions.githubusercontent.com."
-  type        = list(string)
-  default     = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
-}
-
 variable "state_bucket_name" {
   description = "S3 bucket name override for Terraform state. Leave null to use <project_name>-tfstate-<account_id>."
   type        = string

@@ -21,8 +21,3 @@ resource "google_recaptcha_enterprise_key" "legacy_site" {
     prevent_destroy = true
   }
 }
-
-import {
-  to = google_recaptcha_enterprise_key.legacy_site
-  id = "projects/ipc-policeconduct/keys/6LcMSHQsAAAAAGY3Mo3mKIfQhmxsMPEDUqUejUR6"
-}

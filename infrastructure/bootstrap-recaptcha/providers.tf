@@ -1,6 +1,5 @@
 provider "aws" {
-  region              = var.aws_region
-  allowed_account_ids = ["942370948729"]
+  region = var.aws_region
 
   default_tags {
     tags = var.aws_tags

@@ -5,10 +5,13 @@ prefix-scoped operator roles. Its state is in the S3 state bucket with the other
 roots, at `intake-workspace/terraform.tfstate` (`backend.tf`), so any checkout
 can plan and apply it.
 
-From the repository root, using the configured AWS operator profile:
+From the repository root, using the configured AWS operator profile. The init
+script names the state bucket from the signed-in account, and the account guard
+refuses a caller outside the account recorded in this root's state:
 
 ```sh
-terraform -chdir=infrastructure/intake-workspace init
+bash scripts/terraform-init.sh infrastructure/intake-workspace
+bash scripts/require-terraform-account.sh infrastructure/intake-workspace
 terraform -chdir=infrastructure/intake-workspace plan -out=workspace.tfplan
 terraform -chdir=infrastructure/intake-workspace apply workspace.tfplan
 npm run workspace:push -- --dry-run

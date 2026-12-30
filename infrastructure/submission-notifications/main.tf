@@ -5,15 +5,6 @@
 
 data "aws_caller_identity" "current" {}
 
-# Warn at plan and apply time when the caller is in the wrong account. A check
-# block reports a failed assertion as a warning; it does not stop the run.
-check "correct_account" {
-  assert {
-    condition     = data.aws_caller_identity.current.account_id == var.aws_account_id
-    error_message = "Caller is in account ${data.aws_caller_identity.current.account_id}, expected ${var.aws_account_id}. Check AWS_PROFILE."
-  }
-}
-
 locals {
   recipients = distinct([
     for e in var.submission_notification_recipients : trimspace(e) if trimspace(e) != ""

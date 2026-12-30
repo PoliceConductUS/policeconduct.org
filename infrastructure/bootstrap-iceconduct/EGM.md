@@ -62,9 +62,8 @@ go through the wrapper in [./scripts/EGM.md](./scripts/EGM.md).
   alias `us_east_1` (fixed `us-east-1`), both applying `var.tags` as default
   tags. `[providers.tf:alias  = "us_east_1"]`
 - Backend `s3`: key `bootstrap-iceconduct/terraform.tfstate`, region
-  `us-east-1`, encrypted, native lock file, restricted to one AWS account ID.
-  The bucket name embeds that account ID.
-  `[backend.tf:key                 = "bootstrap-iceconduct/terraform.tfstate"]`
+  `us-east-1`, encrypted, native lock file. The block names no bucket.
+  `[backend.tf:key          = "bootstrap-iceconduct/terraform.tfstate"]`
 
 ### Locals and data sources (`main.tf`)
 
@@ -171,8 +170,9 @@ go through the wrapper in [./scripts/EGM.md](./scripts/EGM.md).
   is removed; the function reads the same trimmed value, and the path after the
   host is optional. `[variables.tf:can(regex("^https://", trimspace(var.redirect_target_url)))]`
   `[main.tf:var targetParts = target.match(/^https:\/\/([^/]+)(\/.*)?$/);]`
-- The backend refuses any AWS account other than the one listed.
-  `[backend.tf:allowed_account_ids]`
+- The backend block names no bucket; `scripts/terraform-init.sh` in the
+  repository root passes the state bucket of the signed-in AWS account at init.
+  `[backend.tf:bash scripts/terraform-init.sh infrastructure/bootstrap-iceconduct]`
 - Tracked inputs live in `iceconduct.auto.tfvars` and must not assign a
   sensitive variable. `[iceconduct.auto.tfvars:Secrets never go here]`
 - State must already exist before an apply through the wrapper.
@@ -189,7 +189,7 @@ go through the wrapper in [./scripts/EGM.md](./scripts/EGM.md).
 - `aws_route53_record.acm_validation` may overwrite an existing record of the
   same name and type. `[main.tf:allow_overwrite = true]`
 - Reads and writes Terraform state and its lock file in the S3 backend.
-  `[backend.tf:use_lockfile        = true]`
+  `[backend.tf:use_lockfile = true]`
 - All taggable resources receive `var.tags`. `[providers.tf:tags = var.tags]`
 - Public effect once deployed: every request to the source hosts receives a
   `301` to the target host, or a `400` for an unexpected host.

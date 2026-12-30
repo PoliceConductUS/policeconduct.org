@@ -151,7 +151,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 
 - The file has no `throw`; every guard is a silent return. `[analytics.js:isProduction]`
 - Production gate: analytics runs only over `https:` on host `policeconduct.org` or `www.policeconduct.org`. `[analytics.js:www.policeconduct.org]`
-- The Google Analytics measurement id is a fixed constant. `[analytics.js:MEASUREMENT_ID]`
+- The Google Analytics measurement id is build configuration: the build replaces `import.meta.env.PUBLIC_GA_MEASUREMENT_ID` with the value of that environment variable, and a build without it fails. `[analytics.js:import.meta.env.PUBLIC_GA_MEASUREMENT_ID]` `[../../../astro.config.mjs:"import.meta.env.PUBLIC_GA_MEASUREMENT_ID":]` `[../../../scripts/validate-build-env.mjs:"PUBLIC_GA_MEASUREMENT_ID"]`
 - `sanitizeUrl` returns an empty string for a falsy value, a non-http(s) protocol, or a parse error; otherwise it blanks the username, password and hash and deletes every query parameter outside the attribution allow-list. `[analytics.js:url.searchParams.delete]`
 - Attribution allow-list: `utm_source`, `utm_medium`, `utm_campaign`, `utm_id`, `utm_content`, `utm_term`, `gclid`, `dclid`, `gbraid`, `wbraid`. `[analytics.js:wbraid]`
 - Payload keys always sanitized as URLs: `page_location`, `page_referrer`, `destination_url`, `page_path`, `href_path`, `prefill_key`. `[analytics.js:prefill_key]`
@@ -221,7 +221,8 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Queues `consent`, `set`, `js`, `config` and `event` commands on the data layer. `[analytics.js:window.gtag("event", eventName, payload)]`
 - Reads `window.location` (protocol, host, href, pathname, origin), `document.referrer` and `document.title`. `[analytics.js:document.referrer]`
 - Reads the stored consent choice through `analytics-consent.js`. `[analytics.js:readAnalyticsChoice]`
-- No environment variables, database access, file access, console output, timers, fetch or beacon calls. `[analytics.js:URL_PARAMETERS]`
+- Environment variable read at module load: `import.meta.env.PUBLIC_GA_MEASUREMENT_ID`. `[analytics.js:import.meta.env.PUBLIC_GA_MEASUREMENT_ID]`
+- No database access, file access, console output, timers, fetch or beacon calls. `[analytics.js:URL_PARAMETERS]`
 
 ### `analytics-consent.js`
 

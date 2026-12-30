@@ -110,7 +110,7 @@ Caller: operators directly. Covered by repo root
 - `--apply`: perform the deployment. Default is a dry run that prints each
   mutating command prefixed with `[dry-run]`. `[deploy-forms-api.sh:--apply)]`
 - `--topic-arn <arn>` (required): the submission-notifications SNS topic the
-  live Lambdas are expected to use. Must be an SNS ARN in the expected account. `[deploy-forms-api.sh:--topic-arn)]`
+  live Lambdas are expected to use. Must be an SNS ARN in the signed-in account. `[deploy-forms-api.sh:--topic-arn)]`
 - `--only <csv>` (optional): comma-separated function names to deploy instead of
   the default `policeconduct-forms-api-preview` then
   `policeconduct-forms-api-prod`. `[deploy-forms-api.sh:--only)]`
@@ -118,8 +118,8 @@ Caller: operators directly. Covered by repo root
   value aborts with exit 1 through the shell's `${2:?}` error, not through
   `die`, so no `FATAL` line is printed. `[deploy-forms-api.sh:unknown argument: $1]` `[deploy-forms-api.sh:TOPIC_ARN="${2:?}"]`
 - Environment: `AWS_PROFILE` (or other AWS CLI credentials) must resolve to the
-  one AWS account hard-coded in `EXPECTED_ACCOUNT`.
-  `[deploy-forms-api.sh:readonly EXPECTED_ACCOUNT]`
+  AWS account that owns the `--topic-arn` topic.
+  `[deploy-forms-api.sh:The signed-in account must be the account that owns the topic.]`
 - Required tools on `PATH`: `aws`, `jq`, `zip` (checked), plus `npm`, `shasum`,
   `du`, `cut` and `mktemp` (unchecked). `[deploy-forms-api.sh:jq not found]`
 - Exit codes: 0 on success or completed dry run; 1 from `die` (wrong account,
@@ -176,7 +176,7 @@ Caller: operators directly. Covered by repo root
 ### `deploy-forms-api.sh`
 
 - Dry run is the default; only `--apply` mutates AWS. `[deploy-forms-api.sh:APPLY=0]`
-- The caller's account must equal `EXPECTED_ACCOUNT`, and `--topic-arn` must be
+- The caller's account must be a 12-digit account ID, and `--topic-arn` must be
   an SNS ARN in that same account. `[deploy-forms-api.sh:wrong AWS account]`
 - The topic must exist before any code is deployed. Zero confirmed
   subscriptions is a warning, not a failure. `[deploy-forms-api.sh:no CONFIRMED subscription]`
@@ -209,7 +209,7 @@ Caller: operators directly. Covered by repo root
   `node scripts/audit-parameter-store.mjs`, the Parameter Store reads performed
   by the sourced `scripts/parameter-store-secrets.sh` functions,
   `node scripts/terraform-outputs.mjs` (run from the repo root; it runs
-  `terraform init` when `infrastructure/bootstrap-recaptcha` is not
+  `scripts/terraform-init.sh` when `infrastructure/bootstrap-recaptcha` is not
   initialised, then `terraform output -json` there),
   `bash scripts/require-terraform-account.sh`, `npm ci` in
   `../lambdas/forms-api`, `npm --prefix ../lambdas/release-api ci`, and

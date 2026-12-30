@@ -4,15 +4,6 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "aws_account_id" {
-  description = <<-EOT
-    Expected AWS account. Checked against the caller at plan time so this stack
-    cannot be applied into the wrong account by a stale AWS_PROFILE.
-  EOT
-  type        = string
-  default     = "942370948729"
-}
-
 variable "project_name" {
   description = "Resource name prefix, matching the bootstrap stack."
   type        = string
