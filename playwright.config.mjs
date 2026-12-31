@@ -27,8 +27,10 @@ const webServer =
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  // Full-corpus pages share local browser and database resources.
-  workers: 2,
+  // Every worker shares one dev server and one database. Measured on the full
+  // suite: 4 workers finish in about half the time of 2, and 6 or 8 are no
+  // faster and time out single tests.
+  workers: 4,
   timeout: 60_000,
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:4321",
