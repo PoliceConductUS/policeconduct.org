@@ -170,7 +170,8 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Default-deny: only the exact string `granted` grants anything; advertising defaults to `denied`. `[analytics-consent.js:?? "denied"]`
 - `initializeConsentControls` returns without changes when the panel or the settings control is missing. `[analytics-consent.js:if (!panel || !settings) return;]`
 - The inner elements are not null-checked; a missing one fails with an uncaught TypeError on first use. `[analytics-consent.js:data-advertising-enabled]`
-- The panel opens automatically only when no valid analytics choice is stored, and `showModal()` is called only when the panel is not already open. `[analytics-consent.js:if (!panel.open) panel.showModal();]`
+- The panel opens automatically only when no valid analytics choice is stored, and it is opened only when it does not already have the `open` attribute. `[analytics-consent.js:if (panel.hasAttribute("open")) return;]`
+- In a browser with no dialog element (`showModal` is not a function) the panel gets `data-no-modal`, opens by setting the `open` attribute and closes by removing it. `[analytics-consent.js:const modal = typeof panel.showModal === "function";]`
 - gtag is updated only when `window.gtag` is a function; cookie clearing runs either way. On save, both happen before the storage write. `[analytics-consent.js:apply(choice, ads);]`
 - Cookie rules: analytics cookies are `_ga` and names starting with `_ga_`; advertising cookies are names starting with `_gcl_`, and `_gac` or names starting with `_gac_`. Only cookies of a category that is not granted are expired. `[analytics-consent.js:_gcl_]`
 - Each matching cookie is expired with `Max-Age=0; Path=/; SameSite=Lax`, once with no domain and once for every suffix of the current hostname. `[analytics-consent.js:Max-Age=0; Path=/; SameSite=Lax]`
@@ -230,7 +231,7 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 - Cookies: reads `document.cookie` and writes it to expire Google Analytics and Google Ads cookies. `[analytics-consent.js:document.cookie]`
 - gtag: calls `window.gtag("set", …)` and `window.gtag("consent", "update", …)` when gtag exists; it never creates gtag or the data layer. `[analytics-consent.js:"update"]`
 - Reads `window.location.hostname` to build the cookie domain list. `[analytics-consent.js:window.location.hostname]`
-- DOM: sets `hidden` on the panel and settings control, calls `showModal()` and `close()`, sets the checkboxes and the status text. `[analytics-consent.js:settings.hidden = false;]`
+- DOM: sets `hidden` on the panel and settings control, calls `showModal()` and `close()` or sets and removes the `open` attribute, sets `data-no-modal`, sets the checkboxes and the status text. `[analytics-consent.js:settings.hidden = false;]`
 - No environment variables, database access, network calls, file access, console output or timers; no module-level mutable state. `[analytics-consent.js:const CHOICE_KEY]`
 
 ## Verification

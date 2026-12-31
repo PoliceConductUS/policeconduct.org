@@ -819,6 +819,34 @@ test("unavailable choice storage defaults to denied and reports unsaved acceptan
   ).toBe("denied");
 });
 
+test("a browser with no dialog element shows the choices and saves one", async ({
+  page,
+  baseURL,
+}) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    delete HTMLDialogElement.prototype.showModal;
+    delete HTMLDialogElement.prototype.close;
+  });
+  await visitSite(page, baseURL, "https://policeconduct.org/about/contact/", {
+    keepConsentOpen: true,
+  });
+  const panel = page.locator("[data-analytics-consent]");
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("position", "fixed");
+  await page.locator('[data-analytics-choice="denied"]').click();
+  await expect(panel).toBeHidden();
+  expect(
+    await page.evaluate(() =>
+      window.localStorage.getItem("ipc-analytics-consent-v1"),
+    ),
+  ).toBe('{"analytics":"denied","advertising":"denied"}');
+  await page.locator("[data-privacy-settings]").click();
+  await expect(panel).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("advertising opt-in is independent, persists and can be withdrawn", async ({
   page,
   baseURL,

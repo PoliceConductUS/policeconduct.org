@@ -83,6 +83,15 @@
     flex-direction: column;
     overflow: hidden;
   }
+  /* A browser with no dialog element cannot open the panel over the page,
+     so the panel is pinned to the bottom of the window instead. */
+  .analytics-privacy dialog[data-no-modal] {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    left: 1rem;
+    z-index: 1080;
+  }
   .analytics-consent-body {
     flex: 1 1 auto;
     min-height: 0;
