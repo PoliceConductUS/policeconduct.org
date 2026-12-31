@@ -122,7 +122,6 @@ if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
           TMPDIR: dir,
           GIT_COMMIT_SHA: "0123456789ab",
           GIT_COMMIT_DIRTY: "false",
-          RELEASE_DATA_BUCKET: "private-prod",
           S3_BUCKET: "prod",
           CLOUDFRONT_DIST_ID: "prod-dist",
           KVS_ARN: "prod-kvs",
@@ -131,7 +130,6 @@ if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
           // A production deploy must complete without preview outputs.
           ...(args[0] === "preview"
             ? {
-                RELEASE_DATA_BUCKET_PREVIEW: "private-preview",
                 S3_BUCKET_PREVIEW: "preview",
                 CLOUDFRONT_DIST_PREVIEW: "preview-dist",
               }
@@ -162,17 +160,13 @@ for (const [args, folder, bucket, selected] of [
   [["prod"], (id) => id, "prod", true],
   [["prod", "--skip-build"], (id) => id, "prod", true],
 ]) {
-  test(`deploy ${args.join(" ")} uploads the site, then the private data, then publishes`, () => {
+  test(`deploy ${args.join(" ")} uploads the site, then its completion marker, then publishes`, () => {
     const { releaseId, status, stderr, calls } = deploy(args);
     assert.equal(status, 0, stderr);
     const site = `s3://${bucket}/${folder(releaseId)}`;
     const target = selected ? releaseId : "--preview pr-12";
-    const data = `s3://private-${bucket}/builds/${releaseId}/build/`;
     const folderCheck = selected
-      ? [
-          `aws s3api list-objects-v2 --bucket prod --prefix ${releaseId}/`,
-          `aws s3api list-objects-v2 --bucket private-prod --prefix builds/${releaseId}/`,
-        ]
+      ? [`aws s3api list-objects-v2 --bucket prod --prefix ${releaseId}/`]
       : [];
     const expected = [
       ...folderCheck,
@@ -182,9 +176,8 @@ for (const [args, folder, bucket, selected] of [
       ...folderCheck,
       `aws s3 sync dist/ ${site}/ --delete --exclude .prerender/* --exclude .DS_Store --exclude */.DS_Store`,
       write(target),
-      `aws s3 sync .release/build/ ${data} --delete --exclude release.json --exclude .DS_Store --exclude */.DS_Store`,
-      `aws s3 cp .release/build/release.json ${data}release.json`,
-      `aws s3api head-object --bucket private-${bucket}`,
+      `aws s3 cp .release/build/release.json ${site}/release.json`,
+      `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/release.json`,
       `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/index.html`,
       `aws s3api head-object --bucket ${bucket} --key ${folder(releaseId)}/_redirect-map.json`,
       ...(selected
@@ -198,9 +191,9 @@ for (const [args, folder, bucket, selected] of [
     ];
     if (!selected)
       assert.ok(calls.every((call) => !call.includes("keyvaluestore")));
-    // The daily job owns data/; a rebuild replaces build/ in full.
+    // Every call names the site bucket's folder and nothing else.
     assert.ok(
-      calls.every((call) => !/\/data\/|--no-overwrite|dynamic/.test(call)),
+      calls.every((call) => !/builds\/|\/data\/|--no-overwrite/.test(call)),
     );
     assert.equal(calls.length, expected.length, calls.join("\n"));
     expected.forEach((start, index) =>
@@ -254,7 +247,6 @@ for (const args of [
 
 for (const [existing, args] of [
   ["prod", ["prod"]],
-  ["private-prod", ["prod"]],
   ["prod", ["prod", "--skip-build"]],
 ]) {
   test(`production never writes into an existing folder: ${existing} bucket, ${args.join(" ")}`, () => {
@@ -317,10 +309,9 @@ test("a production dry run derives and checks redirects and writes nothing", () 
     "--dry-run",
   ]);
   assert.equal(status, 0, stderr);
-  // It reads which folders exist and writes nothing.
+  // It reads whether the folder exists and writes nothing.
   const check = [
     `aws s3api list-objects-v2 --bucket prod --prefix ${releaseId}/ --max-keys 1 --query KeyCount --output text`,
-    `aws s3api list-objects-v2 --bucket private-prod --prefix builds/${releaseId}/ --max-keys 1 --query KeyCount --output text`,
   ];
   assert.deepEqual(calls, [...check, searchCheck, derive(releaseId), ...check]);
 });
@@ -586,7 +577,6 @@ test("promote.sh explains each guard failure on standard error", () => {
   const env = {
     ...process.env,
     S3_BUCKET: "fixture-site",
-    RELEASE_DATA_BUCKET: "fixture-data",
     KVS_ARN: "fixture-kvs",
     CLOUDFRONT_DIST_ID: "fixture-dist",
   };
@@ -633,7 +623,6 @@ test("promote.sh replaces the bucket-root 404 page only for the production names
             PATH: `${join(dir, "bin")}:${process.env.PATH}`,
             AWS_LOG: awsLog,
             S3_BUCKET: "fixture-site",
-            RELEASE_DATA_BUCKET: "fixture-data",
             KVS_ARN: "fixture-kvs",
             CLOUDFRONT_DIST_ID: "fixture-dist",
           },
@@ -666,7 +655,6 @@ test("promote.sh accepts the same preview labels as deploy.sh", () => {
         env: {
           ...process.env,
           S3_BUCKET: "s",
-          RELEASE_DATA_BUCKET: "d",
           KVS_ARN: "k",
           CLOUDFRONT_DIST_ID: "c",
         },

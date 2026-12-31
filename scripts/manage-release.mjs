@@ -16,7 +16,6 @@ if (
   throw new Error("Expected promote and one folder name");
 resolveTerraformEnv([
   "S3_BUCKET",
-  "RELEASE_DATA_BUCKET",
   "KVS_ARN",
   // scripts/promote.sh also invalidates the CloudFront distribution.
   "CLOUDFRONT_DIST_ID",

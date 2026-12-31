@@ -15,7 +15,7 @@ The site has two buckets that serve nothing: `policeconduct-prod-release-<accoun
 
 ## Moving What Exists
 
-- Production: copy `builds/<commit>/build/release.json` to `<commit>/release.json` in the site bucket for each of the five releases. Production holds no daily search job files.
+- Production: copy `builds/<commit>/build/release.json` to `<commit>/release.json` in the site bucket for each release that has one: four of the five. Release `2c594baf` has no `release.json`; it holds two daily search job files, which go to `production/daily-search/builds/<commit>/data/` in the intake workspace bucket.
 - Preview: copy the three `builds/<commit>/data/` folders to `preview/builds/<commit>/data/` in the intake workspace bucket.
 - Then empty both release data buckets, every object version included, and let Terraform destroy them.
 

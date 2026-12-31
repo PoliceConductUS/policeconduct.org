@@ -193,7 +193,7 @@ change with rollback. Do not run an untargeted Terraform apply for email repairs
 
 To add or change a shared secret, run `npm run secret:set -- <NAME> < <file>`. For a secret that differs by environment, name the environment first: `npm run secret:set -- preview RESEND_API_KEY < <file>`. The command reads the value from standard input and always stores it as a SecureString.
 
-The production and preview forms Lambdas run under separate IAM roles, `policeconduct-forms-lambda` and `policeconduct-forms-lambda-preview`. Each role reaches only its own environment's buckets, encryption keys, release data and log group.
+The production and preview forms Lambdas run under separate IAM roles, `policeconduct-forms-lambda` and `policeconduct-forms-lambda-preview`. Each role reaches only its own environment's buckets, encryption keys and log group.
 
 `apply.sh` first checks every parameter under `/policeconduct.org/` and stops if any is not a SecureString. This repo keeps only secrets in Parameter Store. Run the same check at any time with `npm run validate:parameter-store`.
 

@@ -502,6 +502,10 @@ test.describe("form submissions", () => {
       .last()
       .click();
     await expect(page).toHaveURL(`${releaseOrigin}/about/contact/`);
+    // The URL changes before the page's script has run. Until that script
+    // attaches its submit handler, Enter posts the form the browser's own way
+    // and no request reaches /api/forms/submit.
+    await page.waitForLoadState("load");
 
     const formLocator = page.locator('form[name="contact"]');
     await expect(formLocator).toBeVisible();

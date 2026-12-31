@@ -352,14 +352,11 @@ npm run deploy -- prod
 ```
 
 A release is one folder, `<release-id>/`, in the production site bucket.
-The separate private bucket holds two folders for it. `builds/<release-id>/build/`
-belongs to the deploy that creates it, and its `release.json` (commit,
-branch, pull request and data version) is written last to mark the release
-complete. `builds/<release-id>/data/` belongs to the daily news job, and a deploy
-never touches it. Promotion checks for `release.json`, the pages and the
-redirects, then selects the release in CloudFront.
+Its `release.json` (commit, branch, pull request and data version) is written
+last to mark the release complete. Promotion checks for `release.json`, the
+pages and the redirects, then selects the release in CloudFront.
 A production release always goes into a new folder. The deploy stops before
-building when the commit already has a folder in either bucket, and checks again
+building when the commit already has a folder in the site bucket, and checks again
 before the upload; to publish newer data or a fix, deploy a new commit. To upload
 a completed local build of a commit that has no folder yet, run
 `npm run deploy -- prod --skip-build`. To see the upload destinations before
@@ -371,8 +368,8 @@ run `npm run deploy:promote -- <release-id>`.
 Use the bootstrap output `intake_news_configuration` to configure the Intake
 workflow. The IAM role trusts the Intake repository's main branch using GitHub
 OIDC. Invoke `NEWS_RELEASE_FUNCTION` with `{"operation":"release-snapshot"}`
-and read the returned `releaseId` and `artifacts`, the bucket and prefix of that
-release's build files.
+and read the returned `releaseId`. The daily search job keeps its private files
+in `NEWS_PRIVATE_BUCKET`, the intake workspace bucket, below `NEWS_PRIVATE_PREFIX`.
 
 For an updated canonical path, Intake saves the full HTML over the built page,
 `<release-id><path>index.html` in the site bucket. S3 keeps the built page as an
@@ -462,7 +459,7 @@ Use `npm run analytics:pull`, `npm run analytics:compare`, and `npm run analytic
 
 Run `npm run deploy -- preview` with `PR_NUMBER` or `PREVIEW_NAME` to publish under the preview hostname's folder. For example, `PREVIEW_NAME=gfn` uploads to `gfn/`. Run `npm run deploy -- prod` from main to upload to the full commit folder in the production site bucket. Both require a clean repository. Uploading an existing build also requires its recorded commit to match the current commit.
 
-One folder holds everything a host serves, at the paths people request: `pr-58/about/index.html`. A redirect is an empty file at its old path that holds the new one, and `_redirect-map.json` lists them all. The daily news job replaces pages in place. Deleting the folder removes the whole preview or release. Uploading a build again makes the folder equal to that build and its redirects, so pages the daily job replaced return to the built page until its next run. Private records remain in the private release-data bucket.
+One folder holds everything a host serves, at the paths people request: `pr-58/about/index.html`. A redirect is an empty file at its old path that holds the new one, and `_redirect-map.json` lists them all. The daily news job replaces pages in place. Deleting the folder removes the whole preview or release. Uploading a build again makes the folder equal to that build and its redirects, so pages the daily job replaced return to the built page until its next run. The daily job's private files are in the intake workspace bucket.
 
 Every deploy also builds the redirects: it compares the sitemap of `www` with the new build, stops before the upload if a URL is unaccounted for ([Accounting for missing URLs](docs/route-coverage.md)), and writes the redirects after the pages.
 

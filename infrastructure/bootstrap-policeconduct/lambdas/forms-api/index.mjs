@@ -1862,18 +1862,30 @@ async function resendVerificationLink(event, requestId) {
   });
 }
 
-async function isKnownFormRelease(bucket, releaseId) {
+// A release is known when the folder its host serves holds release.json for
+// it. Production serves a release from the folder named by its commit. A
+// preview host serves the folder named by its host label, so that folder's
+// release.json names the commit.
+async function isKnownFormRelease(bucket, releaseId, origin) {
   if (typeof releaseId !== "string" || !isSafeKeySegment(releaseId)) {
     return false;
   }
   try {
-    await s3.send(
-      new HeadObjectCommand({
-        Bucket: bucket,
-        Key: `builds/${releaseId}/build/release.json`,
-      }),
+    if (process.env.FORMS_ORIGIN_ENVIRONMENT !== "preview") {
+      await s3.send(
+        new HeadObjectCommand({
+          Bucket: bucket,
+          Key: `${releaseId}/release.json`,
+        }),
+      );
+      return true;
+    }
+    const label = new URL(origin).hostname.split(".")[0];
+    const object = await s3.send(
+      new GetObjectCommand({ Bucket: bucket, Key: `${label}/release.json` }),
     );
-    return true;
+    const marker = JSON.parse(await object.Body.transformToString("utf8"));
+    return marker.commit === releaseId;
   } catch (error) {
     if (error.$metadata?.httpStatusCode === 404) return false;
     throw error;
@@ -1890,9 +1902,9 @@ async function submitForm(event, requestId) {
   if (!kmsKeyId) {
     return json(500, { error: "Missing SUBMISSIONS_KMS_KEY_ID" });
   }
-  const releaseBucket = process.env.RELEASE_DATA_BUCKET;
-  if (!releaseBucket) {
-    return json(500, { error: "Missing RELEASE_DATA_BUCKET" });
+  const siteBucket = process.env.SITE_BUCKET;
+  if (!siteBucket) {
+    return json(500, { error: "Missing SITE_BUCKET" });
   }
   const formsApiVersion = process.env.FORMS_API_VERSION;
   if (!formsApiVersion) {
@@ -1967,7 +1979,11 @@ async function submitForm(event, requestId) {
   // and waiting for one before starting the other adds its time to the
   // response. The result is only logged: every submission is saved.
   const { releaseId, dataVersion } = payload;
-  const releaseCheck = isKnownFormRelease(releaseBucket, releaseId).then(
+  const releaseCheck = isKnownFormRelease(
+    siteBucket,
+    releaseId,
+    getRequestOrigin(event),
+  ).then(
     (known) => ({ known }),
     (error) => ({ error }),
   );

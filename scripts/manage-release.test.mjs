@@ -5,15 +5,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-const MARKER = "builds/old-release/build/release.json";
+const MARKER = "old-release/release.json";
 const PAGES = ["old-release/index.html", "old-release/_redirect-map.json"];
 
 for (const [label, args, stored, promoted] of [
   ["a complete release", ["promote", "old-release"], [MARKER, ...PAGES], true],
   [
-    "a release that has only the old completion file",
+    "a release with no release.json in its folder",
     ["promote", "old-release"],
-    ["builds/old-release/data/dynamic.json", ...PAGES],
+    ["builds/old-release/build/release.json", ...PAGES],
     false,
   ],
   ["a release with no pages", ["promote", "old-release"], [MARKER], false],
@@ -49,7 +49,6 @@ echo etag
             CALL_LOG: log,
             STORED: stored.join(" "),
             S3_BUCKET: "site",
-            RELEASE_DATA_BUCKET: "private",
             KVS_ARN: "store",
             CLOUDFRONT_DIST_ID: "dist",
           },

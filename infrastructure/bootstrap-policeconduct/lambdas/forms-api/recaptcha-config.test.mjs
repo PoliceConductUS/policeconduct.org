@@ -17,7 +17,7 @@ process.env.EMAIL_VERIFICATION_HMAC_SECRET = "test-hmac-secret";
 process.env.RESEND_API_KEY = "re_test_123";
 process.env.FORMS_ORIGIN_ENVIRONMENT = "production";
 process.env.FORMS_API_VERSION = "0123456789abcdef0123456789abcdef01234567";
-process.env.RELEASE_DATA_BUCKET = "prod-roster";
+process.env.SITE_BUCKET = "prod-site";
 
 const { handler } = await import("./index.mjs");
 

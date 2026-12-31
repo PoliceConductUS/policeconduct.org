@@ -277,7 +277,8 @@ test("the profile shows no courses (owner, 2026-12-22) and the training pages li
   await expect(page.getByRole("searchbox", { name: /courses/i })).toHaveCount(
     0,
   );
-  expect(await shown()).toEqual(person.courses.slice(0, 50));
+  // The title arrives before the list does, so wait for the list itself.
+  await expect.poll(shown).toEqual(person.courses.slice(0, 50));
   for (const number of [2, 3]) {
     await page
       .getByRole("navigation", { name: "Pagination" })
@@ -285,9 +286,9 @@ test("the profile shows no courses (owner, 2026-12-22) and the training pages li
       .click();
     await expect(page).toHaveURL(new RegExp(`${base}page/${number}/$`));
     await expect(page).toHaveTitle(new RegExp(`Page ${number}`));
-    expect(await shown()).toEqual(
-      person.courses.slice((number - 1) * 50, number * 50),
-    );
+    await expect
+      .poll(shown)
+      .toEqual(person.courses.slice((number - 1) * 50, number * 50));
   }
   await expect(
     page

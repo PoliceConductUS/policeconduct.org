@@ -16,22 +16,22 @@ must stay true, and what it changes.
 
 Files in this directory:
 
-| File                                                     | Role                                                                           |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `versions.tf`, `providers.tf`                            | Terraform and provider version pins; default, `us_east_1` and GitHub providers |
-| `backend.tf`                                             | S3 remote-state backend                                                        |
-| `variables.tf`, `policeconduct.auto.tfvars`              | Input variables and the committed non-secret values                            |
-| `main.tf`                                                | Locals and most resources                                                      |
-| `release.tf`                                             | Release-data buckets, release API Lambda, `intake_news` role, three outputs    |
-| `preview-entrypoints.tf`                                 | Preview certificate and validation record, bucket-root pages                   |
-| `existing-dns.tf`                                        | Adopted Google mail and domain-verification DNS records                        |
-| `logs.tf`                                                | Adopted Lambda log groups                                                      |
-| `github-repository-settings.tf`                          | Pull-request merge settings for a fixed list of repositories                   |
-| `account-security.tf.json`                               | GuardDuty detectors, Security Hub and Inspector in 17 regions                  |
-| `guardduty-features.tf.json`                             | GuardDuty detector features per region                                         |
-| `outputs.tf`                                             | Outputs                                                                        |
-| `create-bootstrap-user.sh`, `bootstrap-user-policy.json` | Helper that creates an IAM user with an inline IAM, S3 and STS policy          |
-| `.terraform.lock.hcl`                                    | Provider lockfile                                                              |
+| File                                                     | Role                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `versions.tf`, `providers.tf`                            | Terraform and provider version pins; default, `us_east_1` and GitHub providers     |
+| `backend.tf`                                             | S3 remote-state backend                                                            |
+| `variables.tf`, `policeconduct.auto.tfvars`              | Input variables and the committed non-secret values                                |
+| `main.tf`                                                | Locals and most resources                                                          |
+| `release.tf`                                             | Intake workspace bucket lookup, release API Lambda, `intake_news` role, one output |
+| `preview-entrypoints.tf`                                 | Preview certificate and validation record, bucket-root pages                       |
+| `existing-dns.tf`                                        | Adopted Google mail and domain-verification DNS records                            |
+| `logs.tf`                                                | Adopted Lambda log groups                                                          |
+| `github-repository-settings.tf`                          | Pull-request merge settings for a fixed list of repositories                       |
+| `account-security.tf.json`                               | GuardDuty detectors, Security Hub and Inspector in 17 regions                      |
+| `guardduty-features.tf.json`                             | GuardDuty detector features per region                                             |
+| `outputs.tf`                                             | Outputs                                                                            |
+| `create-bootstrap-user.sh`, `bootstrap-user-policy.json` | Helper that creates an IAM user with an inline IAM, S3 and STS policy              |
+| `.terraform.lock.hcl`                                    | Provider lockfile                                                                  |
 
 Callers: `scripts/apply.sh` (see [scripts](./scripts/EGM.md)), which the repo
 root `scripts/bootstrap-all.sh` runs; the repo root `scripts/terraform-outputs.mjs`
@@ -191,10 +191,11 @@ From `outputs.tf` (none is marked sensitive):
 
 From `release.tf`:
 
-- `release_data_bucket_name`, `preview_release_data_bucket_name`. `[release.tf:output "release_data_bucket_name"]` `[release.tf:output "preview_release_data_bucket_name"]`
 - `intake_news_configuration`: map with `AWS_ROLE_ARN`, `AWS_REGION`,
-  `NEWS_RELEASE_FUNCTION`, `NEWS_PRIVATE_BUCKET`, `NEWS_SITE_BUCKET`,
-  `NEWS_DISTRIBUTION_ID`. `[release.tf:output "intake_news_configuration"]`
+  `NEWS_RELEASE_FUNCTION`, `NEWS_PRIVATE_BUCKET`, `NEWS_PRIVATE_PREFIX`,
+  `NEWS_SITE_BUCKET`, `NEWS_DISTRIBUTION_ID`. `NEWS_PRIVATE_BUCKET` is the
+  intake workspace bucket and `NEWS_PRIVATE_PREFIX` is
+  `production/daily-search/`. `[release.tf:output "intake_news_configuration"]` `[release.tf:NEWS_PRIVATE_BUCKET   = data.aws_s3_bucket.intake_workspace.id]` `[release.tf:NEWS_PRIVATE_PREFIX   = local.daily_search_prefix]` `[release.tf:daily_search_prefix = "production/daily-search/"]`
 
 ### Resources, grouped by type
 
@@ -202,16 +203,14 @@ Storage and encryption:
 
 - `aws_s3_bucket`: `terraform_state`, `site`, `preview`, `forms_drafts`,
   `forms_submissions`, `forms_drafts_preview`, `forms_submissions_preview`
-  (`main.tf`), and `release_data` for keys `prod` and `preview` (`release.tf`),
-  named `<project_name>-<key>-release-<account id>` with no name variable. `[release.tf:-release-]` `[main.tf:resource "aws_s3_bucket" "terraform_state"]` `[main.tf:resource "aws_s3_bucket" "site"]` `[release.tf:resource "aws_s3_bucket" "release_data"]`
+  (`main.tf`). `[main.tf:resource "aws_s3_bucket" "terraform_state"]` `[main.tf:resource "aws_s3_bucket" "site"]`
+- `data.aws_s3_bucket.intake_workspace` (`release.tf`) reads the intake
+  workspace bucket, `<project_name>-intake-workspace-<account id>`. That bucket
+  belongs to `infrastructure/intake-workspace`; this root does not manage it. `[release.tf:data "aws_s3_bucket" "intake_workspace"]` `[release.tf:-intake-workspace-]` `[release.tf:The intake workspace bucket belongs to infrastructure/intake-workspace.]`
 - Each `main.tf` bucket has `aws_s3_bucket_public_access_block`,
   `aws_s3_bucket_ownership_controls`, `aws_s3_bucket_versioning` and
   `aws_s3_bucket_server_side_encryption_configuration` (AES256 for state, site
-  and preview; `aws:kms` for the four forms buckets). The `release_data`
-  buckets (`release.tf`) have the same four resources, with versioning enabled
-  and AES256 encryption, plus a TLS-only bucket policy
-  (`aws_s3_bucket_policy.release_data_tls_only`, a `DenyInsecureTransport`
-  statement like the state bucket's). `[main.tf:resource "aws_s3_bucket_server_side_encryption_configuration" "forms_drafts"]` `[release.tf:resource "aws_s3_bucket_public_access_block" "release_data"]` `[release.tf:resource "aws_s3_bucket_versioning" "release_data"]` `[release.tf:resource "aws_s3_bucket_ownership_controls" "release_data"]` `[release.tf:resource "aws_s3_bucket_server_side_encryption_configuration" "release_data"]` `[release.tf:resource "aws_s3_bucket_policy" "release_data_tls_only"]`
+  and preview; `aws:kms` for the four forms buckets). `[main.tf:resource "aws_s3_bucket_server_side_encryption_configuration" "forms_drafts"]`
 - `aws_s3_bucket_lifecycle_configuration.preview`: rule
   `expire-noncurrent-preview-versions` (noncurrent versions expire after 7
   days; expired object delete markers are removed; incomplete multipart uploads
@@ -229,7 +228,7 @@ Compute:
 - `aws_lambda_function.forms_api_prod` and `forms_api_preview`: handler
   `index.handler`, timeout 10 s, memory 1024 MB, both from
   `data.archive_file.forms_api_lambda`. `[main.tf:resource "aws_lambda_function" "forms_api_prod"]` `[main.tf:resource "aws_lambda_function" "forms_api_preview"]`
-- Environment variables set on both functions: `RELEASE_DATA_BUCKET`,
+- Environment variables set on both functions: `SITE_BUCKET`,
   `DRAFTS_BUCKET`, `DRAFTS_KMS_KEY_ID`, `DRAFTS_PREFIX`, `SUBMISSIONS_BUCKET`,
   `SUBMISSIONS_KMS_KEY_ID`, `SUBMISSIONS_PREFIX`, `RECAPTCHA_PROJECT_ID`,
   `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SERVICE_ACCOUNT_EMAIL`,
@@ -239,7 +238,9 @@ Compute:
   `EMAIL_VERIFICATION_HMAC_SECRET`, `EMAIL_VERIFICATION_TTL_SECONDS`,
   `SUBMISSIONS_VERIFY_PREFIX`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
   `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`.
-  The preview function also gets `NOTIFICATION_ENV_LABEL`. `[main.tf:SUBMISSIONS_VERIFY_PREFIX]` `[main.tf:NOTIFICATION_ENV_LABEL]`
+  The preview function also gets `NOTIFICATION_ENV_LABEL`. `SITE_BUCKET` is the
+  site bucket on `forms_api_prod` and the preview site bucket on
+  `forms_api_preview`. `[main.tf:SITE_BUCKET                          = aws_s3_bucket.site.id]` `[main.tf:SITE_BUCKET                          = aws_s3_bucket.preview.id]` `[main.tf:SUBMISSIONS_VERIFY_PREFIX]` `[main.tf:NOTIFICATION_ENV_LABEL]`
 - `FORMS_ORIGIN_ENVIRONMENT` selects the allowed request origins: `production`
   on `forms_api_prod` (apex, `www` and release hosts) and `preview` on
   `forms_api_preview` (preview hosts). `[main.tf:FORMS_ORIGIN_ENVIRONMENT]`
@@ -248,7 +249,7 @@ Compute:
   call it, through the `forms_api` origin access control, which signs each
   request. The production URL still uses `NONE`. `[main.tf:resource "aws_lambda_function_url" "forms_api_prod"]` `[main.tf:AllowPreviewCloudFrontFunctionUrl]` `[main.tf:AllowPreviewCloudFrontInvoke]`
 - `aws_lambda_function.release_api`: timeout 30 s, environment `KVS_ARN`,
-  `RELEASE_DATA_BUCKET`, `S3_BUCKET`, `CLOUDFRONT_DIST_ID`; no Function URL. `[release.tf:resource "aws_lambda_function" "release_api"]`
+  `S3_BUCKET`, `CLOUDFRONT_DIST_ID`; no Function URL. `[release.tf:resource "aws_lambda_function" "release_api"]`
 - `random_password.forms_email_verification_hmac_secret` (64 characters, shared
   by both forms functions). `[main.tf:resource "random_password" "forms_email_verification_hmac_secret"]`
 - `aws_cloudwatch_log_group.existing_lambda`: the two forms API log groups,
@@ -268,14 +269,14 @@ Identity:
   `site_redirects` store, `s3:GetObject` on `*/index.html` in the site bucket, and `cloudfront:CreateInvalidation` on the
   production distribution. `[release.tf:cloudfront-keyvaluestore:GetKey]` `[release.tf:cloudfront:CreateInvalidation]`
 - `intake_news` role policy: `lambda:InvokeFunction` on the release API,
-  `s3:ListBucket` on the site and production release-data buckets,
-  `s3:GetObject` on `*/index.html` in the site bucket,
-  `s3:GetObject` on
-  `builds/*/build/*`, `builds/*/data/*` and `com/serpapi/landing-page-search/*` in the production
-  release-data bucket, `s3:PutObject` on `*/index.html` in the site bucket and
-  on the last two release-data paths (with an explicit deny of put and delete for
-  `builds/*/build/*`), and `cloudfront:GetInvalidation` on the
-  production distribution. `[release.tf:lambda:InvokeFunction]` `[release.tf:com/serpapi/landing-page-search]` `[release.tf:actions = ["s3:PutObject"]]` `[release.tf:cloudfront:GetInvalidation]`
+  `s3:ListBucket` on the site bucket, `s3:GetObject` and `s3:PutObject` on
+  `*/index.html` in the site bucket, `s3:GetObject` and `s3:PutObject` on
+  `production/daily-search/*` in the intake workspace bucket, `s3:ListBucket`
+  on the intake workspace bucket for keys below that prefix only,
+  `cloudfront:GetInvalidation` on the production distribution,
+  `ssm:GetParameter` on the `SERPAPI_KEY`, `SEARCH_CONSOLE_CREDENTIALS` and
+  `NEWS_INFERENCE_API_KEY` parameters, and `kms:Decrypt` through Parameter
+  Store. `[release.tf:lambda:InvokeFunction]` `[release.tf:actions   = ["s3:GetObject", "s3:PutObject"]]` `[release.tf:resources = ["${data.aws_s3_bucket.intake_workspace.arn}/${local.daily_search_prefix}*"]]` `[release.tf:variable = "s3:prefix"]` `[release.tf:resources = ["${aws_s3_bucket.site.arn}/*/index.html"]]` `[release.tf:cloudfront:GetInvalidation]` `[release.tf:ssm:GetParameter]` `[release.tf:kms:ViaService]`
 
 Edge and network:
 
@@ -410,10 +411,10 @@ calls it.
   a precondition on `aws_route53_record.extra_standard` fails the plan. `[main.tf:which existing-dns.tf already manages]` `[existing-dns.tf:adopted_dns_record_keys]`
 - Sensitive inputs are exactly `sentry_auth_token` and the two email provider
   API keys. Secrets never go in `policeconduct.auto.tfvars`. `[variables.tf:sensitive]` `[policeconduct.auto.tfvars:Secrets never go here]`
-- Every bucket in `main.tf` and `release.tf` blocks all public access and
-  enforces bucket-owner object ownership. `[main.tf:BucketOwnerEnforced]` `[release.tf:BucketOwnerEnforced]`
-- The state bucket, the four forms buckets and the two release-data buckets
-  deny any request that is not over TLS. `[main.tf:DenyInsecureTransport]` `[release.tf:DenyInsecureTransport]`
+- Every bucket in `main.tf` blocks all public access and enforces
+  bucket-owner object ownership. `[main.tf:BucketOwnerEnforced]`
+- The state bucket and the four forms buckets deny any request that is not
+  over TLS. `[main.tf:DenyInsecureTransport]`
 - The forms buckets deny uploads that are not SSE-KMS or that use any key other
   than the bucket's own. `[main.tf:DenyUnencryptedObjectUploads]` `[main.tf:DenyWrongKmsKey]`
 - Production and preview forms Lambdas have separate roles; neither can reach
@@ -425,7 +426,8 @@ calls it.
   `policeconduct-forms-lambda` and `policeconduct-forms-lambda-preview`), so a
   change to either role name must be made in both roots. `[main.tf:"${var.project_name}-forms-lambda-preview"]` `[../bootstrap-recaptcha/variables.tf:variable "aws_forms_lambda_preview_role_name"]` `[../bootstrap-recaptcha/main.tf:Only the forms Lambda roles may exchange AWS credentials in this pool.]`
 - Neither forms Lambda role can delete objects; `s3:ListBucket` is granted only
-  on that environment's release-data bucket. `[main.tf:DistinguishMissingFormReleases]`
+  on that environment's site bucket, and `s3:GetObject` there only on
+  `*/release.json`. `[main.tf:DistinguishMissingFormReleases]` `[main.tf:resources = ["${aws_s3_bucket.site.arn}/*/release.json"]]` `[main.tf:resources = ["${aws_s3_bucket.preview.arn}/*/release.json"]]`
 - Each forms Lambda gets its own environment's email API key. `[main.tf:forms_email_resend_api_key_preview]`
 - `ses:SendEmail` is allowed only from the configured sender address. `[main.tf:ses:FromAddress]`
 - `sns:Publish` is granted to the forms roles only when
@@ -440,12 +442,13 @@ calls it.
   access to drafts and no write access. `[main.tf:DecryptSubmissionObjects]`
 - The site and preview bucket policies grant read access only to CloudFront,
   and only from that bucket's own distribution. Roles in the account also read these buckets
-  through their own IAM policies: `github_actions` (both buckets), and
-  `intake_news` and `release_api` (site bucket). `[main.tf:AllowCloudFrontServicePrincipalReadOnly]` `[main.tf:AllowPreviewCloudFrontServicePrincipalReadOnly]` `[main.tf:DeploymentBucketsAccess]` `[release.tf:data "aws_iam_policy_document" "release_api"]` `[release.tf:data "aws_iam_policy_document" "intake_news"]`
-- Release-data buckets are never CloudFront origins. `[release.tf:Page records and acquisition evidence are never CloudFront origins.]`
+  through their own IAM policies: `github_actions` (both buckets),
+  `intake_news` and `release_api` (site bucket), and each forms Lambda role
+  (`*/release.json` in its own environment's site bucket). `[main.tf:AllowCloudFrontServicePrincipalReadOnly]` `[main.tf:AllowPreviewCloudFrontServicePrincipalReadOnly]` `[main.tf:DeploymentBucketsAccess]` `[release.tf:data "aws_iam_policy_document" "release_api"]` `[release.tf:data "aws_iam_policy_document" "intake_news"]`
 - The release API has no Function URL; it is invoked through the Lambda API. `[release.tf:There is no Function URL.]`
-- `intake_news` may replace pages and write release data but is explicitly denied
-  writing or deleting the deploy's files in `builds/*/build/*`. `[release.tf:builds/*/build/*"]`
+- `intake_news` may replace pages in the site bucket. In the intake workspace
+  bucket it reads, writes and lists only below `production/daily-search/`,
+  where the daily search job keeps its private files. `[release.tf:daily_search_prefix = "production/daily-search/"]` `[release.tf:daily search job keeps its private files there, below one prefix.]`
 - The GitHub Actions role may be assumed only with audience
   `sts.amazonaws.com` and a subject in the configured repository. `[main.tf:GitHubActionsOidcAssumeRole]` `[main.tf:github_repo_sub]`
 - CI has no KeyValueStore data access; the store controls live-site routing.

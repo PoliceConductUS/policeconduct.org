@@ -11,7 +11,6 @@ if (
 const aws = (args) => execFileSync("aws", args, { encoding: "utf8" });
 const folder = "pr-" + PR_NUMBER;
 
-// Private commit artifacts may still be used by other previews.
 aws([
   "s3",
   "rm",

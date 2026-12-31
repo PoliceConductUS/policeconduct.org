@@ -1,19 +1,8 @@
-export function createHandler({
-  privateBucket,
-  readCurrent,
-  verifyPage,
-  invalidate,
-}) {
+export function createHandler({ readCurrent, verifyPage, invalidate }) {
   return async (event) => {
     const current = await readCurrent();
     if (event.operation === "release-snapshot") {
-      return {
-        releaseId: current,
-        artifacts: {
-          bucket: privateBucket,
-          prefix: "builds/" + current + "/build/",
-        },
-      };
+      return { releaseId: current };
     }
     if (event.operation !== "publish-page")
       throw new Error("Unknown release operation");

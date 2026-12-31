@@ -4,7 +4,9 @@ All infrastructure and commands live in policeconduct.org. The standalone
 `infrastructure/intake-workspace` stack owns the private bucket directly. It creates three dedicated operator
 roles, one for each of `dev/`, `preview/`, and `production/`. Account principals
 need explicit `sts:AssumeRole` permission to use those roles. Hosting deploy roles
-and CloudFront receive no workspace access. Outputs identify the bucket, prefixes
+and CloudFront receive no workspace access. The `policeconduct-intake-news`
+role, which `infrastructure/bootstrap-policeconduct` owns, reads and writes only
+`production/daily-search/`, where the daily search job keeps its private files. Outputs identify the bucket, prefixes
 and role ARNs.
 
 The bucket uses SSE-S3 encryption, enforced owner ownership, public-access blocks,

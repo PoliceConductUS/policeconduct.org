@@ -908,12 +908,12 @@ data "aws_iam_policy_document" "forms_lambda_permissions" {
   statement {
     sid       = "IdentifyKnownFormReleases"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.release_data["prod"].arn}/builds/*/build/release.json"]
+    resources = ["${aws_s3_bucket.site.arn}/*/release.json"]
   }
   statement {
     sid       = "DistinguishMissingFormReleases"
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.release_data["prod"].arn]
+    resources = [aws_s3_bucket.site.arn]
   }
 
   statement {
@@ -1045,12 +1045,12 @@ data "aws_iam_policy_document" "forms_lambda_preview_permissions" {
   statement {
     sid       = "IdentifyKnownFormReleases"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.release_data["preview"].arn}/builds/*/build/release.json"]
+    resources = ["${aws_s3_bucket.preview.arn}/*/release.json"]
   }
   statement {
     sid       = "DistinguishMissingFormReleases"
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.release_data["preview"].arn]
+    resources = [aws_s3_bucket.preview.arn]
   }
 
   statement {
@@ -1240,7 +1240,7 @@ resource "aws_lambda_function" "forms_api_prod" {
   environment {
     variables = {
       FORMS_API_VERSION                    = var.forms_api_version
-      RELEASE_DATA_BUCKET                  = aws_s3_bucket.release_data["prod"].id
+      SITE_BUCKET                          = aws_s3_bucket.site.id
       DRAFTS_BUCKET                        = aws_s3_bucket.forms_drafts.id
       DRAFTS_KMS_KEY_ID                    = aws_kms_key.forms_drafts.arn
       DRAFTS_PREFIX                        = "drafts/"
@@ -1288,7 +1288,7 @@ resource "aws_lambda_function" "forms_api_preview" {
   environment {
     variables = {
       FORMS_API_VERSION                    = var.forms_api_version
-      RELEASE_DATA_BUCKET                  = aws_s3_bucket.release_data["preview"].id
+      SITE_BUCKET                          = aws_s3_bucket.preview.id
       DRAFTS_BUCKET                        = aws_s3_bucket.forms_drafts_preview.id
       DRAFTS_KMS_KEY_ID                    = aws_kms_key.forms_drafts_preview.arn
       DRAFTS_PREFIX                        = "drafts/"

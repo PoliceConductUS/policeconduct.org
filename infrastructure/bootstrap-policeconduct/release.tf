@@ -1,82 +1,11 @@
-# Page records and acquisition evidence are never CloudFront origins.
-resource "aws_s3_bucket" "release_data" {
-  for_each = toset(["prod", "preview"])
-  bucket   = "${var.project_name}-${each.key}-release-${data.aws_caller_identity.current.account_id}"
-
-  tags = {
-    Environment = each.key == "prod" ? "production" : "preview"
-  }
+# The intake workspace bucket belongs to infrastructure/intake-workspace. The
+# daily search job keeps its private files there, below one prefix.
+data "aws_s3_bucket" "intake_workspace" {
+  bucket = "${var.project_name}-intake-workspace-${data.aws_caller_identity.current.account_id}"
 }
 
-resource "aws_s3_bucket_public_access_block" "release_data" {
-  for_each                = aws_s3_bucket.release_data
-  bucket                  = each.value.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_ownership_controls" "release_data" {
-  for_each = aws_s3_bucket.release_data
-  bucket   = each.value.id
-
-  rule {
-    object_ownership = "BucketOwnerEnforced"
-  }
-}
-
-resource "aws_s3_bucket_versioning" "release_data" {
-  for_each = aws_s3_bucket.release_data
-  bucket   = each.value.id
-
-  versioning_configuration {
-    status = "Enabled"
-  }
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "release_data" {
-  for_each = aws_s3_bucket.release_data
-  bucket   = each.value.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
-}
-
-# These buckets had no bucket policy before this one, so there is nothing to merge.
-data "aws_iam_policy_document" "release_data_tls_only" {
-  for_each = aws_s3_bucket.release_data
-
-  statement {
-    sid    = "DenyInsecureTransport"
-    effect = "Deny"
-
-    principals {
-      type        = "*"
-      identifiers = ["*"]
-    }
-
-    actions = ["s3:*"]
-    resources = [
-      each.value.arn,
-      "${each.value.arn}/*",
-    ]
-
-    condition {
-      test     = "Bool"
-      variable = "aws:SecureTransport"
-      values   = ["false"]
-    }
-  }
-}
-
-resource "aws_s3_bucket_policy" "release_data_tls_only" {
-  for_each = aws_s3_bucket.release_data
-  bucket   = each.value.id
-  policy   = data.aws_iam_policy_document.release_data_tls_only[each.key].json
+locals {
+  daily_search_prefix = "production/daily-search/"
 }
 
 data "archive_file" "release_api" {
@@ -134,10 +63,9 @@ resource "aws_lambda_function" "release_api" {
   timeout          = 30
   environment {
     variables = {
-      KVS_ARN             = aws_cloudfront_key_value_store.site_redirects.arn
-      RELEASE_DATA_BUCKET = aws_s3_bucket.release_data["prod"].id
-      S3_BUCKET           = aws_s3_bucket.site.id
-      CLOUDFRONT_DIST_ID  = aws_cloudfront_distribution.site.id
+      KVS_ARN            = aws_cloudfront_key_value_store.site_redirects.arn
+      S3_BUCKET          = aws_s3_bucket.site.id
+      CLOUDFRONT_DIST_ID = aws_cloudfront_distribution.site.id
     }
   }
 }
@@ -169,12 +97,17 @@ resource "aws_iam_role" "intake_news" {
 
 data "aws_iam_policy_document" "intake_news" {
   statement {
-    actions = ["s3:GetObject"]
-    resources = [
-      "${aws_s3_bucket.release_data["prod"].arn}/builds/*/build/*",
-      "${aws_s3_bucket.release_data["prod"].arn}/builds/*/data/*",
-      "${aws_s3_bucket.release_data["prod"].arn}/com/serpapi/landing-page-search/*",
-    ]
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${data.aws_s3_bucket.intake_workspace.arn}/${local.daily_search_prefix}*"]
+  }
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [data.aws_s3_bucket.intake_workspace.arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.daily_search_prefix}*"]
+    }
   }
   statement {
     actions   = ["lambda:InvokeFunction"]
@@ -182,24 +115,15 @@ data "aws_iam_policy_document" "intake_news" {
   }
   statement {
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.site.arn, aws_s3_bucket.release_data["prod"].arn]
+    resources = [aws_s3_bucket.site.arn]
   }
   statement {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.site.arn}/*/index.html"]
   }
   statement {
-    actions = ["s3:PutObject"]
-    resources = [
-      "${aws_s3_bucket.site.arn}/*/index.html",
-      "${aws_s3_bucket.release_data["prod"].arn}/builds/*/data/*",
-      "${aws_s3_bucket.release_data["prod"].arn}/com/serpapi/landing-page-search/*",
-    ]
-  }
-  statement {
-    effect    = "Deny"
-    actions   = ["s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.release_data["prod"].arn}/builds/*/build/*"]
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.site.arn}/*/index.html"]
   }
   statement {
     actions   = ["cloudfront:GetInvalidation"]
@@ -232,18 +156,13 @@ resource "aws_iam_role_policy" "intake_news" {
   policy = data.aws_iam_policy_document.intake_news.json
 }
 
-output "release_data_bucket_name" {
-  value = aws_s3_bucket.release_data["prod"].id
-}
-output "preview_release_data_bucket_name" {
-  value = aws_s3_bucket.release_data["preview"].id
-}
 output "intake_news_configuration" {
   value = {
     AWS_ROLE_ARN          = aws_iam_role.intake_news.arn
     AWS_REGION            = var.aws_region
     NEWS_RELEASE_FUNCTION = aws_lambda_function.release_api.function_name
-    NEWS_PRIVATE_BUCKET   = aws_s3_bucket.release_data["prod"].id
+    NEWS_PRIVATE_BUCKET   = data.aws_s3_bucket.intake_workspace.id
+    NEWS_PRIVATE_PREFIX   = local.daily_search_prefix
     NEWS_SITE_BUCKET      = aws_s3_bucket.site.id
     NEWS_DISTRIBUTION_ID  = aws_cloudfront_distribution.site.id
   }
