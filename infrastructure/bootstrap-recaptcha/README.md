@@ -20,11 +20,13 @@ inspect the plan against the known project and resources before applying.
 
 ## Remote state
 
-The authoritative state uses the existing protected S3 bucket
-`policeconduct-tfstate-942370948729`, key
-`bootstrap-recaptcha/terraform.tfstate`, with encryption and native S3 locking.
-Terraform 1.11 or later is required. The existing state has been migrated.
-Other checkouts must run `terraform init -reconfigure` with this configuration
+The authoritative state is in the existing protected S3 state bucket of the
+signed-in AWS account, key `bootstrap-recaptcha/terraform.tfstate`, with
+encryption and native S3 locking. No file names the bucket:
+`scripts/terraform-init.sh` reads the signed-in account and passes the bucket
+name to `terraform init`. Terraform 1.11 or later is required. The existing
+state has been migrated. Other checkouts must run
+`bash scripts/terraform-init.sh infrastructure/bootstrap-recaptcha -reconfigure`
 and verify the remote resources before planning or applying. Do not migrate a
 stale local copy over the remote state or initialize an empty replacement.
 
@@ -35,18 +37,19 @@ or recovery; never replay a plan created before either operation.
 
 ## Account binding
 
-The AWS provider accepts only account `942370948729`, which supplies the
-workload-identity federation trust. The Google project input accepts only
-`ipc-policeconduct`. These checks also apply to direct Terraform plans; changing
-shell defaults cannot silently redirect this existing stack to another account
-or project. Google credentials still require access to the configured project.
+`scripts/apply.sh` refuses an AWS caller other than the account that the
+workload identity provider in this stack's state trusts
+(`scripts/require-terraform-account.sh`). A caller in another account also
+cannot reach the state: the init script looks for the state bucket in the
+caller's own account. The Google project input accepts only
+`ipc-policeconduct`. A direct `terraform plan` skips the wrapper's account
+check. Google credentials still require access to the configured project.
 
 ## Usage
 
 ```bash
-cd infrastructure/bootstrap-recaptcha
-terraform init
-bash scripts/apply.sh
+bash scripts/terraform-init.sh infrastructure/bootstrap-recaptcha
+bash infrastructure/bootstrap-recaptcha/scripts/apply.sh
 ```
 
 If you want the full infrastructure bootstrap in the correct order across stacks, run the repo-level wrapper from the project root:

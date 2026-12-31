@@ -20,6 +20,8 @@ const webServer =
           FORMS_API_PROXY_TARGET:
             process.env.FORMS_API_PROXY_TARGET || "https://example.com",
           RECAPTCHA_SITE_KEY: process.env.RECAPTCHA_SITE_KEY || "test-site-key",
+          PUBLIC_GA_MEASUREMENT_ID:
+            process.env.PUBLIC_GA_MEASUREMENT_ID || "G-TEST000000",
         },
       };
 

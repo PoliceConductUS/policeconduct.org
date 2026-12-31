@@ -2,7 +2,7 @@
 
 ### Requirement: Staff notifications require email confirmation
 
-The system SHALL notify staff about a form submission only after the submitter confirms the email address. Neither the forms API nor the S3 bucket notification SHALL notify staff when a submission is received.
+The system SHALL send staff exactly one notice about a form submission, and only after the submitter confirms the email address. That notice SHALL be the message the forms API publishes to the submission notifications SNS topic. The submissions buckets SHALL publish no events, and the forms API SHALL send no staff email. The notice SHALL contain no submission content.
 
 #### Scenario: A submission is received
 
@@ -12,20 +12,18 @@ The system SHALL notify staff about a form submission only after the submitter c
 - **AND** no `forms.notify.*` log line is written
 - **AND** no notification receipt record is stored under `notifications/`
 
-#### Scenario: A submission object is stored in the bucket
+#### Scenario: An object is stored in a submissions bucket
 
-- **WHEN** an object is written under `submissions/<date>/`
+- **WHEN** an object is written under any prefix of a submissions bucket, including `submissions/<date>/` and `submissions/status/`
 - **THEN** the bucket publishes no event to the submission notifications topic
-- **AND** only objects written under `submissions/status/` publish an event
 
 #### Scenario: The submitter confirms the email address
 
 - **WHEN** the `in_review` status and then the used verification record are stored
-- **THEN** the forms API publishes one message to the topic when `SUBMISSION_NOTIFICATIONS_TOPIC_ARN` is set
-- **AND** it sends one staff email when `SUBMISSION_NOTIFICATION_RECIPIENTS` is set
-- **AND** neither message contains submission content; each names the form, the submission ID, the bucket and the submission object key
+- **THEN** the forms API publishes exactly one message to the topic named by `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`
+- **AND** the forms API sends no staff email; its only request to the email provider is the submitter's confirmation email
+- **AND** the message contains no submission content; it names the form, the submission ID, the bucket and the submission object key
 - **AND** a notification receipt record is stored at `notifications/<date>/<submissionId>-verified.json`
-- **AND** the S3 event for the status object also reaches the topic, so staff can receive more than one notice
 
 #### Scenario: The status write fails during confirmation
 
@@ -38,13 +36,14 @@ The system SHALL notify staff about a form submission only after the submitter c
 
 - **WHEN** the `in_review` status is stored and storing the used verification record fails
 - **THEN** the confirmation request fails and the forms API does not notify staff
-- **AND** the S3 event for the status object reaches the topic
 - **AND** a second request with the same link, before the link expires, stores the status again, stores the used verification record and notifies staff as in "The submitter confirms the email address"
 
-#### Scenario: No staff notice is delivered
+#### Scenario: The publish fails or no topic is configured
 
-- **WHEN** neither the SNS message nor the staff email is sent
-- **THEN** a `forms.notify.nobody_told` line is logged at error level
+- **WHEN** the SNS publish fails, or `SUBMISSION_NOTIFICATIONS_TOPIC_ARN` is not set
+- **THEN** a `forms.notify.publish_failed` line (failed publish) or a `forms.notify.topic_not_configured` line (no topic) is logged at error level
+- **AND** a CloudWatch alarm reads each of those lines
+- **AND** the notification receipt record is still stored, with `snsPublished` false
 - **AND** the confirmation still succeeds for the submitter
 
 #### Scenario: An event other than verified is supplied

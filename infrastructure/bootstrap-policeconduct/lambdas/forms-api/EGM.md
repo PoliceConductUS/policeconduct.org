@@ -37,8 +37,7 @@ that the user-facing messages in `index.mjs` contain.
   `hashVerificationSecret`, `verificationLinkExpiredMessage`,
   `verificationLinkFailureMessage`, `notificationReceiptKey`,
   `notifySubmissionEvent`, `publishSubmissionNotification`,
-  `sendSubmissionNotificationEmail`, `sendVerificationEmail`,
-  `submissionNotificationBody`, `submissionNotificationRecipients`,
+  `sendVerificationEmail`, `submissionNotificationBody`, `sanitizeAssessment`,
   `submissionNotificationSubject`, `submitForm`, `verificationConfig`,
   `writeNotificationReceipt`. `[index.mjs:export const __testables]`
 
@@ -208,37 +207,35 @@ pending`). `[index.mjs:async function getSubmissionStatus]` `[index.mjs:function
 
 ### Environment variables
 
-| Variable                               | Default                                         | Behaviour when missing or invalid                                      |
-| -------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
-| `DRAFTS_BUCKET`                        | none                                            | 500 from draft routes; draft marking is skipped                        |
-| `DRAFTS_KMS_KEY_ID`                    | none                                            | 500 from `saveDraft`; draft marking is skipped                         |
-| `DRAFTS_PREFIX`                        | `drafts/`                                       | default applies only when unset                                        |
-| `MAX_DRAFT_BYTES`                      | `1048576`                                       | a non-numeric value disables the size limit                            |
-| `DRAFT_ACTIVE_WINDOW_MS`               | `3600000`                                       | a non-numeric value disables the staleness check                       |
-| `SUBMISSIONS_BUCKET`                   | none                                            | 500 from submit, verify and resend; status reads return `pending`      |
-| `SUBMISSIONS_KMS_KEY_ID`               | none                                            | 500 from submit, verify and resend                                     |
-| `SUBMISSIONS_PREFIX`                   | `submissions/`                                  | default applies only when unset                                        |
-| `SUBMISSIONS_VERIFY_PREFIX`            | `<SUBMISSIONS_PREFIX>verify/`                   | default applies only when unset                                        |
-| `RELEASE_DATA_BUCKET`                  | none                                            | 500 `Missing RELEASE_DATA_BUCKET`                                      |
-| `FORMS_API_VERSION`                    | none                                            | 500 `Missing FORMS_API_VERSION`                                        |
-| `RECAPTCHA_PROJECT_ID`                 | none                                            | thrown (500), reported to Sentry                                       |
-| `RECAPTCHA_SITE_KEY`                   | none                                            | thrown (500), reported to Sentry                                       |
-| `RECAPTCHA_MIN_SCORE`                  | `0.5` (unset or empty)                          | parsed with `Number`; a non-numeric value is thrown (500)              |
-| `RECAPTCHA_SERVICE_ACCOUNT_EMAIL`      | none                                            | thrown (500)                                                           |
-| `RECAPTCHA_WIF_PROVIDER_RESOURCE_NAME` | none                                            | thrown (500)                                                           |
-| `RECAPTCHA_WIF_AUDIENCE`               | none                                            | thrown (500); must end with the provider resource name                 |
-| `EMAIL_VERIFICATION_FROM_ADDRESS`      | none                                            | `verificationConfig` throws                                            |
-| `RESEND_API_KEY`                       | none                                            | `verificationConfig` throws; staff email reports `email_misconfigured` |
-| `EMAIL_VERIFICATION_HMAC_SECRET`       | none                                            | `verificationConfig` throws                                            |
-| `EMAIL_VERIFICATION_TTL_SECONDS`       | `900`                                           | non-numeric, zero or negative falls back to 900 seconds                |
-| `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`   | empty                                           | no SNS publish; result `topic_not_configured`                          |
-| `SUBMISSION_NOTIFICATION_RECIPIENTS`   | empty                                           | comma-separated list; empty gives `recipients_not_configured`          |
-| `SUBMISSION_NOTIFICATION_FROM_ADDRESS` | falls back to `EMAIL_VERIFICATION_FROM_ADDRESS` | blank after fallback gives `email_misconfigured`                       |
-| `NOTIFICATION_ENV_LABEL`               | empty                                           | non-blank prefixes the staff subject with `[LABEL]`                    |
-| `NOTIFICATION_RECEIPTS_PREFIX`         | `notifications/`                                | read once at module load                                               |
-| `SENTRY_DSN`                           | empty                                           | blank disables Sentry entirely                                         |
-| `SENTRY_ENVIRONMENT`                   | empty                                           | also selects message wording and the email subject prefix              |
-| `SENTRY_RELEASE`                       | empty                                           | passed to Sentry only                                                  |
+| Variable                               | Default                       | Behaviour when missing or invalid                                 |
+| -------------------------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `DRAFTS_BUCKET`                        | none                          | 500 from draft routes; draft marking is skipped                   |
+| `DRAFTS_KMS_KEY_ID`                    | none                          | 500 from `saveDraft`; draft marking is skipped                    |
+| `DRAFTS_PREFIX`                        | `drafts/`                     | default applies only when unset                                   |
+| `MAX_DRAFT_BYTES`                      | `1048576`                     | a non-numeric value disables the size limit                       |
+| `DRAFT_ACTIVE_WINDOW_MS`               | `3600000`                     | a non-numeric value disables the staleness check                  |
+| `SUBMISSIONS_BUCKET`                   | none                          | 500 from submit, verify and resend; status reads return `pending` |
+| `SUBMISSIONS_KMS_KEY_ID`               | none                          | 500 from submit, verify and resend                                |
+| `SUBMISSIONS_PREFIX`                   | `submissions/`                | default applies only when unset                                   |
+| `SUBMISSIONS_VERIFY_PREFIX`            | `<SUBMISSIONS_PREFIX>verify/` | default applies only when unset                                   |
+| `RELEASE_DATA_BUCKET`                  | none                          | 500 `Missing RELEASE_DATA_BUCKET`                                 |
+| `FORMS_API_VERSION`                    | none                          | 500 `Missing FORMS_API_VERSION`                                   |
+| `RECAPTCHA_PROJECT_ID`                 | none                          | thrown (500), reported to Sentry                                  |
+| `RECAPTCHA_SITE_KEY`                   | none                          | thrown (500), reported to Sentry                                  |
+| `RECAPTCHA_MIN_SCORE`                  | `0.5` (unset or empty)        | parsed with `Number`; a non-numeric value is thrown (500)         |
+| `RECAPTCHA_SERVICE_ACCOUNT_EMAIL`      | none                          | thrown (500)                                                      |
+| `RECAPTCHA_WIF_PROVIDER_RESOURCE_NAME` | none                          | thrown (500)                                                      |
+| `RECAPTCHA_WIF_AUDIENCE`               | none                          | thrown (500); must end with the provider resource name            |
+| `EMAIL_VERIFICATION_FROM_ADDRESS`      | none                          | `verificationConfig` throws                                       |
+| `RESEND_API_KEY`                       | none                          | `verificationConfig` throws                                       |
+| `EMAIL_VERIFICATION_HMAC_SECRET`       | none                          | `verificationConfig` throws                                       |
+| `EMAIL_VERIFICATION_TTL_SECONDS`       | `900`                         | non-numeric, zero or negative falls back to 900 seconds           |
+| `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`   | empty                         | no SNS publish; error log and result `topic_not_configured`       |
+| `NOTIFICATION_ENV_LABEL`               | empty                         | non-blank prefixes the staff subject with `[LABEL]`               |
+| `NOTIFICATION_RECEIPTS_PREFIX`         | `notifications/`              | read once at module load                                          |
+| `SENTRY_DSN`                           | empty                         | blank disables Sentry entirely                                    |
+| `SENTRY_ENVIRONMENT`                   | empty                         | also selects message wording and the email subject prefix         |
+| `SENTRY_RELEASE`                       | empty                         | passed to Sentry only                                             |
 
 Citations for the table, one per variable: `[index.mjs:process.env.DRAFTS_BUCKET]`
 `[index.mjs:process.env.DRAFTS_KMS_KEY_ID]` `[index.mjs:process.env.DRAFTS_PREFIX]`
@@ -260,8 +257,6 @@ Citations for the table, one per variable: `[index.mjs:process.env.DRAFTS_BUCKET
 `[index.mjs:Missing EMAIL_VERIFICATION_HMAC_SECRET]`
 `[index.mjs:process.env.EMAIL_VERIFICATION_TTL_SECONDS]`
 `[index.mjs:process.env.SUBMISSION_NOTIFICATIONS_TOPIC_ARN]`
-`[index.mjs:process.env.SUBMISSION_NOTIFICATION_RECIPIENTS]`
-`[index.mjs:process.env.SUBMISSION_NOTIFICATION_FROM_ADDRESS]`
 `[index.mjs:process.env.NOTIFICATION_ENV_LABEL]`
 `[index.mjs:process.env.NOTIFICATION_RECEIPTS_PREFIX]`
 `[index.mjs:process.env.SENTRY_DSN]` `[index.mjs:process.env.SENTRY_ENVIRONMENT]`
@@ -306,8 +301,7 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   `SUBMISSIONS_BUCKET` (the date is `unknown-date` when no timestamp is given),
   with fields
   `submissionId`, `formName`, `eventType`, `occurredAt`, `submissionKey`,
-  `statutoryClock`, `snsPublished`, `snsReason`, `emailSent`, `emailId`,
-  `emailReason`, `recipients`. `[index.mjs:function notificationReceiptKey]` `[index.mjs:submissionKey: key]` `[index.mjs:bucket: config.bucket]`
+  `statutoryClock`, `snsPublished`, `snsReason`. `[index.mjs:function notificationReceiptKey]` `[index.mjs:submissionKey: key]` `[index.mjs:bucket: config.bucket]`
 - Release marker read (not written): `builds/<releaseId>/build/release.json` in
   `RELEASE_DATA_BUCKET`. `[index.mjs:builds/${releaseId}/build/release.json]`
 
@@ -362,9 +356,9 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
 - Order on verify: status object, verification record, staff notification,
   success log, response. `[index.mjs:Notify staff after the verified record and review status are persisted]`
 - Staff are notified only for the `verified` event. `[index.mjs:if (eventType !== "verified") return;]`
-- Staff notification order is fixed and every step is non-fatal: SNS publish,
-  staff email, the `forms.notify.nobody_told` check, then the receipt. A receipt
-  is written even when both transports failed. `[index.mjs:async function notifySubmissionEvent]` `[index.mjs:const receipt = await writeNotificationReceipt]`
+- Staff get one notice per confirmed submission: the SNS message. The order is
+  fixed and every step is non-fatal: SNS publish, then the receipt. A receipt
+  is written even when the publish failed or no topic is configured. `[index.mjs:async function notifySubmissionEvent]` `[index.mjs:const receipt = await writeNotificationReceipt]`
 - Notifications carry no submission content: only event type, form name,
   submission id, timestamp, bucket and key. `[index.mjs:This notification intentionally contains no submission content.]`
 - The key in the staff notification and in the receipt's `submissionKey` field
@@ -381,8 +375,7 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   this when either prefix is overridden. `[index.mjs:The receipt prefix sits BESIDE]` `[index.mjs:process.env.NOTIFICATION_RECEIPTS_PREFIX ?? "notifications/"]`
 - Every S3 write uses SSE-KMS with an explicit key id and
   `application/json`. `[index.mjs:ServerSideEncryption: "aws:kms"]`
-- Submitter email addresses are not logged; only the email domain is. Staff
-  recipient addresses are not logged; only their count is. `[index.mjs:function emailDomain]` `[index.mjs:recipientCount]`
+- Submitter email addresses are not logged; only the email domain is. `[index.mjs:function emailDomain]`
 - `getSubmissionStatus` returns an error status only for an id that is not one
   safe key segment; read failures fall back to `pending`. `[index.mjs:forms.status.pending_fallback]`
 - `releaseId`, `draftId` and the `/status/` path segment must each be one safe
@@ -402,9 +395,8 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   a text message and string attributes `eventType`, `formName` and
   `statutoryClock`. `[index.mjs:new PublishCommand]` `[index.mjs:MessageAttributes]`
 - Outbound HTTPS to the email provider: `POST https://api.resend.com/emails`
-  with a bearer token, for the submitter confirmation email (tags `formName`,
-  `submissionId`, `replacement`, `environment`) and for the staff notification
-  email (tags `kind`, `eventType`, `formName`). `[index.mjs:https://api.resend.com/emails]` `[index.mjs:submission_notification]`
+  with a bearer token, for the submitter confirmation email only (tags
+  `formName`, `submissionId`, `replacement`, `environment`). `[index.mjs:https://api.resend.com/emails]`
 - Outbound calls to Google: reCAPTCHA Enterprise `createAssessment`, plus the
   token exchange that the workload-identity credential performs against Google
   STS and IAM Credentials. `[index.mjs:createAssessment]` `[index.mjs:https://sts.googleapis.com/v1/token]`
@@ -413,18 +405,15 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   every invocation when enabled. Capture `operation` values:
   `get_submission_status`, `resend_verification_email`, `mark_draft_submitted`,
   `prepare_verification_email`, `send_verification_email`,
-  `publish_submission_notification`, `send_submission_notification_email`,
-  `write_notification_receipt`. `[index.mjs:Sentry.init]` `[index.mjs:Sentry.flush(2000)]` `[index.mjs:area: "forms_api"]`
+  `publish_submission_notification`, `write_notification_receipt`. `[index.mjs:Sentry.init]` `[index.mjs:Sentry.flush(2000)]` `[index.mjs:area: "forms_api"]`
 - Structured single-line JSON logs (field `msg`). CloudWatch metric filters and
   alarms in `../../main.tf` match these names, per environment, so renaming any
   of them is a contract change: `forms.submit.verification_email_failed`,
   `forms.submit.verification_email_not_sent`, and the error-level staff
-  notification lines `forms.notify.nobody_told`, `forms.notify.publish_failed`,
-  `forms.notify.email_failed`, `forms.notify.email_misconfigured` and
-  `forms.notify.receipt_failed`. No filter or alarm matches the other names,
-  including the warn-level `forms.notify.topic_not_configured` and
-  `forms.notify.recipients_not_configured`. A test checks that the alarmed
-  `forms.notify.*` names are exactly the ones logged at error level. `[../../main.tf:forms.submit.verification_email_failed]` `[../../main.tf:forms.submit.verification_email_not_sent]` `[../../main.tf:{ $.msg = \"forms.notify.${each.key}\" }]` `[../../main.tf:did not tell anyone about a confirmed submission]` `[index.test.mjs:every error-level forms.notify line has a CloudWatch alarm]`
+  notification lines `forms.notify.publish_failed`,
+  `forms.notify.topic_not_configured` and `forms.notify.receipt_failed`. No
+  filter or alarm matches the other names. A test checks that the alarmed
+  `forms.notify.*` names are exactly the ones logged at error level. `[../../main.tf:forms.submit.verification_email_failed]` `[../../main.tf:forms.submit.verification_email_not_sent]` `[../../main.tf:{ $.msg = \"forms.notify.${each.key}\" }]` `[../../main.tf:has no SNS topic for submission notifications]` `[index.test.mjs:every error-level forms.notify line has a CloudWatch alarm]`
 - Log names:
   - Request: `forms.request.received`, `forms.request.origin_rejected`,
     `forms.request.error`. `[index.mjs:forms.request.received]` `[index.mjs:forms.request.error]`
@@ -446,10 +435,7 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
     `forms.verify.resend_failed`, `forms.status.pending_fallback`. `[index.mjs:forms.verify.resend_sent]` `[index.mjs:forms.verify.resend_failed]`
   - Staff notification: `forms.notify.topic_not_configured`,
     `forms.notify.published`, `forms.notify.publish_failed`,
-    `forms.notify.recipients_not_configured`,
-    `forms.notify.email_misconfigured`, `forms.notify.email_sent`,
-    `forms.notify.email_failed`, `forms.notify.receipt_failed`,
-    `forms.notify.nobody_told`. `[index.mjs:forms.notify.nobody_told]` `[index.mjs:forms.notify.receipt_failed]`
+    `forms.notify.receipt_failed`. `[index.mjs:forms.notify.topic_not_configured]` `[index.mjs:forms.notify.receipt_failed]`
 - Stored and logged personal data: the submission object stores the submitter's
   source IP and user agent with the payload; `forms.submit.request` logs source
   IP, user agent and up to 50 `data` field names (not values); error logs
@@ -464,11 +450,10 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   `resend_verification_email` captures), so their other request fields are
   `null`. The `formName` that the `mark_draft_submitted` and
   `send_verification_email` captures put in their request context is dropped;
-  only `publish_submission_notification`,
-  `send_submission_notification_email` and `prepare_verification_email` carry
+  only `publish_submission_notification` and `prepare_verification_email` carry
   `formName` in `extra`. `[index.mjs:function baseLogContext]` `[index.mjs:function sentryRequestContext]` `[index.mjs:baseLogContext(event, requestId),]`
-- The verification record stores the submitter's normalised email address, and
-  the notification receipt stores the staff recipient addresses. `[index.mjs:email: verificationEmail]` `[index.mjs:recipients: email?.recipients ?? []]`
+- The verification record stores the submitter's normalised email address. The
+  notification receipt stores no email address. `[index.mjs:email: verificationEmail]` `[index.mjs:snsReason: sns?.reason ?? null]`
 - Randomness: `createId()` for submission and verification ids,
   `crypto.randomUUID()` for default draft ids and fallback request ids,
   `crypto.randomBytes(24)` for link secrets. `[index.mjs:crypto.randomBytes(24)]`

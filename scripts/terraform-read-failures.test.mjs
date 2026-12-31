@@ -86,7 +86,7 @@ for (const [name, overrides, allowed] of [
   ["state pull fails after output", { STATE_EXIT: "1" }, false],
   ["malformed state", { STATE: "bad json" }, false],
   ["no account evidence", { STATE: '{"resources":[]}' }, false],
-  ["different account", { CALLER: "999999999999" }, false],
+  ["different account", { CALLER: "000000000000" }, false],
 ]) {
   test(`account guard: ${name}`, (t) => {
     const result = run(t, "scripts/require-terraform-account.sh", overrides);
@@ -122,7 +122,7 @@ for (const [name, state, allowed] of [
   ],
   [
     "workload identity provider trusts another account",
-    recaptchaState([{ account_id: "999999999999" }]),
+    recaptchaState([{ account_id: "000000000000" }]),
     false,
   ],
   ["workload identity provider has no AWS block", recaptchaState(null), false],
@@ -143,7 +143,7 @@ for (const [name, state, allowed] of [
   [
     "managed ARN and workload identity provider disagree",
     recaptchaState(
-      [{ account_id: "999999999999" }],
+      [{ account_id: "000000000000" }],
       [
         {
           mode: "managed",
@@ -175,7 +175,7 @@ test("reCAPTCHA wrapper stops before apply when the caller is not the trusted ac
   const result = run(
     t,
     recaptchaWrapper,
-    { STATE: recaptchaState([{ account_id: "999999999999" }]) },
+    { STATE: recaptchaState([{ account_id: "000000000000" }]) },
     ["-auto-approve"],
   );
   assert.equal(result.status, 1, result.stderr);
@@ -226,7 +226,7 @@ test("CloudFront successful absence remains empty", (t) => {
 
 for (const [name, overrides] of [
   ["identity read failure", { IDENTITY_EXIT: "1" }],
-  ["account mismatch", { CALLER: "999999999999" }],
+  ["account mismatch", { CALLER: "000000000000" }],
   ["state read failure", { STATE_EXIT: "1" }],
 ]) {
   test(`Iceconduct wrapper stops before apply: ${name}`, (t) => {
@@ -321,7 +321,11 @@ function runPoliceconductWrapper(t, { env = {}, dotenv = "" } = {}) {
   mkdirSync(scripts);
   mkdirSync(wrapperDir, { recursive: true });
   mkdirSync(join(dir, "infrastructure", "submission-notifications"));
-  for (const name of ["require-terraform-state.sh", "terraform-outputs.mjs"]) {
+  for (const name of [
+    "require-terraform-state.sh",
+    "terraform-init.sh",
+    "terraform-outputs.mjs",
+  ]) {
     cpSync(join("scripts", name), join(scripts, name));
   }
   const wrapper = join(wrapperDir, "apply.sh");
@@ -331,6 +335,11 @@ function runPoliceconductWrapper(t, { env = {}, dotenv = "" } = {}) {
     'console.log(`AUDIT_REACHED topic=${process.env.TF_VAR_submission_notifications_topic_arn ?? ""}`);\nprocess.exit(42);\n',
   );
   writeFileSync(join(dir, ".env"), dotenv);
+  writeFileSync(
+    join(bin, "aws"),
+    "#!/usr/bin/env bash\nprintf '%s' 123456789012\n",
+    { mode: 0o755 },
+  );
   writeFileSync(
     join(bin, "terraform"),
     `#!/usr/bin/env bash

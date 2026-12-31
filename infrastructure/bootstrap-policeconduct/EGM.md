@@ -61,10 +61,11 @@ reads this root's outputs by the name `bootstrap-policeconduct`.
   the same default tags; `aws.existing_logs` in `us-east-1` without default
   tags; `github` with `owner = var.github_org`. `[providers.tf:us_east_1]` `[logs.tf:existing_logs]` `[providers.tf:owner = var.github_org]`
 - Seventeen more `aws` provider aliases named `security_<region>`, one per
-  region, each restricted with `allowed_account_ids`. `[account-security.tf.json:security_us_east_1]`
+  region. `[account-security.tf.json:security_us_east_1]`
 - Backend: S3, key `bootstrap-policeconduct/terraform.tfstate`, region
-  `us-east-1`, encrypted, S3 lockfile locking, restricted to one account. The
-  bucket name embeds that account's ID. `[backend.tf:use_lockfile]` `[backend.tf:allowed_account_ids]`
+  `us-east-1`, encrypted, S3 lockfile locking. The block names no bucket;
+  `scripts/terraform-init.sh` in the repository root passes the state bucket of
+  the signed-in AWS account at init. `[backend.tf:use_lockfile]` `[backend.tf:bash scripts/terraform-init.sh infrastructure/bootstrap-policeconduct]`
 
 ### Input variables (`variables.tf`)
 
@@ -78,9 +79,6 @@ Naming and identity:
   `policeconduct.org`): repository trusted by the OIDC role and targeted by the
   GitHub provider resources. `[variables.tf:variable "github_org"]` `[variables.tf:variable "github_repo"]`
 - `role_name` (string, default `policeconduct-github-actions`). `[variables.tf:variable "role_name"]`
-- `existing_oidc_provider_arn` (string, default null): reuse an existing GitHub
-  OIDC provider; null creates one. `[variables.tf:variable "existing_oidc_provider_arn"]`
-- `github_oidc_thumbprints` (list(string), default one SHA-1 thumbprint). `[variables.tf:variable "github_oidc_thumbprints"]`
 
 Buckets (each name defaults to null, which derives
 `<project_name>-<purpose>-<account id>`; each `*_force_destroy` defaults to
@@ -118,8 +116,6 @@ Forms API:
 - `submission_notifications_topic_arn` (string, default empty): ARN of the
   topic owned by the separate `infrastructure/submission-notifications` stack;
   empty means no publish grant. `[variables.tf:variable "submission_notifications_topic_arn"]`
-- `submission_notification_email_endpoints` (list(string), default `[]`): staff
-  recipients passed to the Lambdas. `[variables.tf:variable "submission_notification_email_endpoints"]`
 
 reCAPTCHA (the first five are required, with no default):
 
@@ -161,8 +157,7 @@ Analytics and error reporting (all string, default null):
 - `sentry_auth_token` (sensitive). `[variables.tf:variable "sentry_auth_token"]`
 
 `policeconduct.auto.tfvars` sets non-secret values for many of these on every
-plan, including the tags, the OIDC provider ARN to reuse, the alert and
-submission-notification recipients, and three `extra_dns_records` entries (apex
+plan, including the tags, the OIDC provider ARN to reuse, the alert recipients, and three `extra_dns_records` entries (apex
 MX, apex TXT, and a `77169755` CNAME to `google.com.`). It holds no secrets. `[policeconduct.auto.tfvars:Secrets never go here]` `[policeconduct.auto.tfvars:name    = "77169755.policeconduct.org."]`
 
 ### Outputs
@@ -243,7 +238,7 @@ Compute:
   `EMAIL_VERIFICATION_FROM_ADDRESS`, `RESEND_API_KEY`,
   `EMAIL_VERIFICATION_HMAC_SECRET`, `EMAIL_VERIFICATION_TTL_SECONDS`,
   `SUBMISSIONS_VERIFY_PREFIX`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
-  `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`, `SUBMISSION_NOTIFICATION_RECIPIENTS`.
+  `SUBMISSION_NOTIFICATIONS_TOPIC_ARN`.
   The preview function also gets `NOTIFICATION_ENV_LABEL`. `[main.tf:SUBMISSIONS_VERIFY_PREFIX]` `[main.tf:NOTIFICATION_ENV_LABEL]`
 - `FORMS_ORIGIN_ENVIRONMENT` selects the allowed request origins: `production`
   on `forms_api_prod` (apex, `www` and release hosts) and `preview` on
@@ -264,8 +259,6 @@ Identity:
 - `aws_iam_role` and inline `aws_iam_role_policy`: `forms_lambda`,
   `forms_lambda_preview`, `forms_readonly`, `github_actions`, `release_api`,
   `intake_news`; plus `aws_iam_role_policy_attachment.release_api_logs`. `[main.tf:resource "aws_iam_role" "forms_lambda_preview"]` `[main.tf:resource "aws_iam_role" "github_actions"]` `[release.tf:resource "aws_iam_role" "intake_news"]` `[release.tf:release_api_logs]`
-- `aws_iam_openid_connect_provider.github` (only when no existing provider ARN
-  is supplied). `[main.tf:resource "aws_iam_openid_connect_provider" "github"]`
 - `github_actions` policy statements: `S3CreateBucket`, `StateBucketAccess`,
   `DeploymentBucketsAccess`, `CloudFrontAccess`, `AcmAccess`, `Route53Access`,
   `WafReadAccess`. `[main.tf:WafReadAccess]`
@@ -345,22 +338,19 @@ Monitoring:
 - `aws_cloudwatch_log_metric_filter`, for prod and preview each, matching the
   Forms API log messages `forms.submit.verification_email_failed` and
   `forms.submit.verification_email_not_sent`, and (`_notify_failed`) the
-  error-level staff notification messages `forms.notify.nobody_told`,
-  `forms.notify.publish_failed`, `forms.notify.email_failed`,
-  `forms.notify.email_misconfigured` and `forms.notify.receipt_failed`. Every
+  error-level staff notification messages `forms.notify.publish_failed`,
+  `forms.notify.topic_not_configured` and `forms.notify.receipt_failed`. Every
   one of these filters and alarms uses the function's `/aws/lambda/` log group,
   the `<project_name>/FormsApi` namespace, a 300-second `Sum` of at least 1,
   missing data as not breaching, and `local.effective_alarm_actions` for alarm
-  and OK. The warn-level `forms.notify.topic_not_configured` and
-  `forms.notify.recipients_not_configured` have no alarm; when they leave
-  nobody told, `forms.notify.nobody_told` is logged. `[main.tf:forms.submit.verification_email_failed]` `[main.tf:forms.submit.verification_email_not_sent]` `[main.tf:forms_notify_failure_alarms = {]` `[main.tf:local.effective_alarm_actions]`
+  and OK. `[main.tf:forms.submit.verification_email_failed]` `[main.tf:forms.submit.verification_email_not_sent]` `[main.tf:forms_notify_failure_alarms = {]` `[main.tf:local.effective_alarm_actions]`
 
 GitHub:
 
 - `github_repository_environment.environments` (`production`, `preview`). `[main.tf:resource "github_repository_environment" "environments"]`
 - `github_actions_environment_variable.environment_variables`: `AWS_ROLE_ARN`,
   `S3_BUCKET`, `CLOUDFRONT_DIST_ID`, `FORMS_API_URL`, and when their inputs are
-  set `GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`,
+  set `PUBLIC_GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_ENVIRONMENT`,
   `RECAPTCHA_SITE_KEY`, and for production only `SENTRY_ORG` and
   `SENTRY_PROJECT`. `[main.tf:github_environment_variable_bindings]` `[main.tf:PUBLIC_SENTRY_ENVIRONMENT]`
 - `github_actions_environment_secret.sentry_auth_token` (production only, when
@@ -407,10 +397,10 @@ calls it.
 ## Invariants
 
 - The AWS provider version is pinned exactly; the lockfile must agree. `[versions.tf:= 6.73.0]`
-- State lives only in the S3 backend, in one allowed account, with lockfile
-  locking. `[backend.tf:allowed_account_ids]`
-- Every security-region provider is restricted to one account, so a plan with
-  credentials for another account fails. `[account-security.tf.json:allowed_account_ids]`
+- State lives only in the S3 backend, with lockfile locking. `[backend.tf:use_lockfile]`
+- The GitHub OIDC provider is not managed here; the role trust policies use
+  the provider the account already has, found by its URL. `[main.tf:data "aws_iam_openid_connect_provider" "github"]`
+- Inspector is enabled for the signed-in account only. `[account-security.tf.json:data.aws_caller_identity.current.account_id]`
 - The five required reCAPTCHA variables reject blank values, and
   `recaptcha_site_key` rejects placeholder values. `[variables.tf:recaptcha_site_key must be an actual key value, not a placeholder.]`
 - `www_record_mode` and `price_class` accept only their listed values. `[variables.tf:www_record_mode must be one of: alias, cname, none.]` `[variables.tf:price_class must be one of]`

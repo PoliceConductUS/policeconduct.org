@@ -6,7 +6,7 @@ This repo uses five Terraform entrypoints, each with its own state:
 2. `infrastructure/bootstrap-iceconduct` (independent iceconduct.org redirect infra)
 3. `infrastructure/bootstrap-recaptcha` (independent Google reCAPTCHA Enterprise infra)
 4. `infrastructure/intake-workspace` (private intake workspace bucket and its operator roles)
-5. `infrastructure/submission-notifications` (staff notification topic and the S3 event notifications on the submissions buckets)
+5. `infrastructure/submission-notifications` (staff notification topic and its email subscriptions)
 
 `scripts/bootstrap-all.sh` applies only the first and third. Apply the others from their own folders as their READMEs describe. Apply `infrastructure/submission-notifications` before `infrastructure/bootstrap-policeconduct`: its `scripts/apply.sh` reads the topic ARN from that stack's output and refuses to apply without it.
 
@@ -75,7 +75,7 @@ terraform -chdir=infrastructure/bootstrap-policeconduct output route53_name_serv
 9. Bootstrap also creates GitHub environments and environment variables for workflows:
    `production` (`AWS_ROLE_ARN`, `S3_BUCKET`, `CLOUDFRONT_DIST_ID`) and
    `preview` (`AWS_ROLE_ARN`, `S3_BUCKET`, `CLOUDFRONT_DIST_ID`).
-   If GA IDs are set in `policeconduct.auto.tfvars`, it also writes `GA_MEASUREMENT_ID` per environment.
+   If GA IDs are set in `policeconduct.auto.tfvars`, it also writes `PUBLIC_GA_MEASUREMENT_ID` per environment.
    If Sentry DSNs are set in `policeconduct.auto.tfvars`, it also writes `PUBLIC_SENTRY_DSN` and `PUBLIC_SENTRY_ENVIRONMENT` per environment.
    If `sentry_org`/`sentry_project` are set, workflows can upload source maps to Sentry.
    If `sentry_auth_token` is set in bootstrap inputs, bootstrap also writes `SENTRY_AUTH_TOKEN` as a GitHub environment secret for `production` only.

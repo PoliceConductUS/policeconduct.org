@@ -119,7 +119,7 @@ test("an uninitialized stack directory is named as the cause", (t) => {
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /refusing apply/);
   assert.match(result.stderr, /has not been initialized/);
-  assert.ok(result.stderr.includes(`terraform -chdir="${dir}" init`));
+  assert.ok(result.stderr.includes(`bash scripts/terraform-init.sh "${dir}"`));
 
   mkdirSync(join(dir, ".terraform"));
   writeFileSync(join(dir, ".terraform", "terraform.tfstate"), "{}");

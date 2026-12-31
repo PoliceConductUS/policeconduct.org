@@ -15,9 +15,7 @@ data "external" "resend_domain" {
 }
 
 locals {
-  provided_oidc_provider_arn            = var.existing_oidc_provider_arn == null || trimspace(var.existing_oidc_provider_arn) == "" ? null : trimspace(var.existing_oidc_provider_arn)
-  create_oidc_provider                  = local.provided_oidc_provider_arn == null
-  oidc_provider_arn                     = local.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : local.provided_oidc_provider_arn
+  oidc_provider_arn                     = data.aws_iam_openid_connect_provider.github.arn
   state_bucket_name                     = var.state_bucket_name == null || trimspace(var.state_bucket_name) == "" ? "${var.project_name}-tfstate-${data.aws_caller_identity.current.account_id}" : trimspace(var.state_bucket_name)
   site_bucket_name                      = var.bucket_name == null || trimspace(var.bucket_name) == "" ? "${var.project_name}-site-${data.aws_caller_identity.current.account_id}" : trimspace(var.bucket_name)
   preview_bucket_name                   = var.preview_bucket_name == null || trimspace(var.preview_bucket_name) == "" ? "${var.project_name}-preview-${data.aws_caller_identity.current.account_id}" : trimspace(var.preview_bucket_name)
@@ -97,13 +95,9 @@ locals {
     if trimspace(endpoint) != ""
   ])
   # Submission notifications (INS-35) live in their OWN stack —
-  # infrastructure/submission-notifications — which owns the topic and the S3
-  # event notifications. This stack only has to know the topic ARN so the forms
+  # infrastructure/submission-notifications — which owns the topic and its
+  # email subscriptions. This stack only has to know the topic ARN so the forms
   # API can publish to it; it neither creates nor owns the topic.
-  normalized_submission_notification_emails = distinct([
-    for endpoint in var.submission_notification_email_endpoints : trimspace(endpoint)
-    if trimspace(endpoint) != ""
-  ])
   enable_submission_notifications = trimspace(var.submission_notifications_topic_arn) != ""
   has_sentry_auth_token           = nonsensitive(local.sentry_auth_token != null)
   effective_alarm_actions         = concat(var.alarm_actions, length(local.normalized_alert_email_endpoints) > 0 ? [aws_sns_topic.infrastructure_alerts[0].arn] : [])
@@ -117,7 +111,7 @@ locals {
         FORMS_API_URL      = "/api"
       },
       local.ga_measurement_id_production == null ? {} : {
-        GA_MEASUREMENT_ID = local.ga_measurement_id_production
+        PUBLIC_GA_MEASUREMENT_ID = local.ga_measurement_id_production
       },
       local.sentry_dsn_production == null ? {} : {
         PUBLIC_SENTRY_DSN         = local.sentry_dsn_production
@@ -141,7 +135,7 @@ locals {
         FORMS_API_URL      = "/api"
       },
       local.ga_measurement_id_preview == null ? {} : {
-        GA_MEASUREMENT_ID = local.ga_measurement_id_preview
+        PUBLIC_GA_MEASUREMENT_ID = local.ga_measurement_id_preview
       },
       local.sentry_dsn_preview == null ? {} : {
         PUBLIC_SENTRY_DSN         = local.sentry_dsn_preview
@@ -1270,7 +1264,6 @@ resource "aws_lambda_function" "forms_api_prod" {
       SENTRY_ENVIRONMENT                   = "production"
       FORMS_ORIGIN_ENVIRONMENT             = "production"
       SUBMISSION_NOTIFICATIONS_TOPIC_ARN   = trimspace(var.submission_notifications_topic_arn)
-      SUBMISSION_NOTIFICATION_RECIPIENTS   = join(",", local.normalized_submission_notification_emails)
     }
   }
 
@@ -1323,8 +1316,7 @@ resource "aws_lambda_function" "forms_api_preview" {
       # without writing a synthetic DSAR into the production submissions store.
       # The label prefixes the subject with [PREVIEW] so a drill is never
       # mistaken for a real request with a real clock on it.
-      NOTIFICATION_ENV_LABEL             = "preview"
-      SUBMISSION_NOTIFICATION_RECIPIENTS = join(",", local.normalized_submission_notification_emails)
+      NOTIFICATION_ENV_LABEL = "preview"
     }
   }
 
@@ -1770,16 +1762,13 @@ resource "aws_cloudwatch_metric_alarm" "forms_api_preview_verification_email_not
 
 # The forms API logs these staff-notification failures at error level. Each one
 # gets a metric filter and alarm per environment, like the verification email
-# alarms above. The warn-level configuration lines (topic_not_configured,
-# recipients_not_configured) get no alarm of their own: when they leave nobody
-# told, nobody_told is logged and alarms.
+# alarms above. The SNS message is the only notice staff get for a confirmed
+# submission, so a failed publish and a missing topic ARN each alarm.
 locals {
   forms_notify_failure_alarms = {
-    nobody_told         = "did not tell anyone about a confirmed submission"
-    publish_failed      = "failed to publish a submission notification to SNS"
-    email_failed        = "failed to send the staff notification email"
-    email_misconfigured = "is missing staff notification email settings"
-    receipt_failed      = "failed to write a notification receipt"
+    publish_failed       = "failed to publish a submission notification to SNS"
+    topic_not_configured = "has no SNS topic for submission notifications"
+    receipt_failed       = "failed to write a notification receipt"
   }
 }
 
@@ -1853,12 +1842,9 @@ resource "aws_cloudwatch_metric_alarm" "forms_api_preview_notify_failed" {
   }
 }
 
-resource "aws_iam_openid_connect_provider" "github" {
-  count = local.create_oidc_provider ? 1 : 0
-
-  url             = "https://token.actions.githubusercontent.com"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = var.github_oidc_thumbprints
+# The account's GitHub OIDC provider exists outside this stack. Look it up by URL.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
 }
 
 data "aws_iam_policy_document" "github_actions_assume_role" {

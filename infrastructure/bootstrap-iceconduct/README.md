@@ -24,9 +24,8 @@ It manages only `iceconduct.org` redirect infrastructure:
 ## Usage
 
 ```bash
-cd infrastructure/bootstrap-iceconduct
-terraform init
-bash scripts/apply.sh
+bash scripts/terraform-init.sh infrastructure/bootstrap-iceconduct
+bash infrastructure/bootstrap-iceconduct/scripts/apply.sh
 ```
 
 The inputs for this stack are tracked in `iceconduct.auto.tfvars`, which Terraform loads on every plan and apply.

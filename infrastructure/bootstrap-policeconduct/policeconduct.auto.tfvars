@@ -7,10 +7,9 @@ project_name = "policeconduct"
 aws_region   = "us-east-1"
 domain_name  = "policeconduct.org"
 
-github_org                 = "PoliceConductUS"
-github_repo                = "policeconduct.org"
-role_name                  = "policeconduct-github-actions"
-existing_oidc_provider_arn = "arn:aws:iam::942370948729:oidc-provider/token.actions.githubusercontent.com"
+github_org  = "PoliceConductUS"
+github_repo = "policeconduct.org"
+role_name   = "policeconduct-github-actions"
 
 state_bucket_force_destroy                     = false
 preview_bucket_force_destroy                   = false
@@ -73,4 +72,3 @@ tags = {
   Repository  = "PoliceConductUS/policeconduct.org"
   ManagedBy   = "Terraform"
 }
-submission_notification_email_endpoints = ["hello@policeconduct.org"]

@@ -13,7 +13,7 @@ for (const envFile of envFiles) {
   });
 }
 
-const requiredVars = ["RECAPTCHA_SITE_KEY"];
+const requiredVars = ["RECAPTCHA_SITE_KEY", "PUBLIC_GA_MEASUREMENT_ID"];
 
 const missingVars = requiredVars.filter((name) => {
   const value = process.env[name];

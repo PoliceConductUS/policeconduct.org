@@ -2,7 +2,7 @@
 
 ### Requirement: Notification root has no scheduled monitoring
 
-The `infrastructure/submission-notifications` Terraform root SHALL contain no scheduled checks and no resources whose only purpose is monitoring. It SHALL keep the staff notification SNS topic, its topic policy, its email subscriptions, and one S3 notification rule on each submissions bucket, filtered on `submissions/status/`.
+The `infrastructure/submission-notifications` Terraform root SHALL contain no scheduled checks and no resources whose only purpose is monitoring. It SHALL keep the staff notification SNS topic, its topic policy and its email subscriptions. It SHALL declare no S3 notification rule on either submissions bucket.
 
 #### Scenario: Root is planned from main
 
@@ -12,5 +12,4 @@ The `infrastructure/submission-notifications` Terraform root SHALL contain no sc
 #### Scenario: Bucket rules are read
 
 - **WHEN** the bucket notification configuration of each submissions bucket is read
-- **THEN** it has exactly one rule, filtered on `submissions/status/`
-- **AND** no rule matches initial submission writes
+- **THEN** it has no rule

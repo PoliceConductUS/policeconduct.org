@@ -56,6 +56,8 @@ const readHistoricalBlob = (sha) => {
 // Fixtures are assembled from fragments so this test file does not itself trip
 // the rules it is testing. The meta-test at the bottom proves that.
 const homePath = ["", "Users", "alice", "dev", "notes.md"].join("/");
+// Twelve digits that are not a documentation placeholder.
+const accountNumber = "7".repeat(12);
 const linuxHomePath = ["", "home", "bob", "dev", "notes.md"].join("/");
 const linuxbrewLine = `  elif [[ -x ${["", "home", "linuxbrew", ".linuxbrew", "bin", "brew"].join("/")} ]]; then`;
 
@@ -218,6 +220,7 @@ test("Control A rules fire on their artifacts", () => {
     ],
     ["github-token", `gh${"p"}_${"A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`],
     ["aws-access-key-id", `AKIA${"ABCDEFGHIJ234567"}`],
+    ["aws-account-id", `arn:aws:iam::${accountNumber}:root`],
     ["private-key-block", `-----BEGIN${" "}OPENSSH PRIVATE KEY-----`],
     ["api-secret-key", `sk-${"ant"}-${"abcdefghij0123456789ABCDEFGHIJ"}`],
     ["slack-token", `xox${"b"}-${"1234567890-abcdefghij"}`],
@@ -233,6 +236,43 @@ test("Control A rules fire on their artifacts", () => {
       findings.some((finding) => finding.ruleId === ruleId),
       `rule ${ruleId} did not fire on its own artifact`,
     );
+  }
+});
+
+test("an AWS account number is a finding outside the archived OpenSpec changes", () => {
+  const ruleFires = (path, text) =>
+    scanContent(path, text).some(
+      (finding) => finding.ruleId === "aws-account-id",
+    );
+  for (const text of [
+    `allowed_account_ids = ["${accountNumber}"]`,
+    `bucket = "policeconduct-tfstate-${accountNumber}"`,
+    `arn:aws:sns:us-east-1:${accountNumber}:topic`,
+    `accepts only account \`${accountNumber}\``,
+    `AWS account ID ${accountNumber}.`,
+  ]) {
+    assert.equal(ruleFires("infrastructure/x/backend.tf", text), true, text);
+    assert.equal(
+      ruleFires("openspec/changes/archive/2026-01-01-x/design.md", text),
+      false,
+      text,
+    );
+    assert.equal(
+      ruleFires("openspec/changes/open-change/design.md", text),
+      true,
+      text,
+    );
+  }
+  for (const text of [
+    "arn:aws:iam::123456789012:root",
+    'CALLER: "123456789012"',
+    `account ${"0".repeat(12)}`,
+    `bucket-${"0".repeat(12)}`,
+    `https://github.com/example/example/runs/${accountNumber}.`,
+    `timestamp "${"7".repeat(13)}"`,
+    `sha ${accountNumber}abcdef`,
+  ]) {
+    assert.equal(ruleFires("scripts/x.test.mjs", text), false, text);
   }
 });
 

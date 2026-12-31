@@ -14,8 +14,8 @@ failure modes.
 
 Machine and account artifacts are mechanically detectable: home directory
 paths, cloud-storage account folders (the folder name embeds the account
-email), credential shapes, and filenames that are local-only or secret-bearing
-by construction.
+email), credential shapes, AWS account numbers, and filenames that are
+local-only or secret-bearing by construction.
 
 `scripts/scan-personal-data.mjs` holds the rules. It runs in two places:
 

@@ -124,6 +124,11 @@ function runCommand(t, names, terraformScript, env = {}) {
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "terraform"), terraformScript, { mode: 0o755 });
+  writeFileSync(
+    join(bin, "aws"),
+    "#!/usr/bin/env bash\nprintf '%s' 123456789012\n",
+    { mode: 0o755 },
+  );
   const callLog = join(dir, "calls");
   writeFileSync(callLog, "");
   const result = spawnSync(

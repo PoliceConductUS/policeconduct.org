@@ -8,9 +8,10 @@ terraform {
     }
   }
 
-  # Existing state for the notification resources.
+  # Existing state for the notification resources. The state bucket is named at
+  # init from the signed-in AWS account:
+  # bash scripts/terraform-init.sh infrastructure/submission-notifications
   backend "s3" {
-    bucket       = "policeconduct-tfstate-942370948729"
     key          = "submission-notifications/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true

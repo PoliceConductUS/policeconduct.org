@@ -15,7 +15,7 @@ if ! terraform -chdir="${STACK_DIR}" state pull | jq -e '
   echo "Restore and verify the existing backend/state before retrying. Do not bootstrap the live stack again." >&2
   if [[ ! -f "${STACK_DIR}/.terraform/terraform.tfstate" ]]; then
     echo "This directory has not been initialized, so the existing state could not be read." >&2
-    echo "With credentials for the account that holds the state, run: terraform -chdir=\"${STACK_DIR}\" init" >&2
+    echo "With credentials for the account that holds the state, run: bash scripts/terraform-init.sh \"${STACK_DIR}\"" >&2
   fi
   exit 1
 fi

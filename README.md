@@ -215,6 +215,8 @@ tooling tweaks, and internal refactors that preserve specified behavior.
 
 Build requires `RECAPTCHA_SITE_KEY`. `npm run build` reads it from the
 `bootstrap-recaptcha` Terraform outputs unless the environment already sets it.
+Build also requires `PUBLIC_GA_MEASUREMENT_ID`, the Google Analytics measurement
+ID, from the environment or `.env`; no source file holds it.
 
 ```bash
 npm run build
@@ -393,7 +395,7 @@ Bootstrap usage:
 
 ```bash
 export GITHUB_TOKEN=<github-token-with-repo-admin-access>
-terraform -chdir=infrastructure/bootstrap-policeconduct init
+bash scripts/terraform-init.sh infrastructure/bootstrap-policeconduct
 bash infrastructure/bootstrap-policeconduct/scripts/apply.sh
 ```
 
@@ -406,7 +408,7 @@ See `infrastructure/README.md` and `infrastructure/bootstrap-policeconduct/READM
 - **Deployed resource names** (buckets, CloudFront IDs, redirect stores, the preview forms API URL, the reCAPTCHA site key) are Terraform outputs. Scripts read them at run time through `scripts/terraform-outputs.mjs`; nothing copies them into a file. A value already set in the environment is kept, which is how CI passes them in.
 - **Machine settings** go in the git-ignored `.env` at the repo root: `AWS_PROFILE`, `DATABASE_URL`, `INTAKE_WORKSPACE`, and the public `PUBLIC_GA_MEASUREMENT_ID`, `PUBLIC_SENTRY_DSN` and `PUBLIC_SENTRY_ENVIRONMENT`.
 
-Reading a Terraform output needs AWS credentials for the account that holds the state. The first read in a new checkout runs `terraform init` for that stack.
+Reading a Terraform output needs AWS credentials for the account that holds the state. The first read in a new checkout runs `scripts/terraform-init.sh` for that stack, which names the state bucket from the signed-in account.
 
 ### Submission Status
 

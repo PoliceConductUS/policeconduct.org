@@ -60,8 +60,9 @@ async function visitSite(page, baseURL, url, options = {}) {
       return;
     }
     if (requested.hostname === "www.googletagmanager.com") {
-      tagLoads.push(
-        await page.evaluate(() => ({
+      tagLoads.push({
+        id: requested.searchParams.get("id"),
+        ...(await page.evaluate(() => ({
           async: [...document.scripts].find(
             (script) =>
               script.src !== "" &&
@@ -70,8 +71,8 @@ async function visitSite(page, baseURL, url, options = {}) {
           queue: Array.from(window.dataLayer || [], (entry) =>
             Array.from(entry),
           ),
-        })),
-      );
+        }))),
+      });
       await route.fulfill({ contentType: "text/javascript", body: "" });
       return;
     }
@@ -127,6 +128,10 @@ test("production initializes the queue before one asynchronous Google load", asy
     analytics.tagLoads[0].queue.some((entry) => entry[0] === "config"),
   ).toBe(true);
   const config = analytics.commands.find((command) => command[0] === "config");
+  // The measurement ID is build configuration; the tag and the config command
+  // must carry the same one.
+  expect(config[1]).toMatch(/^G-[A-Z0-9]+$/);
+  expect(analytics.tagLoads[0].id).toBe(config[1]);
   expect(config[2]).toMatchObject({
     send_page_view: false,
     page_location:

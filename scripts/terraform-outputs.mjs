@@ -87,7 +87,15 @@ export function readStackOutputs(stack, env = process.env) {
     if (env.TF_PLUGIN_CACHE_DIR) {
       mkdirSync(env.TF_PLUGIN_CACHE_DIR, { recursive: true });
     }
-    const init = terraform(stackDir, ["init", "-input=false"], env);
+    // The init script names the state bucket from the signed-in AWS account.
+    const init = spawnSync(
+      "bash",
+      [path.join(repoRoot, "scripts", "terraform-init.sh"), stackDir],
+      { encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 },
+    );
+    if (init.error) {
+      throw new Error(`terraform init could not be run: ${init.error.message}`);
+    }
     if (init.status !== 0) {
       throw new Error(
         `terraform init failed for ${stack}. Check AWS_PROFILE.\n${init.stderr.trim()}`,

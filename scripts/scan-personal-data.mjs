@@ -72,6 +72,21 @@ export const CONTENT_RULES = [
     remedy: "Revoke the key immediately, then remove it from the change.",
   },
   {
+    id: "aws-account-id",
+    label: "AWS account number",
+    // Twelve digits where an account number is written: inside an ARN, quoted
+    // on their own, at the end of a resource name, or after the word account.
+    // Bare twelve-digit numbers are not matched: GitHub run IDs are that long.
+    regex:
+      /arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:[0-9]{12}:|["'`][0-9]{12}["'`]|[A-Za-z]-[0-9]{12}\b|\baccount(?:[ _-]?(?:id|number))?\W{1,4}[0-9]{12}\b/gi,
+    // The AWS documentation placeholder and the all-zero number.
+    allowMatch: /[^0-9](?:123456789012|0{12})(?:[^0-9]|$)/,
+    // Archived OpenSpec changes are a frozen record (issue #65).
+    skipPath: /^openspec\/changes\/archive\//,
+    remedy:
+      "Derive the account from the signed-in caller (aws sts get-caller-identity, aws_caller_identity) or a Terraform output. Tests use the placeholder 123456789012.",
+  },
+  {
     id: "private-key-block",
     label: "private key block",
     regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
@@ -174,7 +189,7 @@ const redact = (match) => `${match.length} redacted characters`;
 export const scanContent = (filePath, text) => {
   const findings = [];
   for (const rule of CONTENT_RULES) {
-    if (isAllowed(filePath, rule.id)) {
+    if (isAllowed(filePath, rule.id) || rule.skipPath?.test(filePath)) {
       continue;
     }
     rule.regex.lastIndex = 0;

@@ -5,7 +5,8 @@ import {
   consentState,
 } from "./analytics-consent.js";
 
-const MEASUREMENT_ID = "G-40S6M70XP7";
+// Set at build time from PUBLIC_GA_MEASUREMENT_ID (astro.config.mjs).
+const MEASUREMENT_ID = import.meta.env.PUBLIC_GA_MEASUREMENT_ID;
 const ATTRIBUTION_PARAMETERS = new Set([
   "utm_source",
   "utm_medium",
