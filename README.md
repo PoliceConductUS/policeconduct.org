@@ -37,8 +37,9 @@ Terraform outputs, which needs AWS credentials. Set `FORMS_API_PROXY_TARGET` and
 
 ### Local Database
 
-This repository owns no Supabase project. `supabase/` here holds only ignored
-CLI state (`.branches/`, `.temp/`), and there is no `supabase/config.toml`.
+This repository owns no Supabase project and has no `supabase/` folder. The
+Supabase CLI writes scratch state to `supabase/` when it runs here; Git ignores
+it.
 The default local setup points `DATABASE_URL` at `127.0.0.1:54322`, the local
 Supabase instance owned by the **intake** repository
 (`../intake`, `project_id = "police-conduct-intake"`). Schema, migrations, and
