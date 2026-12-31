@@ -55,7 +55,7 @@
     "redirects:build:preview": "node scripts/build-redirects.mjs --preview",
     "validate:schema": "node scripts/validate-schema-contract.mjs",
     "validate:search-filters": "node scripts/validate-search-filters.mjs",
-    "validate:shell": "bash -n .githooks/* scripts/*.sh infrastructure/bootstrap-*/*.sh infrastructure/bootstrap-*/scripts/*.sh",
+    "validate:shell": "bash -n .githooks/* .claude/hooks/*.sh scripts/*.sh infrastructure/bootstrap-*/*.sh infrastructure/bootstrap-*/scripts/*.sh",
     "validate:types": "astro check",
     "test:lambda": "npm --prefix infrastructure/bootstrap-policeconduct/lambdas/forms-api ci --omit=dev --no-audit --no-fund && c8 node --test infrastructure/bootstrap-policeconduct/lambdas/forms-api/index.test.mjs infrastructure/bootstrap-policeconduct/lambdas/forms-api/recaptcha-config.test.mjs infrastructure/bootstrap-policeconduct/lambdas/forms-api/dependency-runtime.test.mjs",
     "test:contacts": "node --test tests/unit/contact-emails.test.mjs",
