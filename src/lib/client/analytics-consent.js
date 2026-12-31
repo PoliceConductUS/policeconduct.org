@@ -62,14 +62,21 @@ export const initializeConsentControls = () => {
   const analytics = panel.querySelector("[data-analytics-enabled]");
   const advertising = panel.querySelector("[data-advertising-enabled]");
   const gpcNote = panel.querySelector("[data-gpc-note]");
+  // Browsers older than Safari 15.4 and Firefox 98 have no dialog element:
+  // there the panel opens in place, pinned to the bottom of the window.
+  const modal = typeof panel.showModal === "function";
   const show = () => {
     panel.hidden = false;
-    if (!panel.open) panel.showModal();
+    if (panel.hasAttribute("open")) return;
+    if (modal) panel.showModal();
+    else panel.setAttribute("open", "");
   };
   const hide = () => {
-    panel.close();
+    if (modal) panel.close();
+    else panel.removeAttribute("open");
     panel.hidden = true;
   };
+  if (!modal) panel.setAttribute("data-no-modal", "");
   const render = () => {
     const choice = readAnalyticsChoice();
     analytics.checked = choice === "granted";

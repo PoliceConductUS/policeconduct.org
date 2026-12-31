@@ -16,9 +16,6 @@ export type Occurrence = {
 };
 export type Relationship = SourceReference & {
   agencyPersonnelId: string;
-  occurrenceUrl: string | null;
-  needsCorrection?: boolean;
-  confidence: string;
   notes: string | null;
 };
 export type ReleaseArticle = SourceReference & {
@@ -34,8 +31,6 @@ export type Officer = {
   first_name: string;
   last_name: string | null;
 };
-type Placement = SourceReference & { position: number; clicks: number };
-export type Ranking = { windowEnd: string; placements: Placement[] };
 
 export function selectCoverageLink(
   article: ReleaseArticle,

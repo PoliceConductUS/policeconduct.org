@@ -6,7 +6,7 @@
 //
 // Empty-state contract (openspec redesign-civic-index-to-production,
 // "Metric availability states"): an unavailable metric never renders a
-// numeric zero. It shows a neutral "--" (or "$--" when `currency`), its
+// numeric zero. It shows a neutral "--", its
 // role accent is muted (`.is-pending[data-role]::before`, civic-ledger.css),
 // and it may show a subtle, non-primary "Help collect this ->" link built
 // with query context (source page + scope) rather than any hedging copy
@@ -42,7 +42,6 @@ interface MetricProps {
   href?: string;
   actionLabel?: string;
   empty?: boolean;
-  currency?: boolean;
   role?: StatCellRole;
   helpCollectHref?: string;
   helpCollectLabel?: string;
@@ -50,7 +49,6 @@ interface MetricProps {
 
 interface DrillProps {
   drill: true;
-  id?: string;
   childCount: string;
   childLabel: string;
   jumpOptions: JumpOption[];
@@ -77,14 +75,10 @@ const props = Astro.props as Props;
           action={props.browse?.href}
           method="get"
         >
-          <label for={props.id || "civic-jump"} class="visually-hidden">
+          <label for="civic-jump" class="visually-hidden">
             {props.selectLabel}
           </label>
-          <select
-            id={props.id || "civic-jump"}
-            class="jump-select"
-            data-jump-select
-          >
+          <select id="civic-jump" class="jump-select" data-jump-select>
             <option value="" selected disabled>
               {props.placeholder}
             </option>
@@ -115,13 +109,12 @@ const props = Astro.props as Props;
       gloss,
       href,
       actionLabel,
-      currency = false,
       role,
       helpCollectHref,
       helpCollectLabel = "Help collect this →",
     } = props;
     const empty = props.empty ?? (value == null || value === "");
-    const displayValue = empty ? (currency ? "$--" : "--") : value;
+    const displayValue = empty ? "--" : value;
     const isLink = Boolean(href) && !empty;
 
     return variant === "topic" ? (

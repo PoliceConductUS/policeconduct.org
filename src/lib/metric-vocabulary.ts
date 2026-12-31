@@ -1,19 +1,14 @@
 export const metricLabels = {
   agencies: "Agencies",
   activeTotal: "active / total",
-  activeCases: "Active Cases",
   arrests: "Arrests",
   budget: "Budget",
   caseOutcomes: "Case Outcomes",
   caseTypes: "Case Types",
   childAgencies: "Child Agencies",
   civilCases: "Civil Cases",
-  closedCases: "Closed Cases",
   courts: "Courts",
   currentSalary: "Current Salary",
-  counties: "Counties",
-  daylightNighttimeStops: "Daylight vs Nighttime Stops",
-  federalAgencies: "Federal Agencies",
   fatalForceIncidents: "Fatal Force Incidents",
   judgments: "Judgments",
   latestCaseActivity: "Latest Case Activity",
@@ -26,11 +21,8 @@ export const metricLabels = {
   overtime: "Overtime",
   personnel: "Personnel",
   personnelRecords: "Personnel",
-  places: "Places",
-  racialBreakdownStopsArrests: "Racial Breakdown of Stops or Arrests",
   reports: "Reports",
   settlements: "Settlements",
-  topChargeCategories: "Top Charge Categories",
   training: "Training",
 } as const;
 
@@ -88,11 +80,6 @@ export const metricVisuals = {
     icon: "building",
     label: metricLabels.childAgencies,
   },
-  counties: {
-    accent: "green",
-    icon: "map",
-    label: metricLabels.counties,
-  },
   civilCases: {
     accent: "purple",
     icon: "scales",
@@ -102,11 +89,6 @@ export const metricVisuals = {
     accent: "green",
     icon: "dollar",
     label: metricLabels.currentSalary,
-  },
-  federalAgencies: {
-    accent: "blue",
-    icon: "shield",
-    label: metricLabels.federalAgencies,
   },
   fatalForceIncidents: {
     accent: "red",
@@ -162,11 +144,6 @@ export const metricVisuals = {
     accent: "blue",
     icon: "people",
     label: metricLabels.personnelRecords,
-  },
-  places: {
-    accent: "purple",
-    icon: "pin",
-    label: metricLabels.places,
   },
   reports: {
     accent: "green",

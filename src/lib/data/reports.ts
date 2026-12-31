@@ -1,10 +1,6 @@
 import { loadReportSummaryBuildPayloads } from "./build-payloads.js";
 import type { ReportSummary } from "./types.js";
-
-const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
-
-const compareNullable = (left?: string | null, right?: string | null) =>
-  nameCollator.compare(left || "", right || "");
+import { compareNullable } from "./name-order.js";
 
 const parseDate = (value?: string | null) => {
   if (!value) {

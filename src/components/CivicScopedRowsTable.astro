@@ -9,9 +9,7 @@ const { records } = Astro.props as {
   records: CivicTopicRecords;
 };
 
-const civilCaseRows: CivicCivilCaseRecord[] =
-  records.kind === "civil-cases" ? records.rows.slice(0, 50) : [];
-const renderTable = records.kind === "civil-cases";
+const civilCaseRows: CivicCivilCaseRecord[] = records.rows.slice(0, 50);
 const empty = records.rows.length === 0;
 
 const formatDate = (value: string) =>
@@ -23,7 +21,7 @@ const formatDate = (value: string) =>
   }).format(new Date(value));
 ---
 
-{renderTable && !empty ? (
+{!empty ? (
   <div>
     <div class="list-tools">
       <span class="list-count">

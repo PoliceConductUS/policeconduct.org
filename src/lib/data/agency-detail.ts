@@ -119,6 +119,53 @@ export const loadAgencyLocationStaticPathsForTopic = async (
   return agencies.map(toAgencyLocationStaticPath);
 };
 
+// One row per agency whose civil-cases topic page is published, with the
+// length of each list that loadAgencyDetail loads for its civil-cases pages:
+// its own cases (site_civil_case_scope at scope_level 'agency') and the cases
+// from staff members' other jobs (site_agency_staff_other_civil_case). One
+// query counts both for every agency.
+export const loadAgencyCivilCaseListLengths = async () => {
+  const agencies = await withDb(async (client) => {
+    return (
+      await client.query<{
+        id: string | null;
+        canonical_path: string | null;
+        own_count: number;
+        other_count: number;
+      }>(
+        `
+          select
+            ap.agency_id as id,
+            ap.path as canonical_path,
+            (
+              select count(distinct scope.civil_case_id)::int
+              from public.site_civil_case_scope scope
+              join public.site_civil_case_page case_page
+                on case_page.civil_case_id = scope.civil_case_id
+              where scope.scope_path = ap.path
+                and scope.scope_level = 'agency'
+            ) as own_count,
+            (
+              select count(distinct other.civil_case_id)::int
+              from public.site_agency_staff_other_civil_case other
+              where other.agency_id = ap.agency_id
+            ) as other_count
+          from public.site_agency_page ap
+          ${agencyTopicPageJoinSql}
+          order by canonical_path
+        `,
+        ["civil-cases"],
+      )
+    ).rows;
+  });
+
+  return agencies.map((agency) => ({
+    ...toAgencyLocationStaticPath(agency),
+    ownCount: agency.own_count,
+    otherCount: agency.other_count,
+  }));
+};
+
 type AgencyRouteParams = {
   agencySlug?: string | null;
   administrativeArea?: string | null;
@@ -604,9 +651,6 @@ const buildAgencyDetail = async (agencyId: string) => {
         },
         reportCount: assignment.person_report_count,
         adverseActionCount: assignment.person_adverse_action_count,
-        // Per-personnel rating came from the dropped officers_stats table;
-        // no rating aggregate exists in the current schema.
-        rating: null as number | null,
       }),
     )
     .sort(comparePersonnelEntry);

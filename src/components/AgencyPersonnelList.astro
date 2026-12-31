@@ -1,6 +1,7 @@
 ---
 import "#src/styles/civic-ledger.css";
 import { civicIndexCollator } from "#src/lib/data/civic-index.js";
+import { formatCount } from "#src/lib/format.js";
 
 // The full agency roster on one page — a scannable research surface, not a bare
 // phone book. Every officer shows a quiet context line (rank · stored dates ·
@@ -102,7 +103,6 @@ rows.sort(
 );
 
 const total = rows.length;
-const formatCount = (value: number) => value.toLocaleString("en-US");
 
 const alphaGroups = new Map<string, RosterRow[]>();
 for (const row of rows) {

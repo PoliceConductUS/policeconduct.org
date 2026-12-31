@@ -45,6 +45,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 - `formatLongDate(value)` returns a long `en-US` date (for example `January 5, 2024`). `[format.js:formatLongDate]`
 - `formatIncidentDate(value)` returns a short `en-US` date in UTC, so an incident date stored as midnight UTC keeps its day west of UTC. `[format.js:formatIncidentDate]`
 - `formatMonth(value)` takes a stored month (`2024-01`) and returns the month and year in `en-US` (`January 2024`), formatted in UTC. `[format.js:formatMonth]`
+- `formatCount(value)` returns a count with `en-US` digit grouping. `[format.js:formatCount]`
 - `personnel-training.js:requireTrainingPage(personnelId, courses, topics)` throws when the person has courses but no published `training` topic. `[personnel-training.js:requireTrainingPage]`
 
 ### `icons.ts`
@@ -74,7 +75,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 
 ### `org.ts`
 
-- `ORG_LEGAL_NAME`, `ORG_SHORT_NAME` and `ORG_ALTERNATE_NAME` are strings naming the publishing organization. `[org.ts:ORG_SHORT_NAME]`
+- `ORG_LEGAL_NAME` and `ORG_ALTERNATE_NAME` are strings naming the publishing organization. `[org.ts:ORG_ALTERNATE_NAME]`
 - `ORG_EIN` is the organization's tax id string. `[org.ts:ORG_EIN]`
 - `ORG_DESCRIPTION` is a one-sentence description of the organization. `[org.ts:ORG_DESCRIPTION]`
 - `OrgAddress` is the interface `{ streetAddress, addressLocality, addressRegion, postalCode, addressCountry }`, and `ORG_ADDRESS` is the organization's mailing address in that shape. `[org.ts:OrgAddress]`

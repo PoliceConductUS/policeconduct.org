@@ -1,4 +1,8 @@
 import { expect, test, type Locator, type Page } from "./page-fixture";
+import dotenv from "dotenv";
+
+// The tests read DATABASE_URL. A value already in the environment stays.
+dotenv.config({ path: ".env", quiet: true });
 
 test.describe("civil cases", () => {
   test("lists civil cases sorted by filing date", async ({ page }) => {
@@ -195,11 +199,11 @@ test.describe("civil cases follow page_path", () => {
   });
 });
 
+// Every case page comes from one template, so five pages with a summary and
+// one without cover it.
 test("renders complaint summaries with a compact source link", async ({
   page,
 }) => {
-  // This test visits every retained summary; the combined corpus has 180 pages.
-  test.setTimeout(10 * 60_000);
   const { Client } = await import("pg");
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
@@ -210,9 +214,9 @@ test("renders complaint summaries with a compact source link", async ({
         join public.page_path p
           on p.page_type = 'civil_case' and p.entity_kind = 'CivilCase'
          and p.entity_id = c.id and p.status = 'published'
-        where c.ai_complaint_summary is not null order by c.id`,
+        where c.ai_complaint_summary is not null order by c.id limit 5`,
     );
-    // An empty corpus still exercises omission on an ordinary case page.
+    // A case with no summary shows the page without the section.
     const { rows: absent } = await client.query(
       `select c.slug
         from public.civil_cases c
@@ -221,6 +225,7 @@ test("renders complaint summaries with a compact source link", async ({
          and p.entity_id = c.id and p.status = 'published'
         where c.ai_complaint_summary is null order by c.id limit 1`,
     );
+    expect(rows).toHaveLength(5);
     for (const row of rows) {
       await page.goto(`/civil-cases/${row.slug}/`);
       const section = page.getByRole("region", {
@@ -236,11 +241,12 @@ test("renders complaint summaries with a compact source link", async ({
       await expect(section).toContainText(
         row.ai_complaint_summary.summary.split(/\n\s*\n/)[0],
       );
-      const context = page.getByRole("region", {
-        name: "Separate procedural context",
-        exact: true,
-      });
-      await expect(context).toHaveCount(0);
+      await expect(
+        page.getByRole("region", {
+          name: "Separate procedural context",
+          exact: true,
+        }),
+      ).toHaveCount(0);
     }
     for (const row of absent) {
       await page.goto(`/civil-cases/${row.slug}/`);

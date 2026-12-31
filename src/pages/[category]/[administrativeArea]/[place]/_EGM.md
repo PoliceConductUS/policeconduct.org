@@ -15,11 +15,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/[place]/`. It 
 - No pagination in this file.
 - Subdirectory: [[agencySlug]](./[agencySlug]/_EGM.md) - agency profile page and its topic pages.
 - Subdirectory: [agencies](./agencies/_EGM.md) - list of agencies in the place, with pagination.
-- Subdirectory: [budget](./budget/_EGM.md) - `budget` topic page.
 - Subdirectory: [civil-cases](./civil-cases/_EGM.md) - `civil-cases` topic page.
-- Subdirectory: [fatal-force-incidents](./fatal-force-incidents/_EGM.md) - `fatal-force-incidents` topic page.
-- Subdirectory: [liability-costs](./liability-costs/_EGM.md) - `liability-costs` topic page.
-- Subdirectory: [outcomes-by-income](./outcomes-by-income/_EGM.md) - `outcomes-by-income` topic page.
 - Subdirectory: [reports](./reports/_EGM.md) - place report archives, and the report detail and watch pages.
 
 ## Invariants

@@ -6,7 +6,7 @@ Build-time data layer for the Astro site. The files here read the Postgres datab
 
 - Database loaders: `agencies.ts`, `agency-detail.ts`, `arrest-profiles.ts`, `build-payloads.ts`, `civic-topic-records.ts`, `civil-cases.ts`, `civil-litigation-detail.ts`, `coverage.ts`, `data-annotations.ts`, `federal-agencies.ts`, `licensing-authority.ts`, `licensing.ts`, `personnel-education.ts`, `personnel.ts`.
 - Loaders that only reuse another loader in this directory: `civic-scoped-routes.ts`, `reports.ts`, `summaries.ts`.
-- Pure functions with no input or output: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `arrest-income.ts`, `assignment-status.js`, `civic-index.ts`, `release-news.ts`, `report-archives.ts`.
+- Pure functions with no input or output: `administrative-area-kind.ts`, `agency-civil-case-rows.ts`, `ai-complaint-summary.ts`, `annotation-values.js`, `annotation-views.ts`, `arrest-beats.ts`, `arrest-income.ts`, `assignment-status.js`, `civic-index.ts`, `name-order.ts`, `release-news.ts`, `report-archives.ts`.
 - Static data and types: `annotation-contract.json`, `personnel-topic-config.ts`, `types.ts`.
 
 Citations have the form `[file:text]`. `file` is relative to this directory and `text` appears verbatim in that file. All SQL in this directory is `select` only. Test files (`*.test.*`) are not documented here.
@@ -42,6 +42,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `requireAgencyText(value, fieldName, agencyId)` returns the trimmed string or throws. [agency-detail.ts:requireAgencyText]
 - `loadAgencyLocationStaticPaths()` reads each agency's `id` and `canonical_path` (its `path`) from `public.site_agency_page`, ordered by `canonical_path`, and returns `{ params: { category, administrativeArea, place, agencySlug } }` from the four path segments. [agency-detail.ts:ap.path as canonical_path] [agency-detail.ts:order by canonical_path]
 - `loadAgencyLocationStaticPathsForTopic(kind)` returns the same shape, limited to agencies whose own topic row in `public.page_path` (`page_type = 'topic'`, `entity_kind = 'Agency'`, path equal to the agency path plus `kind` and `/`) is `published`. [agency-detail.ts:loadAgencyLocationStaticPathsForTopic] [agency-detail.ts:topic.path = ap.path || $1 || '/']
+- `loadAgencyCivilCaseListLengths()` returns the same shape for agencies whose `civil-cases` topic row is `published`, plus `ownCount` and `otherCount`: the number of distinct cases in each list `loadAgencyDetail` loads for the agency civil-cases pages (`public.site_civil_case_scope` at `scope_level = 'agency'` joined to `public.site_civil_case_page`, and `public.site_agency_staff_other_civil_case`). One query counts both for every agency. [agency-detail.ts:export const loadAgencyCivilCaseListLengths]
 - `loadAgencyDetailByRouteParams(params)` builds the agency path from `category`, `administrativeArea`, `place`, `agencySlug`, finds the agency id in `public.site_agency_page` by exact `path`, then returns `loadAgencyDetail(agencyId)`. [agency-detail.ts:loadAgencyDetailByRouteParams]
 - `loadAgencyDetail(agencyId)` returns the full agency detail object (raw rows plus derived fields listed below). [agency-detail.ts:loadAgencyDetail]
 - `loadAgencyDetail` reads the agency row, its location names and paths, and its staff counts from `public.site_agency_page`, where `agency_id = $1`. `city` is the place name. [agency-detail.ts:ap.place_name as city]
@@ -59,7 +60,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadAgencyDetail` reads the agency's published `topic` rows in `public.page_path` (`entity_kind = 'Agency'`). [agency-detail.ts:topic.entity_id = $1]
 - `loadAgencyDetail` also calls `loadCoverageLinksForAgency(agencyId)`. [agency-detail.ts:loadCoverageLinksForAgency]
 - Derived fields returned by `loadAgencyDetail`: `employees`, `civilCases`, `staffOtherJobCivilCases`, `reportedReports`, `coverageLinks`, `agencyName`, `agencyState` (the stored `agency.state`), `agencySlug`, `categoryLabel`, `categoryPath`, `agencyPath`, `canonicalAgencyPath`, `administrativeArea`, `administrativeAreaPath`, `placeLabel`, `placePath`, `locationPathId` (the agency's own `public.agency.location_path_id`, read through the join `public.agency agency on agency.id = ap.agency_id`), `topicPaths` (`personnel`, `reports`, `civilCases`), and `counts` (`civilCases`, `staffOtherJobCivilCases`, `reports`, `personnel`, `currentPersonnel`, `formerPersonnel`, `uncertainPersonnel`, `coverage`). `personnel`, `currentPersonnel`, `formerPersonnel` and `uncertainPersonnel` are the agency's `public.site_agency_page` columns `personnel_count`, `current_personnel_count`, `former_personnel_count` and `unknown_personnel_count`. Each staff count counts distinct people, not `agency_personnel` rows. The site computes no staff count. [agency-detail.ts:administrativeAreaPath] [agency-detail.ts:data.agency.personnel_count as number]
-- `employees` has one item per person. Each has `entry` (the person's first assignment row: `id`, `personnel_id`, `badge_number`, `start_date`, `end_date`, `title`, `license`), `assignments` (all of the person's assignment rows at this agency, in sort order), `officer` (`id`, `first_name`, `last_name`, `path`), `reportCount`, `adverseActionCount` (`public.site_assignment.person_adverse_action_count`) and `rating` (always `null`). [agency-detail.ts:rating: null as number | null]
+- `employees` has one item per person. Each has `entry` (the person's first assignment row: `id`, `personnel_id`, `badge_number`, `start_date`, `end_date`, `title`, `license`), `assignments` (all of the person's assignment rows at this agency, in sort order), `officer` (`id`, `first_name`, `last_name`, `path`), `reportCount`, `adverseActionCount` (`public.site_assignment.person_adverse_action_count`). [agency-detail.ts:adverseActionCount: assignment.person_adverse_action_count]
 - Each `civilCases` item is the case row plus `caseUrl` (its published page path or `null`) and `officers` (each with `id`, names, the assignment `title` and a `path` that is `null` when the person's page is not published). [agency-detail.ts:caseUrl: record.case_path]
 - Each `reportedReports` item has `id`, `title`, `incidentDate` and `url` (its published page path or `null`). [agency-detail.ts:url: report.path]
 - `staffOtherJobCivilCases` is the result of `buildStaffOtherJobCaseRows` on the staff-other-job links. It is a separate list with its own count and is never added to `civilCases`. [agency-detail.ts:const staffOtherJobCivilCases = buildStaffOtherJobCaseRows(]
@@ -134,12 +135,10 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### build-payloads.ts
 
-- Type `LocationChildPayload`: `childCount`, `coverage`, `label`, `path`, and optional `kind`, `mapPoint`. [build-payloads.ts:LocationChildPayload]
-- Type `LocationMapBounds`: `maxLat`, `maxLng`, `minLat`, `minLng`. [build-payloads.ts:LocationMapBounds]
-- Type `LocationMapPoint`: `lat`, `lng`. [build-payloads.ts:LocationMapPoint]
-- Type `LocationAgencyPayload`: `civilCases`, `id`, `name`, `path`, `personnel`, `reports`, `slug`, and optional `address`, `administrativeArea`, `city`, `mapPoint`. [build-payloads.ts:LocationAgencyPayload]
+- Type `LocationChildPayload`: `label`, `path`. [build-payloads.ts:LocationChildPayload]
+- Type `LocationAgencyPayload`: `name`, `path`. [build-payloads.ts:LocationAgencyPayload]
 - Type `LocationCoveragePayload`: `agencies`, `civilCases`, `personnel`, `reports`. [build-payloads.ts:LocationCoveragePayload]
-- Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `listPath`, `locationPathId`, `parentPagePath`, `path`, `state`, `stateLabel`, `statePagePath`, `topicPaths`, and optional `administrativeArea`, `administrativeAreaKind`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `mapBounds`, `parentPath`. [build-payloads.ts:LocationPagePayload]
+- Type `LocationPagePayload`: `coverage`, `displayName`, `level`, `listPath`, `locationPathId`, `parentPagePath`, `path`, `state`, `stateLabel`, `statePagePath`, `topicPaths`, and optional `administrativeArea`, `administrativeAreaPlural`, `administrativeAreaSlug`, `agencies`, `children`, `parentPath`. [build-payloads.ts:LocationPagePayload]
 - `listPath` is the location's published `location_list` page path, or `null`. `parentPagePath` and `statePagePath` are the parent's and the state's path when that location page is published, or `null`. `topicPaths` maps each topic with a published `topic` page to that page's path. [build-payloads.ts:topicPaths: Partial<Record<LocationTopic, string>>;]
 - Types `StateMapRow` (`agencyCount`, `displayName`, `path`, `stateCode`), `ReportArchiveRow` (`path`, `reportPaths`, `scopeLevel`) and `ReportPageRoute`. [build-payloads.ts:export type ReportArchiveRow]
 - `buildLocationPayloads(rows, agencyRows, topicRows)` builds the location payloads from already-read rows and reads no database. [build-payloads.ts:export const buildLocationPayloads]
@@ -148,15 +147,15 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadPublishedLocationPagePaths()` returns the set of published `public.page_path` paths with `entity_kind = 'LocationPath'` and page type `location`, `topic` or `report_archive`. [build-payloads.ts:export const loadPublishedLocationPagePaths]
 - `loadReportPageRoutes()` returns one `{ category, administrativeArea, place, year, month, day, slug, path }` per report whose `report` `public.page_path` row is published, from the segment columns of `public.site_report_page`; it throws when a report is not at a place. [build-payloads.ts:loadReportPageRoutes]
 - Type `LocationTopic`: `"civil-cases"` or `"reports"`. [build-payloads.ts:LocationTopic]
-- `loadLocationBuildPayloads(): Promise<LocationPagePayload[]>` reads `public.site_location_page` for rows whose `location` row in `public.page_path` is `published`, the `public.site_agency_page` agencies of each place, and the published `topic` rows of `public.site_topic_page` for states, areas and places. `administrativeAreaKind` and `administrativeAreaPlural` come from `administrative-area-kind.ts`, applied to each area's `display_name`. [build-payloads.ts:from public.site_location_page l]
+- `loadLocationBuildPayloads(): Promise<LocationPagePayload[]>` reads `public.site_location_page` for rows whose `location` row in `public.page_path` is `published`, the `public.site_agency_page` agencies of each place, and the published `topic` rows of `public.site_topic_page` for states, areas and places. `administrativeAreaPlural` comes from `administrative-area-kind.ts`, applied to each area's `display_name`. [build-payloads.ts:from public.site_location_page l]
 - `loadReportSummaryBuildPayloads(): Promise<ReportSummaryPayload[]>` reads `public.site_report_page` and `public.site_report_personnel`, ordered by incident date descending then `review_id`, and throws when a report is not at a place. [build-payloads.ts:from public.site_report_page]
 
 ### civic-index.ts
 
 - Constant `civicIndexCollator`: `Intl.Collator("en", { numeric: true, sensitivity: "base" })`. [civic-index.ts:export const civicIndexCollator]
-- Types `CivicIndexLevel`, `CivicIndexScope`, `CivicScopedTopicKind`, `CivicCoverageMetric`, `CivicTopicRole`, `VolunteerScope`. [civic-index.ts:export type CivicScopedTopicKind]
-- Types `CivicStatCell`, `CivicJumpCell`, `CivicPendingTopic`, `CivicIndexColumn`, `CivicIndexRow`, `CivicIndexMapPoint`. [civic-index.ts:export type CivicIndexMapPoint]
-- Type `CivicIndexModel`: `breadcrumbs`, `columns`, `coverage`, `description`, `drilldownLabel`, `indexLabel`, `jumpCell`, `jurisdictionLabel`, `level`, optional `locationPathId` (the location row's own `location_path_id`; the federal index has none), `map`, `pagePath`, `pendingTopics`, `rows`, `statCells`, `title`. [civic-index.ts:export type CivicIndexModel]
+- Types `CivicIndexLevel`, `CivicIndexScope`, `CivicScopedTopicKind`, `CivicTopicRole`, `VolunteerScope`. [civic-index.ts:export type CivicScopedTopicKind]
+- Types `CivicStatCell`, `CivicJumpCell`, `CivicPendingTopic`, `CivicIndexRow` (`href`, `label`). [civic-index.ts:export type CivicIndexRow]
+- Type `CivicIndexModel`: `breadcrumbs`, `description`, `jumpCell`, `jurisdictionLabel`, `level`, optional `locationPathId` (the location row's own `location_path_id`; the federal index has none), `pagePath`, `pendingTopics`, `rows`, `statCells`, `title`. [civic-index.ts:export type CivicIndexModel]
 - `buildHelpCollectHref(pagePath, scope, entitySlug)` returns a `/volunteer/` link with `source`, `scope` and the scope-named query values. [civic-index.ts:export const buildHelpCollectHref]
 - Type `CivicJumpCell`: `browse` (`{ href, label }`, or `null` when the location has no published `location_list` page), `count`, `label`, `options`, `placeholder`, `selectLabel`. [civic-index.ts:browse: { href: string; label: string } | null;]
 - `buildStatCells({ coverage, scope, topicPaths })` returns stat cells in the order agencies (left out for `place`), personnel, reports, civil cases. Each cell shows the recorded count, including 0. [civic-index.ts:export const buildStatCells]
@@ -178,14 +177,14 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### civic-topic-records.ts
 
-- Type `CivicTopicKind`: `"budget" | "civil-cases" | "fatal-force-incidents" | "liability-costs" | "outcomes-by-income"`. [civic-topic-records.ts:export type CivicTopicKind]
+- Type `CivicTopicKind`: `"civil-cases"`. [civic-topic-records.ts:export type CivicTopicKind]
 - Types `CivicTopicAgencyRef` and `CivicTopicPersonnelRef`: `href`, `id`, `name`. [civic-topic-records.ts:export type CivicTopicPersonnelRef]
 - Type `CivicCivilCaseRecord`: `agencies`, `court`, `dateTerminated`, `filedDate`, `href`, `id`, `personnel`, `searchText`, `title`. [civic-topic-records.ts:export type CivicCivilCaseRecord]
-- Type `CivicTopicRecords`: for `civil-cases`, `rows` of `CivicCivilCaseRecord` and a numeric `totalCount`; for the other kinds, empty `rows` and `totalCount: null`. Both have `emptyLabel`, `kind`, `title`. [civic-topic-records.ts:export type CivicTopicRecords]
-- `loadCivicTopicRecords(model, kind)` returns the records for a civic page. Only `civil-cases` reads the database. [civic-topic-records.ts:export const loadCivicTopicRecords]
-- For `civil-cases` it reads `public.site_civil_case_scope` where `scope_path` is `model.pagePath`, ordered by `filed_date desc, title asc, cause_number asc`; a case links to its page only when its `civil_case` row in `public.page_path` is `published`. [civic-topic-records.ts:where scope.scope_path = $1]
-- For `civil-cases` it takes `totalCount` from the number of rows read. [civic-topic-records.ts:totalCount: civilCases.length]
-- For `civil-cases` it reads each case's agencies and people from `public.site_civil_case_personnel`; each links only when its own `page_path` row is `published`, and is text otherwise. [civic-topic-records.ts:from public.site_civil_case_personnel link]
+- Type `CivicTopicRecords`: `emptyLabel`, `kind`, `rows` of `CivicCivilCaseRecord`, `title`, `totalCount`. [civic-topic-records.ts:export type CivicTopicRecords]
+- `loadCivicTopicRecords(model)` returns the civil case records for a civic page. [civic-topic-records.ts:export const loadCivicTopicRecords]
+- It reads `public.site_civil_case_scope` where `scope_path` is `model.pagePath`, ordered by `filed_date desc, title asc, cause_number asc`; a case links to its page only when its `civil_case` row in `public.page_path` is `published`. [civic-topic-records.ts:where scope.scope_path = $1]
+- It takes `totalCount` from the number of rows read. [civic-topic-records.ts:totalCount: civilCases.length]
+- It reads each case's agencies and people from `public.site_civil_case_personnel`; each links only when its own `page_path` row is `published`, and is text otherwise. [civic-topic-records.ts:from public.site_civil_case_personnel link]
 - Agency and person references have a nullable `href`. [civic-topic-records.ts:CivicTopicAgencyRef]
 
 ### civil-cases.ts
@@ -208,7 +207,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 ### coverage.ts
 
 - Type `CoverageLink` is re-exported from `release-news.ts`. [coverage.ts:export type { CoverageLink }]
-- `loadReleaseCoverage()` returns `{ articles, agencies, personnel, officers, home, ranking }` for all news coverage. [coverage.ts:const loadReleaseCoverage = () =>]
+- `loadReleaseCoverage()` returns `{ articles, agencies, personnel, officers, home }` for all news coverage. [coverage.ts:const loadReleaseCoverage = () =>]
 - `loadReleaseCoverage` reads every row of `public.coverage_links`. [coverage.ts:from public.coverage_links]
 - `loadReleaseCoverage` reads `public.coverage_link_agency_personnel` joined to `public.agency_personnel` and `public.personnel`, and left-joins the person's published `personnel` `public.page_path` row for the officer `path`. [coverage.ts:from public.coverage_link_agency_personnel r join public.agency_personnel a]
 - `loadReleaseCoverage` reads the newest row of `public.coverage_homepage_windows`. [coverage.ts:from public.coverage_homepage_windows order by window_end desc limit 1]
@@ -240,7 +239,6 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `loadFederalAgencyStaticPathsForTopic(kind)` returns `{ params: { slug } }` for each federal agency whose `federal_agency` row and whose topic row (path equal to the agency path plus `kind` and `/`) in `public.page_path` are both `published`. It throws on a federal agency path that is not `/federal/{slug}/`. [federal-agencies.ts:topic.path = agency.path || $1 || '/'] [federal-agencies.ts:Federal agency page path ${path} is malformed.]
 - `loadFederalAgencyTopicPage(slug, kind)` returns `loadFederalAgencyDetailBySlug(slug)` and throws when the agency is missing or its `topicPaths[kind]` is not exactly `/federal/{slug}/{kind}/`. [federal-agencies.ts:federalAgency.topicPaths[kind] !== path]
 - `buildFederalCivicIndex(federalAgencies): CivicIndexModel` builds the `/federal/` page model with no database access. [federal-agencies.ts:export const buildFederalCivicIndex]
-- `buildFederalAgencyIndexModel(federalAgencies)` builds the federal agency table model with metric keys `parents`, `leafAgencies`, `personnel`, `civilCases`, `reports`. [federal-agencies.ts:export const buildFederalAgencyIndexModel]
 - `buildFederalAgencyDetailIndexModel(federalAgency)` builds the field-office table for one federal agency and is the only builder that sets `isFieldOfficesTable`. Its `personnel`, `civilCases` and `reports` metrics get an `href` (the `topicPaths` path) and `actionLabel` only when `topicPaths` holds that topic. [federal-agencies.ts:export const buildFederalAgencyDetailIndexModel] [federal-agencies.ts:...topicLink(federalAgency.topicPaths["civil-cases"]),]
 - `buildFederalAgencyTopicIndexModel(federalAgencies, kind)` builds the `/federal/{kind}/` table model. [federal-agencies.ts:export const buildFederalAgencyTopicIndexModel]
 - `buildFederalAgencyDetailTopicIndexModel(federalAgency, kind)` builds the topic table for one federal agency, with rows per child agency. [federal-agencies.ts:export const buildFederalAgencyDetailTopicIndexModel]
@@ -300,10 +298,9 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Type `SourceReference`: optional `namespace`, `sourceId`, `canonicalId`. [release-news.ts:export type SourceReference]
 - Type `Occurrence`: `url`, `title`, `publishedAt`, `sourceName`, `summary`, and optional `namespace`, `sourceId`, `publisherAttribution`, `domainRank`. [release-news.ts:export type Occurrence]
-- Type `Relationship`: a `SourceReference` plus `agencyPersonnelId`, `occurrenceUrl`, `confidence`, `notes`, and optional `needsCorrection`. [release-news.ts:export type Relationship]
+- Type `Relationship`: a `SourceReference` plus `agencyPersonnelId` and `notes`. [release-news.ts:export type Relationship]
 - Type `ReleaseArticle`: a `SourceReference` plus `preferredUrl`, `normalizedUrl`, `notes`, `occurrences`, `relationships`. [release-news.ts:export type ReleaseArticle]
 - Type `Officer`: `path` (the person's published page path, or `null`), `first_name`, `last_name`. [release-news.ts:export type Officer]
-- Type `Ranking`: `windowEnd`, `placements`. [release-news.ts:export type Ranking]
 - `selectCoverageLink(article, assignments, officers)` returns the article's stored preferred copy (`article.occurrences[article.preferredUrl]`, the `coverage_links.url` row) as `id`, `namespace`, `sourceId`, `url`, `title`, `source_name`, `published_at`, `summary`, `notes`, plus `officers` from the assignments. It does not choose among occurrences. [release-news.ts:export function selectCoverageLink]
 - Type `CoverageLink`: the return type of `selectCoverageLink`. [release-news.ts:export type CoverageLink]
 
@@ -342,7 +339,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 - Throws `Agency {id} is missing required {field}` when a required field is blank. In `loadAgencyFinderResults` the required fields are `id`, `name`, `state`, `location administrative_area` and `canonicalPath`. [agencies.ts:"location administrative_area",]
 - `city` and `zipCode` become `null` when empty. [agencies.ts:agency.postal_code || null]
-- Results sort by `name`, then `id`, with `Intl.Collator("en", { sensitivity: "base" })`. [agencies.ts:sensitivity: "base"]
+- Results sort by `name`, then `id`, with `Intl.Collator("en", { sensitivity: "base" })`. [name-order.ts:sensitivity: "base"]
 
 ### agency-civil-case-rows.ts
 
@@ -445,12 +442,10 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Throws `Expected agencies payload array for {level} page at {path}.` in the place builder. [civic-index.ts:Expected agencies payload array for]
 - Breadcrumbs link to the state and the county only through the payload's `statePagePath` and `parentPagePath`; when that page is not published the crumb has no `href`. [civic-index.ts:location.parentPagePath ?? undefined]
 - Rows are sorted by `label` with `civicIndexCollator`; jump options follow row order. [civic-index.ts:civicIndexCollator.compare(a.label, b.label)]
-- Children and agencies without a `mapPoint` are left off the map but stay in the rows. [civic-index.ts:.filter((child) => child.mapPoint)]
 - A stat cell with a count of 0 shows `0` and gets no help link. [civic-index.ts:value: formatMetricValue(reports),]
 - A linked reports cell has the action label `View reports →` and a linked civil cases cell `View civil cases →`; the personnel and agencies cells are never linked. [civic-index.ts:View civil cases →]
 - The jump cell's `browse` link is the payload's `listPath`, labeled `Browse all {count} {plural} →`; with no `listPath` it is `null`. [civic-index.ts:browse: listPath]
 - The agencies cell has the meta `Statewide` for a state and `Countywide` otherwise. [civic-index.ts:Countywide]
-- An agency map point has `meta` set to the agency's `address` only when the address is set; with no address the point has no `meta`. [civic-index.ts:...(agency.address ? { meta: agency.address } : {})]
 - Every model has `jurisdictionLabel: "Police conduct"`. [civic-index.ts:jurisdictionLabel: "Police conduct"]
 
 ### civic-scoped-routes.ts
@@ -458,7 +453,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Throws `Missing required location payload for path: {path}`. [civic-scoped-routes.ts:Missing required location payload for path:]
 - Throws `Expected {level} location payload for {path}, received {level}.` [civic-scoped-routes.ts:received]
 - Throws `Malformed {level} path for scoped route params: {path}` unless a county path has two segments and a place path has three. [civic-scoped-routes.ts:path for scoped route params:]
-- The topic loaders return an empty list for every kind except `reports` and `civil-cases`. [civic-scoped-routes.ts:hasTopic]
+- The topic loaders take the kind `civil-cases` and return only locations whose `topicPaths` holds it. [civic-scoped-routes.ts:hasTopic]
 - State params come from the payload's `state` field; county and place params come from path segments. [civic-scoped-routes.ts:params: { category: state.state }]
 
 ### civic-topic-records.ts
@@ -467,9 +462,8 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - `rows` holds every case read, with no limit, and `totalCount` is its length. [civic-topic-records.ts:totalCount: civilCases.length]
 - A case is in scope when `public.site_civil_case_scope` has a row for it with `scope_path` equal to the page path. The agencies and people listed for a case are all of its `public.site_civil_case_personnel` links and are not limited to the scope. [civic-topic-records.ts:where link.civil_case_id = any($1)]
 - A case's agencies are ordered by name then id, and its people by last name, first name, then id. [civic-topic-records.ts:order by link.last_name, link.first_name, link.personnel_id]
-- Kinds other than `civil-cases` return empty rows with a label such as `Budget records are not projected for this scope yet.` [civic-topic-records.ts:Budget records are not projected for this scope yet.]
 - The empty label for civil cases is `No civil cases are connected to agencies in this scope.` [civic-topic-records.ts:No civil cases are connected to agencies in this scope.]
-- The `title` is `Civil Cases`, `Budget`, `Fatal Force Incidents`, `Liability Costs` or `Outcomes by Income`. [civic-topic-records.ts:title: "Civil Cases"]
+- The `title` is `Civil Cases`. [civic-topic-records.ts:title: "Civil Cases"]
 - A case's `href` is the path of its published `civil_case` row in `public.page_path`, an agency's the path of its published `agency` row, and a person's the path of its published `personnel` row. Each is `null` when that row is not published. [civic-topic-records.ts:href: civilCase.case_path,] [civic-topic-records.ts:href: agency.agency_path,] [civic-topic-records.ts:href: officer.personnel_path,]
 
 ### civil-cases.ts
@@ -492,8 +486,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 - Throws `Incomplete source identity for {id}` when a row has only one of `source_namespace` and `source_id`. [coverage.ts:Incomplete source identity for]
 - Throws `Unknown ranked article {id}` when a homepage placement names an article that is not in `public.coverage_links`. [coverage.ts:Unknown ranked article]
 - When an article has no occurrence for its own URL, one is built from the article row. [coverage.ts:Database coverage predating source acquisition has metadata on the article row.]
-- A relationship gets `needsCorrection: true` only when `correction_reason` is set. [coverage.ts:needsCorrection: true]
-- With no homepage window, `ranking` is `undefined` and `home` is empty. [coverage.ts:if (windows.length)]
+- With no homepage window, `home` is empty. [coverage.ts:if (windows.length)]
 - Links for an agency or person are sorted by `published_at` descending, then `title`, then source identity; an unknown id returns `[]`. [coverage.ts:sortIdentity(a).localeCompare(sortIdentity(b))]
 - `loadReleaseCoverage`, `loadCoverageLinksForAgency`, `loadCoverageLinksForOfficer` and `loadHomepageNews` share one cached load. [coverage.ts:let cached]
 
@@ -541,7 +534,7 @@ Citations have the form `[file:text]`. `file` is relative to this directory and 
 
 ### personnel.ts
 
-- Summaries are sorted by last name, first name, suffix, then `id` with `Intl.Collator("en", { sensitivity: "base" })`. [personnel.ts:const nameCollator]
+- Summaries are sorted by last name, first name, suffix, then `id` with `Intl.Collator("en", { sensitivity: "base" })`. [name-order.ts:export const nameCollator]
 - `loadPersonnelStaticPaths`, `loadPersonnelTopicStaticPaths` and `loadPersonnelTrainingPageStaticPaths` throw `Personnel page path {path} is malformed.` unless the path is `/personnel/{slug}/`; `loadPersonnelTopicStaticPaths` throws `Personnel topic {topic} is not a known topic.` for a topic other than `reports`, `civil-cases` and `training`. [personnel.ts:is malformed.] [personnel.ts:is not a known topic.]
 - `loadPersonnelPage` throws `Personnel {slug} has no published site_personnel_page row.` and `Personnel {slug} not found.` when the `public.personnel` row is missing or has another slug. [personnel.ts:has no published site_personnel_page row.] [personnel.ts:not found.]
 - `loadPersonnelTopicPage` throws `Personnel {slug} has no published {topic} row in site_topic_page.`, `Personnel topic route {path} does not match stored site_topic_page path {stored}.` and `Personnel {slug} has no site_personnel_page row.` [personnel.ts:row in site_topic_page.] [personnel.ts:does not match stored site_topic_page path] [personnel.ts:has no site_personnel_page row.]

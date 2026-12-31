@@ -1,5 +1,6 @@
 import { withDb } from "#src/lib/db.js";
 import type { AgencyFinderResult } from "./types.js";
+import { compareNullable, nameCollator } from "./name-order.js";
 type AgencyFinderRow = {
   id: string;
   name: string;
@@ -9,11 +10,6 @@ type AgencyFinderRow = {
   postal_code: string | null;
   path: string;
 };
-const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
-
-const compareNullable = (left?: string | null, right?: string | null) =>
-  nameCollator.compare(left || "", right || "");
-
 const requireText = (value: unknown, fieldName: string, agencyId: string) => {
   const text = String(value ?? "").trim();
   if (!text) {

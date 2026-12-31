@@ -11,7 +11,7 @@
 interface Props {
   ariaLabel: string;
   drillFirst?: boolean;
-  columns?: "four-plus-jump" | "three-plus-jump" | "five" | "four";
+  columns?: "four-plus-jump" | "three-plus-jump" | "five";
 }
 
 const {
@@ -27,7 +27,6 @@ const {
     { "stat-strip--drill-first": drillFirst },
     { "stat-strip--three": columns === "three-plus-jump" },
     { "stat-strip--equal5": columns === "five" },
-    { "stat-strip--even": columns === "four" },
   ]}
   aria-label={ariaLabel}
 >

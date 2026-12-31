@@ -42,3 +42,5 @@ export const formatMonth = (value) => {
     timeZone: "UTC",
   }).format(new Date(`${value}-01T00:00:00Z`));
 };
+
+export const formatCount = (value) => value.toLocaleString("en-US");

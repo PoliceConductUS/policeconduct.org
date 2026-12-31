@@ -12,7 +12,7 @@ import PrefillNavButton from "#src/components/PrefillNavButton.astro";
 import PageShell from "#src/layouts/PageShell.astro";
 import { mapBy, normalizeAgencyHistory } from "#src/lib/data.js";
 import { formatAssignmentDate } from "#src/lib/data/assignment-status.js";
-import { formatShortDate } from "#src/lib/format.js";
+import { formatCount, formatShortDate } from "#src/lib/format.js";
 import type { ReportNewPrefill } from "#src/lib/forms/prefill";
 import { metricLabels, metricVisuals } from "#src/lib/metric-vocabulary.js";
 import { getPersonnelPhotoById } from "#src/lib/personnel-photos.js";
@@ -257,8 +257,6 @@ const currentAgencyLocation = [currentAgency.city, currentAgency.state]
   .filter(Boolean)
   .join(", ");
 const statusLabel = isDeceased ? "Deceased" : wording.status;
-const formatCount = (value: number) =>
-  new Intl.NumberFormat("en-US").format(value);
 const unavailableValue = "--";
 
 const personnelMetricCards: MetricCardItem[] = [

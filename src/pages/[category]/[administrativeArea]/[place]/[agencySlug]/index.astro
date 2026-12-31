@@ -17,7 +17,7 @@ import {
   loadAgencyDetailByRouteParams,
   loadAgencyLocationStaticPaths,
 } from "#src/lib/data/agency-detail.js";
-import { formatIncidentDate } from "#src/lib/format.js";
+import { formatCount, formatIncidentDate } from "#src/lib/format.js";
 import type { ReportNewPrefill } from "#src/lib/forms/prefill";
 import {
   buildContentPageNode,
@@ -139,7 +139,6 @@ const claimProfilePrefillPayload = JSON.stringify({
 const federalAgency = data.federalAgency
   ? { name: data.federalAgency.name, path: data.federalAgency.path }
   : null;
-const formatCount = (value: number) => value.toLocaleString("en-US");
 const formatDate = (value: string | Date) =>
   new Date(value).toLocaleDateString("en-US", {
     year: "numeric",

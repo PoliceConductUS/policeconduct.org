@@ -36,6 +36,9 @@ pnpm-debug.log*
 # jetbrains setting folder
 .idea/
 
+# Supabase CLI scratch state. This repository owns no Supabase project.
+supabase/
+
 # terraform
 .terraform/
 *.tfstate

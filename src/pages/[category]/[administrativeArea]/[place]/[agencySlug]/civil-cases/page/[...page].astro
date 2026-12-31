@@ -6,36 +6,32 @@ import {
 } from "#src/lib/data/agency-civil-case-rows.js";
 import { timeBuildStep } from "#src/lib/build-timing.js";
 import {
+  loadAgencyCivilCaseListLengths,
   loadAgencyDetailByRouteParams,
-  loadAgencyLocationStaticPathsForTopic,
 } from "#src/lib/data/agency-detail.js";
 import { PAGE_SIZE } from "#src/lib/pagination.js";
 
-// Enumerates params only. The render reloads the agency by its route params
-// and pages both of its civil-case lists.
+// Enumerates params only, from one query that counts both civil-case lists
+// of every agency. The render reloads the agency by its route params and pages
+// both lists.
 export async function getStaticPaths() {
   return timeBuildStep(
     "agency civil case pagination static paths",
     async () => {
-      const agencyPaths =
-        await loadAgencyLocationStaticPathsForTopic("civil-cases");
+      const agencies = await loadAgencyCivilCaseListLengths();
       const pages: {
-        params: (typeof agencyPaths)[number]["params"] & { page: string };
+        params: (typeof agencies)[number]["params"] & { page: string };
       }[] = [];
 
-      for (const agencyPath of agencyPaths) {
-        const data = await loadAgencyDetailByRouteParams(agencyPath.params);
+      for (const agency of agencies) {
         // Page N shows page N of each list; the longer list sets the last.
         const lastPage = lastAgencyCivilCasesPage(
-          [
-            buildAgencyCivilCaseRows(data).length,
-            data.staffOtherJobCivilCases.length,
-          ],
+          [agency.ownCount, agency.otherCount],
           PAGE_SIZE,
         );
         for (let pageNumber = 2; pageNumber <= lastPage; pageNumber += 1) {
           pages.push({
-            params: { ...agencyPath.params, page: String(pageNumber) },
+            params: { ...agency.params, page: String(pageNumber) },
           });
         }
       }

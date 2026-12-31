@@ -1,11 +1,7 @@
 import { withDb } from "#src/lib/db.js";
 import { PAGE_SIZE } from "#src/lib/pagination.js";
 import type { PersonnelSummary } from "./types.js";
-
-const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
-
-const compareNullable = (left?: string | null, right?: string | null) =>
-  nameCollator.compare(left || "", right || "");
+import { compareNullable, nameCollator } from "./name-order.js";
 
 export const loadPersonnelSummaries = async (): Promise<PersonnelSummary[]> => {
   // site_personnel_listing holds the people the intake view lists on
