@@ -174,24 +174,26 @@ locals {
     "style-src 'self' 'unsafe-inline';",
     "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.gstatic.com https://policeconduct.disqus.com https://*.disqus.com https://*.ingest.us.sentry.io https://*.sentry.io;",
     "font-src 'self' data:;",
-    "frame-src 'self' https://www.youtube.com https://www.google.com https://recaptcha.google.com https://disqus.com https://*.disqus.com;",
+    # Both YouTube hosts: pages built before the player moved to
+    # youtube-nocookie.com stay promotable as older releases.
+    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.google.com https://recaptcha.google.com https://disqus.com https://*.disqus.com;",
     "worker-src 'self' blob:;",
     "upgrade-insecure-requests",
   ])
   permissions_policy = join(", ", [
     "accelerometer=()",
-    "autoplay=(self \"https://www.youtube.com\")",
+    "autoplay=(self \"https://www.youtube-nocookie.com\" \"https://www.youtube.com\")",
     "camera=()",
     "clipboard-read=()",
     "clipboard-write=(self)",
-    "encrypted-media=(self \"https://www.youtube.com\")",
-    "fullscreen=(self \"https://www.youtube.com\")",
+    "encrypted-media=(self \"https://www.youtube-nocookie.com\" \"https://www.youtube.com\")",
+    "fullscreen=(self \"https://www.youtube-nocookie.com\" \"https://www.youtube.com\")",
     "geolocation=()",
     "gyroscope=()",
     "magnetometer=()",
     "microphone=()",
     "payment=()",
-    "picture-in-picture=(self \"https://www.youtube.com\")",
+    "picture-in-picture=(self \"https://www.youtube-nocookie.com\" \"https://www.youtube.com\")",
     "publickey-credentials-get=(self)",
     "usb=()",
   ])
@@ -2413,6 +2415,7 @@ resource "aws_cloudfront_response_headers_policy" "site_security_headers" {
     strict_transport_security {
       access_control_max_age_sec = 31536000
       include_subdomains         = true
+      preload                    = true
       override                   = true
     }
   }
@@ -2477,6 +2480,7 @@ resource "aws_cloudfront_response_headers_policy" "preview_security_headers" {
     strict_transport_security {
       access_control_max_age_sec = 31536000
       include_subdomains         = true
+      preload                    = true
       override                   = true
     }
   }

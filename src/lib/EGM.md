@@ -295,7 +295,7 @@ Shared library code for the Astro site. The files directly in this directory pro
 - `org.ts` is static constants; its URLs are data and no network call is made. `[org.ts:addressCountry]`
 - `pagination.ts` is one constant. `[pagination.ts:export const PAGE_SIZE]`
 - `structured-data.js` builds new objects from its arguments and the `org` constants, with no input, output or mutable state. `[structured-data.js:#src/lib/org.js]`
-- `video.ts` only builds URL strings and makes no network call. `[video.ts:https://www.youtube.com/embed/]`
+- `video.ts` only builds URL strings and makes no network call. `[video.ts:https://www.youtube-nocookie.com/embed/]`
 
 ## Verification
 

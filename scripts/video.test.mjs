@@ -25,11 +25,11 @@ test("watch identity is the exact stored relationship id", () => {
 test("only supported video URLs embed", () => {
   assert.equal(
     getVideoEmbedUrl("https://www.youtube.com/watch?v=TKh6X74AEc0"),
-    "https://www.youtube.com/embed/TKh6X74AEc0",
+    "https://www.youtube-nocookie.com/embed/TKh6X74AEc0",
   );
   assert.equal(
     getVideoEmbedUrl("https://youtu.be/TKh6X74AEc0"),
-    "https://www.youtube.com/embed/TKh6X74AEc0",
+    "https://www.youtube-nocookie.com/embed/TKh6X74AEc0",
   );
   assert.equal(getVideoEmbedUrl("https://notyoutube.com/watch?v=fake"), null);
 });

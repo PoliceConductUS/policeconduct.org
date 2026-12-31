@@ -17,7 +17,7 @@ export const getYouTubeVideoId = (url: string) => {
 };
 export const getVideoEmbedUrl = (url: string) => {
   const id = getYouTubeVideoId(url);
-  return id ? `https://www.youtube.com/embed/${id}` : null;
+  return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
 };
 export const getYouTubeThumbnailUrl = (url: string) => {
   const id = getYouTubeVideoId(url);
