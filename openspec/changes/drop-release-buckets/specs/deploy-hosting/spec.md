@@ -76,7 +76,7 @@ Production promotion SHALL check the completed release, copy its `404.html` to t
 - **WHEN** a named preview is redeployed
 - **THEN** its host folder equals the new build and its redirects
 
-#### Scenario: Incomplete release
+#### Scenario: Incomplete release or release from before the storage split
 
 - **WHEN** promotion is asked for a release whose folder has no `release.json`
 - **THEN** it stops before changing the `current` key or any file
