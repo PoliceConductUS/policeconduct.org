@@ -1,5 +1,4 @@
 ---
-import PrefillNavButton from "#src/components/PrefillNavButton.astro";
 import { USA_STATE_PATHS } from "#src/lib/geo/us-state-paths.js";
 
 type StateStat = {
@@ -19,7 +18,6 @@ type FederalPanel = {
   actionHref?: string;
   actionLabel?: string;
   description?: string;
-  eyebrow?: string;
   items?: FederalPanelItem[];
   title: string;
   value?: number | string;
@@ -28,7 +26,6 @@ type FederalPanel = {
 type HeaderAction = {
   href: string;
   label: string;
-  prefillPayload?: Record<string, unknown> | string;
   target?: string;
 };
 
@@ -122,27 +119,15 @@ const getStateDisplay = (stateId: string, stateLabel: string) => {
           </div>
           {headerAction ? (
             <div class="d-flex justify-content-lg-end align-items-start">
-              {headerAction.prefillPayload ? (
-                <PrefillNavButton
-                  class="btn btn-outline-dark rounded-0"
-                  to={headerAction.href}
-                  payload={headerAction.prefillPayload}
-                  data-map-link-type="header_action"
-                  data-map-label={headerAction.label}
-                >
-                  {headerAction.label}
-                </PrefillNavButton>
-              ) : (
-                <a
-                  class="btn btn-outline-dark rounded-0"
-                  href={headerAction.href}
-                  target={headerAction.target || "_self"}
-                  data-map-link-type="header_action"
-                  data-map-label={headerAction.label}
-                >
-                  {headerAction.label}
-                </a>
-              )}
+              <a
+                class="btn btn-outline-dark rounded-0"
+                href={headerAction.href}
+                target={headerAction.target || "_self"}
+                data-map-link-type="header_action"
+                data-map-label={headerAction.label}
+              >
+                {headerAction.label}
+              </a>
             </div>
           ) : null}
         </div>
@@ -270,11 +255,6 @@ const getStateDisplay = (stateId: string, stateLabel: string) => {
         <div class="collection-index-body">
           <div class="d-flex align-items-center justify-content-between gap-3">
             <div>
-              {federalPanel.eyebrow ? (
-                <p class="text-uppercase small text-muted mb-1">
-                  {federalPanel.eyebrow}
-                </p>
-              ) : null}
               <h2 class="ipc-section-title mb-0">{federalPanel.title}</h2>
             </div>
             {federalPanel.value !== undefined ? (
@@ -475,65 +455,6 @@ const getStateDisplay = (stateId: string, stateLabel: string) => {
 
   .usa-map .small-state-pill.is-linked-active .small-state-pill-code {
     fill: #000;
-  }
-
-  .state-tiles-wrap {
-    overflow-x: auto;
-  }
-
-  .state-tiles {
-    display: grid;
-    grid-template-columns: repeat(11, minmax(2.2rem, 1fr));
-    grid-auto-rows: minmax(2.6rem, auto);
-    gap: 0.45rem;
-    min-width: 420px;
-    padding: 0.75rem;
-    border: 1px solid var(--bs-border-color);
-    border-radius: 8px;
-    background: #fff;
-  }
-
-  .state-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--bs-border-color);
-    text-decoration: none;
-    text-align: center;
-    color: #111;
-    font-size: 0.75rem;
-    line-height: 1;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    min-height: 2.6rem;
-  }
-
-  .state-tile.is-empty {
-    color: var(--bs-gray-600);
-  }
-
-  .state-tile .tile-code {
-    font-size: 0.6rem;
-  }
-
-  .state-tile .tile-count {
-    font-size: 0.9rem;
-    font-weight: 700;
-    letter-spacing: 0;
-    text-transform: none;
-  }
-
-  .state-tile.is-interactive:focus-visible {
-    outline: 2px solid rgba(0, 0, 0, 0.2);
-    outline-offset: 1px;
-  }
-
-  @media (hover: hover) {
-    .state-tile.is-interactive:hover {
-      outline: 2px solid rgba(0, 0, 0, 0.2);
-      outline-offset: 1px;
-    }
   }
 
   .legend-swatch {

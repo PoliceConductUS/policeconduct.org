@@ -14,11 +14,7 @@ Static Astro page for the route `/[category]/[administrativeArea]/`. It is a thi
 - Slot content: `RecordDataNotes` (`#src/components/RecordDataNotes.astro`) with `recordPath={model.pagePath}`. `[index.astro:<RecordDataNotes recordPath={model.pagePath} />]`
 - No pagination in this file.
 - Subdirectory: [[place]](./[place]/_EGM.md) - place civic index and everything below it (agencies, reports).
-- Subdirectory: [budget](./budget/_EGM.md) - `budget` topic page.
 - Subdirectory: [civil-cases](./civil-cases/_EGM.md) - `civil-cases` topic page.
-- Subdirectory: [fatal-force-incidents](./fatal-force-incidents/_EGM.md) - `fatal-force-incidents` topic page.
-- Subdirectory: [liability-costs](./liability-costs/_EGM.md) - `liability-costs` topic page.
-- Subdirectory: [outcomes-by-income](./outcomes-by-income/_EGM.md) - `outcomes-by-income` topic page.
 - Subdirectory: [places](./places/_EGM.md) - list of places in the administrative area, with pagination.
 - Subdirectory: [reports](./reports/_EGM.md) - report archives for the `"county"` scope.
 

@@ -120,6 +120,60 @@ const formatLocation = (branch: FederalAgencyBranch) =>
     .filter(Boolean)
     .join(", ");
 
+const agencyTotals = (federalAgencies: FederalAgencySummary[]) =>
+  federalAgencies.reduce(
+    (accumulator, agency) => ({
+      ...accumulator,
+      leafAgencies: accumulator.leafAgencies + agency.branchCount,
+      personnel: accumulator.personnel + agency.personnelCount,
+      reports: accumulator.reports + agency.reportCount,
+    }),
+    {
+      civilCases: distinctCivilCaseIds(federalAgencies).length,
+      leafAgencies: 0,
+      personnel: 0,
+      reports: 0,
+    },
+  );
+
+const branchRow = (branch: FederalAgencyBranch) => ({
+  href: branch.path,
+  label: branch.name,
+  searchText: [
+    branch.name,
+    branch.address,
+    branch.city,
+    branch.administrativeArea,
+    branch.state,
+  ]
+    .filter(Boolean)
+    .join(" "),
+  values: {
+    civilCases: branch.civilCaseCount,
+    location: formatLocation(branch) || branch.address || "",
+    personnel: branch.personnelCount,
+    reports: branch.reportCount,
+  },
+});
+
+// The topicValue column of a topic table: the topic's count for one row, or the
+// placeholder for a topic with no count.
+const topicValueFor = (
+  kind: FederalAgencyTopicKind,
+  counts: {
+    civilCaseCount: number;
+    personnelCount: number;
+    reportCount: number;
+  },
+) =>
+  kind === "personnel"
+    ? counts.personnelCount
+    : kind === "reports"
+      ? counts.reportCount
+      : kind === "civil-cases"
+        ? counts.civilCaseCount
+        : "$--";
+
 const isFederalFinancialTopic = (kind: FederalAgencyTopicKind) =>
   kind === "budget" || kind === "liability-costs";
 
@@ -567,25 +621,12 @@ export const buildFederalCivicIndex = (
   federalAgencies: FederalAgencySummary[],
 ): CivicIndexModel => {
   const pagePath = "/federal/";
-  const totals = federalAgencies.reduce(
-    (accumulator, agency) => ({
-      ...accumulator,
-      personnel: accumulator.personnel + agency.personnelCount,
-      reports: accumulator.reports + agency.reportCount,
-    }),
-    {
-      civilCases: distinctCivilCaseIds(federalAgencies).length,
-      personnel: 0,
-      reports: 0,
-    },
-  );
+  const totals = agencyTotals(federalAgencies);
   const count = (value: number) => value.toLocaleString("en-US");
   const rows = federalAgencies
     .map((agency) => ({
       href: agency.path,
       label: agency.name,
-      searchText: agency.name,
-      values: {},
     }))
     .sort((a, b) => civicIndexCollator.compare(a.label, b.label));
 
@@ -594,29 +635,8 @@ export const buildFederalCivicIndex = (
       { label: "Home", href: "/" },
       { label: "Federal", href: pagePath, current: true },
     ],
-    columns: [{ key: "label", label: "Federal agency" }],
-    coverage: [
-      {
-        key: "agencies",
-        label: metricLabels.agencies,
-        value: federalAgencies.length,
-      },
-      {
-        key: "personnel",
-        label: metricLabels.personnel,
-        value: totals.personnel,
-      },
-      { key: "reports", label: metricLabels.reports, value: totals.reports },
-      {
-        key: "civil_cases",
-        label: metricLabels.civilCases,
-        value: totals.civilCases,
-      },
-    ],
     description:
       "Public records for federal law enforcement agencies, their personnel, reports, and civil litigation.",
-    drilldownLabel: "Federal records",
-    indexLabel: "Federal agencies",
     jumpCell: {
       // No /federal/agencies/ route is built; the agencies are listed on
       // this page.
@@ -629,13 +649,6 @@ export const buildFederalCivicIndex = (
     },
     jurisdictionLabel: "Police conduct",
     level: "place",
-    map: {
-      bounds: null,
-      description: "",
-      emptyLabel: "",
-      points: [],
-      title: "",
-    },
     pagePath,
     pendingTopics: buildPendingTopics(pagePath, "federal", "federal"),
     rows,
@@ -664,98 +677,6 @@ export const buildFederalCivicIndex = (
         actionLabel: totals.civilCases > 0 ? "View civil cases →" : undefined,
       },
     ],
-    title: "Federal Police Records | PoliceConduct.org",
-  };
-};
-
-export const buildFederalAgencyIndexModel = (
-  federalAgencies: FederalAgencySummary[],
-): FederalAgencyIndexModel => {
-  const pagePath = "/federal/";
-  const rows = federalAgencies.map((agency) => ({
-    href: agency.path,
-    label: agency.name,
-    searchText: agency.name,
-    values: {
-      civilCases: agency.civilCaseCount,
-      leafAgencies: agency.branchCount,
-      personnel: agency.personnelCount,
-      reports: agency.reportCount,
-    },
-  }));
-  const totals = federalAgencies.reduce(
-    (accumulator, agency) => ({
-      ...accumulator,
-      leafAgencies: accumulator.leafAgencies + agency.branchCount,
-      personnel: accumulator.personnel + agency.personnelCount,
-      reports: accumulator.reports + agency.reportCount,
-    }),
-    {
-      civilCases: distinctCivilCaseIds(federalAgencies).length,
-      leafAgencies: 0,
-      personnel: 0,
-      reports: 0,
-    },
-  );
-
-  return {
-    breadcrumbs: [
-      { label: "Home", href: "/" },
-      { label: "Federal", href: pagePath, current: true },
-    ],
-    charts: generalFederalCharts,
-    columns: [
-      { key: "label", label: "Federal agency" },
-      { key: "leafAgencies", label: metricLabels.childAgencies, numeric: true },
-      { key: "personnel", label: metricLabels.personnel, numeric: true },
-      { key: "reports", label: metricLabels.reports, numeric: true },
-      { key: "civilCases", label: metricLabels.civilCases, numeric: true },
-    ],
-    description:
-      "Browse federal law-enforcement agency groups, linked child agencies, public reports, civil litigation, and personnel records currently available.",
-    heading: "Federal",
-    metrics: [
-      {
-        ...metricVisuals.federalAgencies,
-        detail: "Federal grouping records",
-        key: "parents",
-        actionKind: "button",
-        value: formatCount(federalAgencies.length),
-      },
-      {
-        ...metricVisuals.childAgencies,
-        detail: "Linked agency records",
-        key: "leafAgencies",
-        value: formatCount(totals.leafAgencies),
-      },
-      {
-        ...metricVisuals.personnel,
-        detail: "People linked to these agencies",
-        key: "personnel",
-        value: formatCount(totals.personnel),
-      },
-      {
-        ...metricVisuals.civilCases,
-        detail: "Cases that name these agencies' personnel",
-        href: `${pagePath}civil-cases/`,
-        actionLabel: "View details",
-        key: "civilCases",
-        value: formatCount(totals.civilCases),
-      },
-      {
-        ...metricVisuals.reports,
-        detail: "Reports that name these agencies' personnel",
-        href: `${pagePath}reports/`,
-        actionLabel: "View details",
-        key: "reports",
-        value: formatCount(totals.reports),
-      },
-    ],
-    pagePath,
-    rows,
-    rowsLabel: "Federal agencies",
-    searchLabel: "Jump to",
-    searchPlaceholder: "Search federal agencies",
     title: "Federal Police Records | PoliceConduct.org",
   };
 };
@@ -820,25 +741,7 @@ export const buildFederalAgencyDetailIndexModel = (
     },
   ],
   pagePath: federalAgency.path,
-  rows: federalAgency.branches.map((branch) => ({
-    href: branch.path,
-    label: branch.name,
-    searchText: [
-      branch.name,
-      branch.address,
-      branch.city,
-      branch.administrativeArea,
-      branch.state,
-    ]
-      .filter(Boolean)
-      .join(" "),
-    values: {
-      civilCases: branch.civilCaseCount,
-      location: formatLocation(branch) || branch.address || "",
-      personnel: branch.personnelCount,
-      reports: branch.reportCount,
-    },
-  })),
+  rows: federalAgency.branches.map(branchRow),
   rowsLabel: "Field offices",
   isFieldOfficesTable: true,
   searchLabel: "Jump to",
@@ -861,30 +764,10 @@ export const buildFederalAgencyTopicIndexModel = (
       leafAgencies: agency.branchCount,
       personnel: agency.personnelCount,
       reports: agency.reportCount,
-      topicValue:
-        kind === "personnel"
-          ? agency.personnelCount
-          : kind === "reports"
-            ? agency.reportCount
-            : kind === "civil-cases"
-              ? agency.civilCaseCount
-              : "$--",
+      topicValue: topicValueFor(kind, agency),
     },
   }));
-  const totals = federalAgencies.reduce(
-    (accumulator, agency) => ({
-      ...accumulator,
-      leafAgencies: accumulator.leafAgencies + agency.branchCount,
-      personnel: accumulator.personnel + agency.personnelCount,
-      reports: accumulator.reports + agency.reportCount,
-    }),
-    {
-      civilCases: distinctCivilCaseIds(federalAgencies).length,
-      leafAgencies: 0,
-      personnel: 0,
-      reports: 0,
-    },
-  );
+  const totals = agencyTotals(federalAgencies);
 
   return {
     breadcrumbs: [
@@ -964,33 +847,13 @@ export const buildFederalAgencyDetailTopicIndexModel = (
     heading: `${federalAgency.name} ${topic.label}`,
     metrics: topicMetricsFor(kind, totals),
     pagePath: `${federalAgency.path}${kind}/`,
-    rows: federalAgency.branches.map((branch) => ({
-      href: branch.path,
-      label: branch.name,
-      searchText: [
-        branch.name,
-        branch.address,
-        branch.city,
-        branch.administrativeArea,
-        branch.state,
-      ]
-        .filter(Boolean)
-        .join(" "),
-      values: {
-        civilCases: branch.civilCaseCount,
-        location: formatLocation(branch) || branch.address || "",
-        personnel: branch.personnelCount,
-        reports: branch.reportCount,
-        topicValue:
-          kind === "personnel"
-            ? branch.personnelCount
-            : kind === "reports"
-              ? branch.reportCount
-              : kind === "civil-cases"
-                ? branch.civilCaseCount
-                : "$--",
-      },
-    })),
+    rows: federalAgency.branches.map((branch) => {
+      const row = branchRow(branch);
+      return {
+        ...row,
+        values: { ...row.values, topicValue: topicValueFor(kind, branch) },
+      };
+    }),
     rowsLabel: `${topic.label} by Child Agency`,
     searchLabel: "Jump to",
     searchPlaceholder: "Search child agencies",

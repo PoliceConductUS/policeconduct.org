@@ -12,7 +12,7 @@ const { model, kind } = Astro.props as {
   kind: CivicTopicKind;
 };
 
-const records = await loadCivicTopicRecords(model, kind);
+const records = await loadCivicTopicRecords(model);
 ---
 
 <CivicScopedOverviewPage model={model} kind={kind} records={records}>

@@ -1,6 +1,6 @@
 import type {
   LocationAgencyPayload,
-  LocationChildPayload,
+  LocationCoveragePayload,
   LocationPagePayload,
   LocationTopic,
 } from "./build-payloads.js";
@@ -16,19 +16,7 @@ export type CivicIndexLevel = "state" | "administrative_area" | "place";
 export type CivicIndexScope =
   "state" | "administrative_area" | "place" | "agency";
 
-export type CivicScopedTopicKind =
-  | "reports"
-  | "budget"
-  | "civil-cases"
-  | "fatal-force-incidents"
-  | "liability-costs"
-  | "outcomes-by-income";
-
-export type CivicCoverageMetric = {
-  key: "agencies" | "personnel" | "reports" | "civil_cases";
-  label: string;
-  value: number;
-};
+export type CivicScopedTopicKind = "civil-cases";
 
 export type CivicTopicRole = "budget" | "liability" | "civil" | "neutral";
 
@@ -109,47 +97,19 @@ export type CivicPendingTopic = {
   role: CivicTopicRole;
 };
 
-export type CivicIndexColumn = {
-  key: string;
-  label: string;
-  numeric?: boolean;
-};
-
 export type CivicIndexRow = {
   href: string;
   label: string;
-  searchText: string;
-  values: Record<string, number | string | null>;
-};
-
-export type CivicIndexMapPoint = {
-  count?: number;
-  href: string;
-  label: string;
-  lat: number;
-  lng: number;
-  meta?: string | null;
 };
 
 export type CivicIndexModel = {
   breadcrumbs: { current?: boolean; href?: string; label: string }[];
-  columns: CivicIndexColumn[];
-  coverage: CivicCoverageMetric[];
   description: string;
-  drilldownLabel: string;
-  indexLabel: string;
   jumpCell: CivicJumpCell;
   jurisdictionLabel: string;
   level: CivicIndexLevel;
   /** The location row's own location_path_id; a federal index has none. */
   locationPathId?: string;
-  map: {
-    bounds: LocationPagePayload["mapBounds"];
-    description: string;
-    emptyLabel: string;
-    points: CivicIndexMapPoint[];
-    title: string;
-  };
   pagePath: string;
   pendingTopics: CivicPendingTopic[];
   rows: CivicIndexRow[];
@@ -171,26 +131,6 @@ const getStateSlug = (location: LocationPagePayload) => {
 
   return stateSlug;
 };
-
-const formatCount = (
-  count: number,
-  singular: string,
-  plural = `${singular}s`,
-) => `${count.toLocaleString("en-US")} ${count === 1 ? singular : plural}`;
-
-const buildChildSearchText = (child: LocationChildPayload) =>
-  [child.label, child.kind, child.path].filter(Boolean).join(" ");
-
-const buildAgencySearchText = (agency: LocationAgencyPayload) =>
-  [
-    agency.name,
-    agency.address,
-    agency.city,
-    agency.administrativeArea,
-    agency.slug,
-  ]
-    .filter(Boolean)
-    .join(" ");
 
 const requireChildren = (location: LocationPagePayload) => {
   if (!location.children) {
@@ -220,119 +160,20 @@ const parentHref = (location: LocationPagePayload) =>
 const stateHref = (location: LocationPagePayload) =>
   location.statePagePath ?? undefined;
 
-const buildChildDetail = (child: LocationChildPayload, singular: string) =>
-  formatCount(child.childCount, singular);
-
-const buildChildRows = (
-  children: LocationChildPayload[],
-  countKey: "agencies" | "places",
-  detailSingular: string,
+const buildRows = (
+  entries: { label: string; path: string }[],
 ): CivicIndexRow[] =>
-  children
-    .map((child) => {
-      return {
-        href: child.path,
-        label: child.label,
-        searchText: buildChildSearchText(child),
-        values: {
-          agencies: child.coverage.agencies,
-          [countKey]:
-            countKey === "places" ? child.childCount : child.coverage.agencies,
-          civilCases: child.coverage.civilCases,
-          detail: buildChildDetail(child, detailSingular),
-          personnel: child.coverage.personnel,
-          reports: child.coverage.reports,
-        },
-      };
-    })
+  entries
+    .map(({ label, path }) => ({ href: path, label }))
     .sort((a, b) => civicIndexCollator.compare(a.label, b.label));
 
-const buildAgencyRows = (agencies: LocationAgencyPayload[]): CivicIndexRow[] =>
-  agencies
-    .map((agency) => {
-      return {
-        href: agency.path,
-        label: agency.name,
-        searchText: buildAgencySearchText(agency),
-        values: {
-          address: agency.address || "",
-          agencies: 1,
-          civilCases: agency.civilCases,
-          personnel: agency.personnel,
-          reports: agency.reports,
-        },
-      };
-    })
-    .sort((a, b) => civicIndexCollator.compare(a.label, b.label));
-
-const buildChildMapPoints = (
-  children: LocationChildPayload[],
-  detailSingular: string,
-): CivicIndexMapPoint[] =>
-  children
-    .filter((child) => child.mapPoint)
-    .map((child) => ({
-      count: child.childCount,
-      href: child.path,
-      label: child.label,
-      lat: child.mapPoint!.lat,
-      lng: child.mapPoint!.lng,
-      meta: buildChildDetail(child, detailSingular),
-    }));
-
-const buildAgencyMapPoints = (
-  agencies: LocationAgencyPayload[],
-): CivicIndexMapPoint[] =>
-  agencies
-    .filter((agency) => agency.mapPoint)
-    .map((agency) => ({
-      href: agency.path,
-      label: agency.name,
-      lat: agency.mapPoint!.lat,
-      lng: agency.mapPoint!.lng,
-      ...(agency.address ? { meta: agency.address } : {}),
-    }));
-
-const getCoverageCount = (
-  coverage: CivicCoverageMetric[],
-  key: CivicCoverageMetric["key"],
-) => {
-  const coverageByKey = new Map(
-    coverage.map((metric) => [metric.key, metric.value]),
-  );
-
-  return coverageByKey.get(key) || 0;
-};
+const buildAgencyRows = (agencies: LocationAgencyPayload[]) =>
+  buildRows(agencies.map(({ name, path }) => ({ label: name, path })));
 
 const formatMetricValue = (value: number) => value.toLocaleString("en-US");
 
-const buildCoverageFromPayload = (
-  location: LocationPagePayload,
-): CivicCoverageMetric[] => [
-  {
-    key: "agencies",
-    label: metricLabels.agencies,
-    value: location.coverage.agencies,
-  },
-  {
-    key: "personnel",
-    label: metricLabels.personnel,
-    value: location.coverage.personnel,
-  },
-  {
-    key: "reports",
-    label: metricLabels.reports,
-    value: location.coverage.reports,
-  },
-  {
-    key: "civil_cases",
-    label: metricLabels.civilCases,
-    value: location.coverage.civilCases,
-  },
-];
-
 type StatCellsInput = {
-  coverage: CivicCoverageMetric[];
+  coverage: LocationCoveragePayload;
   scope: Exclude<CivicIndexScope, "agency">;
   topicPaths: Partial<Record<LocationTopic, string>>;
 };
@@ -346,10 +187,7 @@ export const buildStatCells = ({
   scope,
   topicPaths,
 }: StatCellsInput): CivicStatCell[] => {
-  const agencies = getCoverageCount(coverage, "agencies");
-  const personnel = getCoverageCount(coverage, "personnel");
-  const reports = getCoverageCount(coverage, "reports");
-  const civilCases = getCoverageCount(coverage, "civil_cases");
+  const { agencies, civilCases, personnel, reports } = coverage;
 
   const cells: CivicStatCell[] = [];
 
@@ -474,26 +312,14 @@ export const buildStateCivicIndex = async (
 ): Promise<CivicIndexModel> => {
   const areaPlural = state.administrativeAreaPlural!;
   const children = requireChildren(state);
-  const coverage = buildCoverageFromPayload(state);
-  const rows = buildChildRows(children, "places", "place");
-  const drilldownLabel = `${state.stateLabel} records`;
+  const rows = buildRows(children);
   const stateSlug = getStateSlug(state);
   return {
     breadcrumbs: [
       { label: "Home", href: "/" },
       { label: state.stateLabel, href: state.path, current: true },
     ],
-    columns: [
-      { key: "label", label: "County / Area" },
-      { key: "places", label: "Places", numeric: true },
-      { key: "personnel", label: metricLabels.personnel, numeric: true },
-      { key: "reports", label: metricLabels.reports, numeric: true },
-      { key: "civilCases", label: metricLabels.civilCases, numeric: true },
-    ],
-    coverage,
     description: `Public records of police conduct in ${state.stateLabel} — ${formatMetricValue(rows.length)} ${areaPlural.toLowerCase()}, with agencies, personnel, experience reports, and civil cases. All Conduct, not just misconduct.`,
-    drilldownLabel,
-    indexLabel: `Counties within ${state.stateLabel}`,
     jumpCell: buildJumpCell({
       listPath: state.listPath,
       rows,
@@ -503,18 +329,11 @@ export const buildStateCivicIndex = async (
     jurisdictionLabel: "Police conduct",
     level: "state",
     locationPathId: state.locationPathId,
-    map: {
-      bounds: state.mapBounds,
-      description: `${areaPlural} with available records.`,
-      emptyLabel: `No mapped ${areaPlural.toLowerCase()} records.`,
-      points: buildChildMapPoints(children, "place"),
-      title: `${state.stateLabel} ${areaPlural}`,
-    },
     pagePath: state.path,
     pendingTopics: buildPendingTopics(state.path, "state", stateSlug),
     rows,
     statCells: buildStatCells({
-      coverage,
+      coverage: state.coverage,
       topicPaths: state.topicPaths,
       scope: "state",
     }),
@@ -526,9 +345,7 @@ export const buildAdministrativeAreaCivicIndex = async (
   area: LocationPagePayload,
 ): Promise<CivicIndexModel> => {
   const children = requireChildren(area);
-  const coverage = buildCoverageFromPayload(area);
-  const rows = buildChildRows(children, "agencies", "agency");
-  const drilldownLabel = `${area.administrativeArea} records`;
+  const rows = buildRows(children);
   const areaSlug = lastPathSegment(area.path);
   return {
     breadcrumbs: [
@@ -536,17 +353,7 @@ export const buildAdministrativeAreaCivicIndex = async (
       { label: area.stateLabel, href: parentHref(area) },
       { label: area.administrativeArea!, href: area.path, current: true },
     ],
-    columns: [
-      { key: "label", label: "Place" },
-      { key: "agencies", label: metricLabels.agencies, numeric: true },
-      { key: "personnel", label: metricLabels.personnel, numeric: true },
-      { key: "reports", label: metricLabels.reports, numeric: true },
-      { key: "civilCases", label: metricLabels.civilCases, numeric: true },
-    ],
-    coverage,
     description: `Public records of police conduct across ${area.administrativeArea}, ${area.stateLabel} — ${formatMetricValue(rows.length)} places, with agencies, personnel, experience reports, and civil cases.`,
-    drilldownLabel,
-    indexLabel: `Places within ${area.administrativeArea}`,
     jumpCell: buildJumpCell({
       listPath: area.listPath,
       rows,
@@ -556,13 +363,6 @@ export const buildAdministrativeAreaCivicIndex = async (
     jurisdictionLabel: "Police conduct",
     level: "administrative_area",
     locationPathId: area.locationPathId,
-    map: {
-      bounds: area.mapBounds,
-      description: "Places with available records.",
-      emptyLabel: "No mapped places.",
-      points: buildChildMapPoints(children, "agency"),
-      title: `${area.administrativeArea} places`,
-    },
     pagePath: area.path,
     pendingTopics: buildPendingTopics(
       area.path,
@@ -571,7 +371,7 @@ export const buildAdministrativeAreaCivicIndex = async (
     ),
     rows,
     statCells: buildStatCells({
-      coverage,
+      coverage: area.coverage,
       topicPaths: area.topicPaths,
       scope: "administrative_area",
     }),
@@ -583,9 +383,7 @@ export const buildPlaceCivicIndex = async (
   place: LocationPagePayload,
 ): Promise<CivicIndexModel> => {
   const agencies = requireAgencies(place);
-  const coverage = buildCoverageFromPayload(place);
   const rows = buildAgencyRows(agencies);
-  const drilldownLabel = `${place.displayName} records`;
   const placeSlug = lastPathSegment(place.path);
   const stateCode = getStateSlug(place).toUpperCase();
   return {
@@ -595,17 +393,7 @@ export const buildPlaceCivicIndex = async (
       { label: place.administrativeArea!, href: parentHref(place) },
       { label: place.displayName, href: place.path, current: true },
     ],
-    columns: [
-      { key: "label", label: "Agency" },
-      { key: "address", label: "Address" },
-      { key: "personnel", label: metricLabels.personnel, numeric: true },
-      { key: "reports", label: metricLabels.reports, numeric: true },
-      { key: "civilCases", label: metricLabels.civilCases, numeric: true },
-    ],
-    coverage,
     description: `Public records of police conduct in ${place.displayName}, ${place.administrativeArea}, ${place.stateLabel} — ${formatMetricValue(rows.length)} law enforcement ${rows.length === 1 ? "agency" : "agencies"} and their personnel, experience reports, and civil cases.`,
-    drilldownLabel,
-    indexLabel: `Agencies within ${place.displayName}`,
     jumpCell: buildJumpCell({
       listPath: place.listPath,
       rows,
@@ -615,18 +403,11 @@ export const buildPlaceCivicIndex = async (
     jurisdictionLabel: "Police conduct",
     level: "place",
     locationPathId: place.locationPathId,
-    map: {
-      bounds: place.mapBounds,
-      description: "Agencies with available records.",
-      emptyLabel: "No mapped agencies.",
-      points: buildAgencyMapPoints(agencies),
-      title: `${place.displayName} agencies`,
-    },
     pagePath: place.path,
     pendingTopics: buildPendingTopics(place.path, "place", placeSlug),
     rows,
     statCells: buildStatCells({
-      coverage,
+      coverage: place.coverage,
       topicPaths: place.topicPaths,
       scope: "place",
     }),

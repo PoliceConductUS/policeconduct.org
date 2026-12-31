@@ -31,12 +31,10 @@ const article = {
       summary: "Local summary",
     },
   },
-  relationships: ["alpha", "beta"].map((id, index) => ({
+  relationships: ["alpha", "beta"].map((id) => ({
     namespace: "com/serpapi/landing-page-search",
     sourceId: id,
     agencyPersonnelId: id,
-    occurrenceUrl: index ? alternate : preferred,
-    confidence: "documented",
     notes: "private note",
   })),
 };

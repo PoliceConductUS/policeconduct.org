@@ -4,7 +4,7 @@ import HelpCollectDataButton from "#src/components/HelpCollectDataButton.astro";
 import MetricGrid from "#src/components/MetricGrid.astro";
 import SampleMeasurementChart from "#src/components/SampleMeasurementChart.astro";
 import PageShell from "#src/layouts/PageShell.astro";
-import { formatIncidentDate } from "#src/lib/format.js";
+import { formatCount, formatIncidentDate } from "#src/lib/format.js";
 import type { ReportSummary } from "#src/lib/data/types.js";
 import { metricLabels, metricVisuals } from "#src/lib/metric-vocabulary.js";
 import { buildCollectionPage, getSiteUrl } from "#src/lib/structured-data.js";
@@ -24,7 +24,6 @@ const { breadcrumbs, locationPathId, pagePath, reports, title } =
 // description that adds context instead of restating the heading.
 const locationLabel = title.replace(/^Reports for /, "");
 const pageDescription = `Police experiences reported in ${locationLabel}.`;
-const formatCount = (value: number) => value.toLocaleString("en-US");
 const metricCards = [
   {
     ...metricVisuals.reports,
@@ -50,10 +49,10 @@ const reportTimeRows = Array.from(
   },
 );
 const reportAgencyRows = [
-  { label: "Agency reports", value: "--", width: 58 },
-  { label: "Personnel reports", value: "--", width: 36 },
-  { label: "Civil-case reports", value: "--", width: 26 },
-  { label: "Other reports", value: "--", width: 44 },
+  { label: "Agency reports", value: "--" },
+  { label: "Personnel reports", value: "--" },
+  { label: "Civil-case reports", value: "--" },
+  { label: "Other reports", value: "--" },
 ];
 const siteUrl = getSiteUrl(Astro.site);
 const structuredData = buildCollectionPage({

@@ -7,8 +7,6 @@
 // src/pages/index.astro, and src/pages/donate/index.astro.
 
 export const ORG_LEGAL_NAME = "Institute for Police Conduct, Inc.";
-// Same organization, without the corporate suffix — for running prose.
-export const ORG_SHORT_NAME = "Institute for Police Conduct";
 export const ORG_ALTERNATE_NAME = "PoliceConduct.org";
 export const ORG_EIN = "99-3296620";
 

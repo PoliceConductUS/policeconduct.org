@@ -7,38 +7,13 @@ import {
 } from "./administrative-area-kind.js";
 
 export type LocationChildPayload = {
-  childCount: number;
-  coverage: LocationCoveragePayload;
-  kind?: string | null;
   label: string;
-  mapPoint?: LocationMapPoint | null;
   path: string;
-};
-
-export type LocationMapBounds = {
-  maxLat: number;
-  maxLng: number;
-  minLat: number;
-  minLng: number;
-};
-
-export type LocationMapPoint = {
-  lat: number;
-  lng: number;
 };
 
 export type LocationAgencyPayload = {
-  address?: string | null;
-  administrativeArea?: string | null;
-  city?: string | null;
-  civilCases: number;
-  id: string;
-  mapPoint?: LocationMapPoint | null;
   name: string;
   path: string;
-  personnel: number;
-  reports: number;
-  slug: string;
 };
 
 export type LocationCoveragePayload = {
@@ -52,7 +27,6 @@ export type LocationTopic = "civil-cases" | "reports";
 
 export type LocationPagePayload = {
   administrativeArea?: string | null;
-  administrativeAreaKind?: string | null;
   administrativeAreaPlural?: string | null;
   administrativeAreaSlug?: string | null;
   agencies?: LocationAgencyPayload[];
@@ -64,7 +38,6 @@ export type LocationPagePayload = {
   listPath: string | null;
   /** The location row's own location_path_id. */
   locationPathId: string;
-  mapBounds?: LocationMapBounds | null;
   parentPath?: string | null;
   /** The parent location's path when its page is published, else null. */
   parentPagePath: string | null;
@@ -123,19 +96,12 @@ type LocationRow = {
   agency_count: number;
   area_name: string | null;
   area_segment: string | null;
-  child_count: number;
   civil_case_count: number;
   current_personnel_count: number;
   display_name: string;
   level: LocationPagePayload["level"];
   list_path: string | null;
   location_path_id: string;
-  map_latitude: number | null;
-  map_longitude: number | null;
-  map_max_latitude: number | null;
-  map_max_longitude: number | null;
-  map_min_latitude: number | null;
-  map_min_longitude: number | null;
   parent_path: string | null;
   path: string;
   report_count: number;
@@ -144,43 +110,12 @@ type LocationRow = {
 };
 
 type AgencyRow = {
-  address: string | null;
-  area_name: string;
-  civil_case_count: number;
-  city: string | null;
-  current_personnel_count: number;
-  agency_id: string;
-  latitude: number | null;
-  longitude: number | null;
   name: string;
   path: string;
   place_path: string;
-  report_count: number;
-  slug: string;
 };
 
 type TopicRow = { path: string; scope_path: string; topic: LocationTopic };
-
-const mapPointFor = (row: {
-  map_latitude: number | null;
-  map_longitude: number | null;
-}): LocationMapPoint | null =>
-  row.map_latitude === null || row.map_longitude === null
-    ? null
-    : { lat: row.map_latitude, lng: row.map_longitude };
-
-const mapBoundsFor = (row: LocationRow): LocationMapBounds | null =>
-  row.map_min_latitude === null ||
-  row.map_min_longitude === null ||
-  row.map_max_latitude === null ||
-  row.map_max_longitude === null
-    ? null
-    : {
-        maxLat: row.map_max_latitude,
-        maxLng: row.map_max_longitude,
-        minLat: row.map_min_latitude,
-        minLng: row.map_min_longitude,
-      };
 
 const coverageFor = (row: LocationRow): LocationCoveragePayload => ({
   agencies: row.agency_count,
@@ -220,22 +155,7 @@ export const buildLocationPayloads = (
   for (const agency of agencyRows) {
     agenciesByPlace.set(agency.place_path, [
       ...(agenciesByPlace.get(agency.place_path) ?? []),
-      {
-        address: agency.address,
-        administrativeArea: agency.area_name,
-        city: agency.city,
-        civilCases: agency.civil_case_count,
-        id: agency.agency_id,
-        mapPoint:
-          agency.latitude === null || agency.longitude === null
-            ? null
-            : { lat: agency.latitude, lng: agency.longitude },
-        name: agency.name,
-        path: agency.path,
-        personnel: agency.current_personnel_count,
-        reports: agency.report_count,
-        slug: agency.slug,
-      },
+      { name: agency.name, path: agency.path },
     ]);
   }
   const kindByAreaPath = new Map<string, AdministrativeAreaKind>(
@@ -249,14 +169,7 @@ export const buildLocationPayloads = (
     const parentPath = requireValue(row.parent_path, "parent_path", row.path);
     childrenByParent.set(parentPath, [
       ...(childrenByParent.get(parentPath) ?? []),
-      {
-        childCount: row.child_count,
-        coverage: coverageFor(row),
-        kind: kindByAreaPath.get(row.path) ?? null,
-        label: row.display_name,
-        mapPoint: mapPointFor(row),
-        path: row.path,
-      },
+      { label: row.display_name, path: row.path },
     ]);
   }
 
@@ -267,7 +180,6 @@ export const buildLocationPayloads = (
       level: row.level,
       listPath: row.list_path,
       locationPathId: row.location_path_id,
-      mapBounds: mapBoundsFor(row),
       parentPath: row.parent_path,
       parentPagePath: publishedOrNull(row.parent_path),
       path: row.path,
@@ -306,7 +218,6 @@ export const buildLocationPayloads = (
       return {
         ...base,
         ...areaFields,
-        administrativeAreaKind: kind,
         administrativeAreaPlural: administrativeAreaPluralFor(kind),
         children: childrenByParent.get(row.path) ?? [],
       };
@@ -328,9 +239,6 @@ export const loadLocationBuildPayloads = async () => {
                  l.parent_path, l.state_name,
                  l.state_segment, l.area_name, l.area_segment, l.agency_count,
                  l.current_personnel_count, l.report_count, l.civil_case_count,
-                 l.child_count, l.map_latitude, l.map_longitude,
-                 l.map_min_latitude, l.map_min_longitude, l.map_max_latitude,
-                 l.map_max_longitude,
                  (
                    select list_path.path from public.page_path list_path
                    where list_path.entity_kind = 'LocationPath'
@@ -351,9 +259,7 @@ export const loadLocationBuildPayloads = async () => {
     const agencies = (
       await client.query<AgencyRow>(
         `
-          select agency_id, name, slug, path, place_path, area_name, address,
-                 city, latitude, longitude, current_personnel_count,
-                 report_count, civil_case_count
+          select name, path, place_path
           from public.site_agency_page
           order by place_path, name, agency_id
         `,

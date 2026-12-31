@@ -66,10 +66,9 @@ of this directory.
 - `CivicScopedIndexPage`: props `model: CivicIndexModel` and
   `kind: CivicTopicKind`; composes `CivicScopedOverviewPage` with
   `CivicScopedRowsTable`. `[CivicScopedIndexPage.astro:CivicTopicKind]`
-- `CivicScopedOverviewPage`: props `model`, `kind`, optional
-  `records: CivicTopicRecords`; `kind` selects one of `budget`, `civil-cases`,
-  `fatal-force-incidents`, `liability-costs`, `outcomes-by-income`; renders a
-  default slot. `[CivicScopedOverviewPage.astro:pageConfig]`
+- `CivicScopedOverviewPage`: props `model`, `kind` (`civil-cases`), optional
+  `records: CivicTopicRecords`; renders a default slot.
+  `[CivicScopedOverviewPage.astro:pageConfig]`
 - `ReportArchivePage`: props `breadcrumbs`, `pagePath`,
   `reports: ReportSummary[]`, `title`; derives the location label by removing
   the `Reports for ` prefix from `title`.
@@ -120,20 +119,19 @@ of this directory.
 - `MetricGrid`: props `metrics: MetricCardItem[]` and optional `columns`
   (`"auto"`, `"four"`, `"five"`; default `"auto"`).
   `[MetricGrid.astro:columns = "auto"]`
-- `SampleMeasurementChart`: props `ariaLabel`, `rows` (`label`, `value`,
-  optional `width`, optional `segments`), optional `legend`.
+- `SampleMeasurementChart`: props `ariaLabel`, `rows` (`label`, `value`).
   `[SampleMeasurementChart.astro:ChartRow]`
 - `StatCell`: exports type `StatCellRole`; props are a union of `MetricProps`
   (`label`, optional `variant` `"strip"` or `"topic"`, `value`, `meta`, `gloss`,
-  `href`, `actionLabel`, `empty`, `currency`, `role`, `helpCollectHref`,
+  `href`, `actionLabel`, `empty`, `role`, `helpCollectHref`,
   `helpCollectLabel`) and `DrillProps` (`drill: true`, `childCount`,
   `childLabel`, `jumpOptions`, `placeholder`, `selectLabel`, `browse`
-  (`{ href, label }` or `null`), optional `id`).
+  (`{ href, label }` or `null`)).
   `[StatCell.astro:type Props = MetricProps | DrillProps]`
   `[StatCell.astro:browse: { href: string; label: string } | null;]`
 - `StatStrip`: props `ariaLabel`, optional `drillFirst` (default `false`),
-  optional `columns` (`"four-plus-jump"`, `"three-plus-jump"`, `"five"`,
-  `"four"`); default slot. `[StatStrip.astro:drillFirst = false]`
+  optional `columns` (`"four-plus-jump"`, `"three-plus-jump"`, `"five"`);
+  default slot. `[StatStrip.astro:drillFirst = false]`
 
 ### Agency, personnel and record components
 
@@ -278,11 +276,11 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `AiComplaintSummary`: prop `summary: AiComplaintSummary`.
   `[AiComplaintSummary.astro:summary: AiComplaintSummary]`
 - `CivicScopedRowsTable`: prop `records: CivicTopicRecords`; renders a table
-  only when `records.kind` is `civil-cases` and `records.rows` is not empty,
-  headed by `records.totalCount` cases. The Filed column formats the date in
-  UTC, so a date-only value shows its own calendar day.
+  only when `records.rows` is not empty, headed by `records.totalCount` cases.
+  The Filed column formats the date in UTC, so a date-only value shows its own
+  calendar day.
   `[CivicScopedRowsTable.astro:timeZone: "UTC"]`
-  `[CivicScopedRowsTable.astro:renderTable && !empty]`
+  `[CivicScopedRowsTable.astro:!empty ? (]`
   `[CivicScopedRowsTable.astro:records.totalCount.toLocaleString("en-US")]`
 - `ComplaintSummaryUnavailable`: prop
   `unavailability: ComplaintSummaryUnavailability` (required); the message depends
@@ -509,7 +507,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
   `[PersonnelArrestProfiles.astro:Object.hasOwn(profile.breakdowns, key)]`
 - `UsaChoroplethMap` renders one SVG path per entry of `USA_STATE_PATHS`,
   seven small-state pills (MA, CT, RI, NJ, DE, MD, DC), an optional header
-  action (a `PrefillNavButton` when `prefillPayload` is set), an optional
+  action link, an optional
   federal panel, and a help-collect link to `/volunteer/?source=<path>`.
   `[UsaChoroplethMap.astro:SMALL_STATE_CHIPS]`
 
@@ -587,10 +585,8 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `ReportNarrative` omits the "What happened" section when its visible text
   equals the visible text of `description`.
   `[ReportNarrative.astro:existingText !== visibleText(text)]`
-- `SampleMeasurementChart` accepts `width` and `segments` but does not render
-  them. `[SampleMeasurementChart.astro:intentionally not rendered]`
 - `StatCell` never renders a numeric zero for an unavailable metric; it shows
-  `--`, or `$--` when `currency` is set.
+  `--`.
   `[StatCell.astro:an unavailable metric never renders a]`
 - `ArrestBeatMap` renders the map box and the drag text only when `data.beats`
   is not empty. They sit in a `hidden` wrapper that the script shows, so neither
@@ -632,8 +628,7 @@ AuthorityExplanation[]`. `[LicensingAuthorityExplanations.astro:explanations]`
 - `CivicIndexPage` calls `loadStateAuthorityLink(model.pagePath)` at build
   time. `[CivicIndexPage.astro:loadStateAuthorityLink]`
 - `PrefillNavButton` binds one delegated document click handler per page
-  (guarded by `__ipcPrefillBound`), sends `prefill_link_click` (and
-  `map_header_action_clicked` for header actions) to
+  (guarded by `__ipcPrefillBound`), sends `prefill_link_click` to
   `window.__IPC_ANALYTICS__`, writes the payload to `sessionStorage`, then
   navigates with `window.location.assign`.
   `[PrefillNavButton.astro:window.sessionStorage.setItem]`

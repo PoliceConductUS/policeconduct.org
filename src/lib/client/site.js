@@ -1,6 +1,4 @@
 import "bootstrap/js/dist/collapse";
-import "bootstrap/js/dist/scrollspy";
-import "bootstrap/js/dist/tab";
 import { trackAnalytics } from "./analytics.js";
 
 const normalizeText = (value) => value?.replace(/\s+/g, " ").trim() || "";
@@ -34,53 +32,6 @@ const getHrefDetails = (anchor) => {
 };
 
 const getSectionId = (element) => element.closest("section[id]")?.id || "";
-
-const initBetaBanner = () => {
-  const storageKey = "ipc_beta_banner_dismissed_v1";
-  const banner = document.querySelector(".beta-banner");
-  if (!banner) {
-    return;
-  }
-  try {
-    if (localStorage.getItem(storageKey) === "1") {
-      banner.remove();
-      return;
-    }
-  } catch (_err) {
-    // Ignore localStorage errors.
-  }
-
-  const closeButton = banner.querySelector(".btn-close");
-  if (closeButton) {
-    closeButton.addEventListener("click", () => {
-      try {
-        localStorage.setItem(storageKey, "1");
-      } catch (_err) {
-        // Ignore localStorage errors.
-      }
-      banner.remove();
-    });
-  }
-};
-
-const initHeaderScroll = () => {
-  const header = document.querySelector(".navbar");
-  if (!header) {
-    return;
-  }
-  const addClassOnScroll = () => header.classList.add("scrolled", "shadow-sm");
-  const removeClassOnScroll = () =>
-    header.classList.remove("scrolled", "shadow-sm");
-  const onScroll = () => {
-    if (window.scrollY > 10) {
-      addClassOnScroll();
-    } else {
-      removeClassOnScroll();
-    }
-  };
-  window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
-};
 
 const initAnalyticsClicks = () => {
   document.addEventListener("click", (event) => {
@@ -131,15 +82,6 @@ const initAnalyticsClicks = () => {
       });
     }
   });
-
-  const navToggler = document.querySelector(".navbar-toggler");
-  if (navToggler instanceof HTMLButtonElement) {
-    navToggler.addEventListener("click", () => {
-      trackAnalytics("nav_menu_toggle", {
-        page_path: window.location.pathname,
-      });
-    });
-  }
 };
 
 const initMapAnalyticsClicks = () => {
@@ -690,8 +632,6 @@ const initSiteSearch = () => {
   });
 };
 
-initBetaBanner();
-initHeaderScroll();
 initAnalyticsClicks();
 initMapAnalyticsClicks();
 initCopyLink();

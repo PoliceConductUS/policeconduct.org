@@ -4,7 +4,6 @@ import {
   type ReleaseArticle,
   type Relationship,
   type Officer,
-  type Ranking,
 } from "./release-news.ts";
 export type { CoverageLink } from "./release-news.ts";
 
@@ -52,7 +51,7 @@ async function loadCoverage() {
       articles.set(row.id, article);
     }
     const { rows } =
-      await client.query(`select r.id,r.coverage_link_id,r.agency_personnel_id,r.confidence,r.notes,r.source_namespace,r.source_id,r.occurrence_url,r.correction_reason,
+      await client.query(`select r.id,r.coverage_link_id,r.agency_personnel_id,r.notes,r.source_namespace,r.source_id,
       a.agency_id,a.personnel_id,page.path as personnel_path,p.first_name,p.last_name
       from public.coverage_link_agency_personnel r join public.agency_personnel a on a.id=r.agency_personnel_id
       join public.personnel p on p.id=a.personnel_id
@@ -66,9 +65,6 @@ async function loadCoverage() {
       const assignment = {
         ...sourceRef(row),
         agencyPersonnelId: row.agency_personnel_id,
-        occurrenceUrl: row.occurrence_url,
-        ...(row.correction_reason && { needsCorrection: true }),
-        confidence: row.confidence,
         notes: row.notes,
       };
       article.relationships.push(assignment);
@@ -92,13 +88,12 @@ async function loadCoverage() {
       add(personnel, row.personnel_id);
     }
     const { rows: windows } = await client.query(
-      "select id,window_end::text,placement_count from public.coverage_homepage_windows order by window_end desc limit 1",
+      "select id,placement_count from public.coverage_homepage_windows order by window_end desc limit 1",
     );
-    let ranking: Ranking | undefined;
     const home: ReleaseArticle[] = [];
     if (windows.length) {
       const { rows: placements } = await client.query(
-        `select placement.coverage_link_id, placement.position, placement.clicks
+        `select placement.coverage_link_id
          from public.coverage_homepage_placements placement
          join public.reached_record reached
            on reached.table_name = 'public.coverage_links'
@@ -108,24 +103,14 @@ async function loadCoverage() {
          order by placement.position`,
         [windows[0].id, windows[0].placement_count],
       );
-      ranking = {
-        windowEnd: windows[0].window_end,
-        placements: placements.map((row) => {
-          const article = articles.get(row.coverage_link_id);
-          if (!article)
-            throw new Error(`Unknown ranked article ${row.coverage_link_id}`);
-          home.push(article);
-          return {
-            canonicalId: article.canonicalId,
-            namespace: article.namespace,
-            sourceId: article.sourceId,
-            position: row.position,
-            clicks: Number(row.clicks),
-          };
-        }),
-      };
+      for (const row of placements) {
+        const article = articles.get(row.coverage_link_id);
+        if (!article)
+          throw new Error(`Unknown ranked article ${row.coverage_link_id}`);
+        home.push(article);
+      }
     }
-    return { articles, agencies, personnel, officers, home, ranking };
+    return { articles, agencies, personnel, officers, home };
   });
 }
 let cached: ReturnType<typeof loadCoverage> | undefined;

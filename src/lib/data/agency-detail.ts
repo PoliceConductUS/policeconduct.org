@@ -604,9 +604,6 @@ const buildAgencyDetail = async (agencyId: string) => {
         },
         reportCount: assignment.person_report_count,
         adverseActionCount: assignment.person_adverse_action_count,
-        // Per-personnel rating came from the dropped officers_stats table;
-        // no rating aggregate exists in the current schema.
-        rating: null as number | null,
       }),
     )
     .sort(comparePersonnelEntry);

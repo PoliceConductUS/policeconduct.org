@@ -23,37 +23,10 @@ const heading =
   model.jurisdictionLabel;
 
 const pageConfig = {
-  budget: {
-    title: metricLabels.budget,
-    description: "Budget, revenue, spending, forfeiture, and overtime records.",
-    role: "budget" as const,
-    gloss: "Yearly department spending",
-  },
   "civil-cases": {
     title: metricLabels.civilCases,
     description: `Civil cases that name personnel of agencies in ${heading}.`,
     role: "civil" as const,
-    gloss: undefined,
-  },
-  "fatal-force-incidents": {
-    title: metricLabels.fatalForceIncidents,
-    description:
-      "Deaths involving police contact, including custody and pursuit deaths.",
-    role: "neutral" as const,
-    gloss: "Deaths involving police",
-  },
-  "liability-costs": {
-    title: metricLabels.liabilityCosts,
-    description:
-      "Claims, settlements, judgments, defense costs, and related payments.",
-    role: "liability" as const,
-    gloss: "Payouts in police-conduct cases",
-  },
-  "outcomes-by-income": {
-    title: metricLabels.outcomesByIncome,
-    description: "Case outcomes grouped by income, where source data exists.",
-    role: "neutral" as const,
-    gloss: "Case results by neighborhood income",
   },
 }[kind];
 
@@ -90,8 +63,7 @@ const hasRows = records ? records.rows.length > 0 : false;
         <StatCell
           variant="topic"
           label={pageConfig.title}
-          gloss={pageConfig.gloss}
-          role={pageConfig.role ?? undefined}
+          role={pageConfig.role}
           empty
           helpCollectHref={volunteerHref}
         />

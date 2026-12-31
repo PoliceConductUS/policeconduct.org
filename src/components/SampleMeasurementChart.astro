@@ -1,23 +1,15 @@
 ---
 // Neutral measurement space: the row layout a chart will occupy once data is
 // collected. Deliberately empty — no sample fills — so it never implies data
-// that isn't there. `width`/`segments` are accepted for source compatibility
-// but intentionally not rendered.
+// that isn't there.
 type ChartRow = {
   label: string;
   value: string;
-  width?: number;
-  segments?: number[];
 };
 
-const {
-  ariaLabel,
-  rows,
-  legend = [],
-} = Astro.props as {
+const { ariaLabel, rows } = Astro.props as {
   ariaLabel: string;
   rows: ChartRow[];
-  legend?: string[];
 };
 ---
 
@@ -29,7 +21,6 @@ const {
       <span class="measure-value">{row.value}</span>
     </div>
   ))}
-  {legend.length ? <p class="measure-legend">{legend.join(" · ")}</p> : null}
 </div>
 
 <style>
@@ -67,13 +58,6 @@ const {
     border-radius: 2px;
     height: 0.5rem;
     opacity: 0.55;
-  }
-
-  .measure-legend {
-    color: var(--ipc-color-ink-faint);
-    font-size: var(--ipc-type-caption);
-    font-weight: 600;
-    margin: 0.15rem 0 0;
   }
 
   @media (max-width: 575.98px) {

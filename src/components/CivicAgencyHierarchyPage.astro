@@ -25,10 +25,10 @@ const structuredData = buildWebPage({
 });
 const isOutcomesByIncomePage = model.pagePath.includes("/outcomes-by-income/");
 const sampleRows = [
-  { label: "Current", value: "--", width: 62 },
-  { label: "Previous", value: "--", width: 46 },
-  { label: "Reports", value: "--", width: 34 },
-  { label: "Records", value: "--", width: 52 },
+  { label: "Current", value: "--" },
+  { label: "Previous", value: "--" },
+  { label: "Reports", value: "--" },
+  { label: "Records", value: "--" },
 ];
 ---
 
@@ -231,26 +231,6 @@ const sampleRows = [
 </PageShell>
 
 <style>
-  .civic-dashboard-heading {
-    align-items: start;
-    display: grid;
-    gap: 1.5rem;
-    grid-template-columns: minmax(0, 1fr);
-    margin-bottom: 1rem;
-  }
-
-  .civic-dashboard-heading h1 {
-    color: #071842;
-    margin: 0 0 0.45rem;
-  }
-
-  .civic-dashboard-heading p {
-    color: #33456f;
-    line-height: 1.55;
-    margin: 0;
-    max-width: 72ch;
-  }
-
   .civic-dashboard-jump {
     display: grid;
     gap: 0.35rem;
@@ -333,14 +313,7 @@ const sampleRows = [
     text-transform: uppercase;
   }
 
-  @media (min-width: 768px) {
-  }
-
   @media (min-width: 1200px) {
-    .civic-dashboard-heading {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
     .civic-dashboard-jump {
       justify-self: end;
     }

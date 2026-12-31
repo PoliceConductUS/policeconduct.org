@@ -2,12 +2,7 @@ import { groupBy } from "#src/lib/data.js";
 import { withDb } from "#src/lib/db.js";
 import type { CivicIndexModel } from "./civic-index.js";
 
-export type CivicTopicKind =
-  | "budget"
-  | "civil-cases"
-  | "fatal-force-incidents"
-  | "liability-costs"
-  | "outcomes-by-income";
+export type CivicTopicKind = "civil-cases";
 
 export type CivicTopicAgencyRef = {
   href: string | null;
@@ -33,25 +28,13 @@ export type CivicCivilCaseRecord = {
   title: string;
 };
 
-export type CivicTopicRecords =
-  | {
-      emptyLabel: string;
-      kind: "civil-cases";
-      rows: CivicCivilCaseRecord[];
-      title: string;
-      totalCount: number;
-    }
-  | {
-      emptyLabel: string;
-      kind:
-        | "budget"
-        | "fatal-force-incidents"
-        | "liability-costs"
-        | "outcomes-by-income";
-      rows: [];
-      title: string;
-      totalCount: null;
-    };
+export type CivicTopicRecords = {
+  emptyLabel: string;
+  kind: CivicTopicKind;
+  rows: CivicCivilCaseRecord[];
+  title: string;
+  totalCount: number;
+};
 
 const requireText = (value: unknown, fieldName: string, rowId: string) => {
   const text = String(value ?? "").trim();
@@ -61,7 +44,7 @@ const requireText = (value: unknown, fieldName: string, rowId: string) => {
   return text;
 };
 
-const loadCivilCaseRecords = async (
+export const loadCivicTopicRecords = async (
   model: CivicIndexModel,
 ): Promise<CivicTopicRecords> => {
   const rows = await withDb(async (client) => {
@@ -202,36 +185,5 @@ const loadCivilCaseRecords = async (
     rows: civilCases,
     title: "Civil Cases",
     totalCount: civilCases.length,
-  };
-};
-
-export const loadCivicTopicRecords = async (
-  model: CivicIndexModel,
-  kind: CivicTopicKind,
-): Promise<CivicTopicRecords> => {
-  if (kind === "civil-cases") {
-    return loadCivilCaseRecords(model);
-  }
-
-  return {
-    emptyLabel:
-      kind === "budget"
-        ? "Budget records are not projected for this scope yet."
-        : kind === "fatal-force-incidents"
-          ? "Fatal force incident records are not projected for this scope yet."
-          : kind === "liability-costs"
-            ? "Liability cost records are not projected for this scope yet."
-            : "Outcome records by income are not projected for this scope yet.",
-    kind,
-    rows: [],
-    title:
-      kind === "budget"
-        ? "Budget"
-        : kind === "fatal-force-incidents"
-          ? "Fatal Force Incidents"
-          : kind === "liability-costs"
-            ? "Liability Costs"
-            : "Outcomes by Income",
-    totalCount: null,
   };
 };

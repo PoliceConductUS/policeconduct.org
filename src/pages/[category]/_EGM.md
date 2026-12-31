@@ -14,13 +14,9 @@ Static Astro page for the route `/[category]/`. It is a thin wrapper: it reloads
 - Slot content: `RecordDataNotes` (`#src/components/RecordDataNotes.astro`) with `recordPath={model.pagePath}`. `[index.astro:<RecordDataNotes recordPath={model.pagePath} />]`
 - No pagination in this file.
 - Subdirectory: [[administrativeArea]](./[administrativeArea]/_EGM.md) - administrative area civic index and everything below it (places, agencies, reports).
-- Subdirectory: [budget](./budget/_EGM.md) - `budget` topic page.
 - Subdirectory: [civil-cases](./civil-cases/_EGM.md) - `civil-cases` topic page.
 - Subdirectory: [counties](./counties/_EGM.md) - list of counties in the state, with pagination.
-- Subdirectory: [fatal-force-incidents](./fatal-force-incidents/_EGM.md) - `fatal-force-incidents` topic page.
-- Subdirectory: [liability-costs](./liability-costs/_EGM.md) - `liability-costs` topic page.
 - Subdirectory: [licensing-authority](./licensing-authority/_EGM.md) - state licensing authority page, data annotations pages and CSV download.
-- Subdirectory: [outcomes-by-income](./outcomes-by-income/_EGM.md) - `outcomes-by-income` topic page.
 - Subdirectory: [reports](./reports/_EGM.md) - report archives for the `"state"` scope.
 
 ## Invariants

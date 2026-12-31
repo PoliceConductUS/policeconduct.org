@@ -2,7 +2,7 @@
 
 ## Overview
 
-Browser-side modules shipped to the reader's browser. `site.js` is a side-effect script that wires site-wide behaviour (beta banner, header scroll state, click analytics, copy link, entity menu, jump forms, masthead search). `analytics.js` and `analytics-consent.js` own Google Analytics loading, event sending and the consent dialog. `forms.ts` owns the shared client submit flow for JSON forms (validation, reCAPTCHA Enterprise token, `POST` to the forms API, inline success and error states). `release-host.js` tells a release host from every other host, so `sentry.client.config.ts` at the repository root can leave Sentry off there. `sentry-feedback.ts` and `sentry-replay.ts` re-export one Sentry integration each, so `sentry.client.config.ts` can load them with a dynamic `import()`. Nothing in this directory reads the database or the file system.
+Browser-side modules shipped to the reader's browser. `site.js` is a side-effect script that wires site-wide behaviour (click analytics, copy link, entity menu, jump forms, masthead search). `analytics.js` and `analytics-consent.js` own Google Analytics loading, event sending and the consent dialog. `forms.ts` owns the shared client submit flow for JSON forms (validation, reCAPTCHA Enterprise token, `POST` to the forms API, inline success and error states). `release-host.js` tells a release host from every other host, so `sentry.client.config.ts` at the repository root can leave Sentry off there. `sentry-feedback.ts` and `sentry-replay.ts` re-export one Sentry integration each, so `sentry.client.config.ts` can load them with a dynamic `import()`. Nothing in this directory reads the database or the file system.
 
 ## Interface
 
@@ -25,13 +25,10 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 
 ### `site.js`
 
-- Exports nothing. On module evaluation it imports Bootstrap's collapse, scrollspy and tab plugins for their side effects and calls, in this order: `initBetaBanner`, `initHeaderScroll`, `initAnalyticsClicks`, `initMapAnalyticsClicks`, `initCopyLink`, `initEntityMenu`, `initJumpForms`, `initSiteSearch`. It does not wait for `DOMContentLoaded`. `[site.js:initBetaBanner();]`
+- Exports nothing. On module evaluation it imports Bootstrap's collapse plugin for its side effects and calls, in this order: `initAnalyticsClicks`, `initMapAnalyticsClicks`, `initCopyLink`, `initEntityMenu`, `initJumpForms`, `initSiteSearch`. It does not wait for `DOMContentLoaded`. `[site.js:initAnalyticsClicks();]`
 - It dispatches no custom events and sets no globals on `window`; every helper is module-private. `[site.js:normalizeText]`
-- Beta banner: depends on `.beta-banner` and a `.btn-close` inside it. If the dismissed flag is stored the banner is removed at load; otherwise a click on the close button stores the flag and removes the banner. `[site.js:.beta-banner]`
-- Header scroll state: a passive `scroll` listener on `window`, run once immediately, adds `scrolled` and `shadow-sm` to the first `.navbar` when the page is scrolled past the threshold and removes them otherwise. `[site.js:shadow-sm]`
 - Link click analytics: one delegated `click` listener on `document` acting on the closest `a[href]`. Base payload: `href_path`, `link_text`, `page_path`, `section_id` (id of the closest `section[id]`, or empty). `[site.js:section_id]`
 - Link click event selection: inside `.masthead` it sends `nav_cta_click` for an anchor with class `nav-action`, else `nav_link_click`, and stops. Outside the masthead it sends `cta_click` for an anchor with class `btn`, and also `outbound_link_click` (adds `destination_host`, `destination_url`) when the link origin differs from the page origin. `[site.js:outbound_link_click]`
-- Nav toggler analytics: a click on the first `.navbar-toggler` button sends `nav_menu_toggle` with `page_path`. `[site.js:nav_menu_toggle]`
 - Map link analytics: one delegated `click` listener acting on the closest `a[data-map-link-type]` inside `[data-usa-map-card]`. Base payload: `destination_url`, `map_label`, `page_path`. `[site.js:data-usa-map-card]`
 - Map link event selection by `data-map-link-type`: `state` sends `map_state_selected` (adds `state_count`, `state_id`); `header_action` sends `map_header_action_clicked`; any other value sends `map_federal_link_clicked` (adds `link_type`). `[site.js:map_federal_link_clicked]`
 - Copy link: at load every `[data-copy-link]` element present gets `role=button`, and a `keydown` listener on `document` turns the Space key on a `[data-copy-link]` anchor into a click with the default prevented. `[site.js:trigger.setAttribute("role", "button")]`
@@ -126,9 +123,6 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 ### `site.js`
 
 - The file has no `throw`. Each feature returns early when its markup is missing or of the wrong element type. `[site.js:instanceof HTMLFormElement]`
-- `localStorage` failures in the beta banner are caught and ignored. `[site.js:Ignore localStorage errors.]`
-- The beta banner flag is the fixed key `ipc_beta_banner_dismissed_v1` with value `1`. `[site.js:ipc_beta_banner_dismissed_v1]`
-- The header scroll threshold is fixed. `[site.js:window.scrollY > 10]`
 - Link click analytics ignores anchors inside `[data-site-search]` or `[data-record-finder]`, anchors with an empty href, and anchors whose raw href starts with `#`. `[site.js:data-record-finder]`
 - `getHrefDetails` returns null for an empty href, and falls back to the raw href with `isExternal: false` when URL parsing throws. `[site.js:isExternal]`
 - `normalizeText` collapses whitespace runs to one space, trims, and returns an empty string for empty input. `[site.js:normalizeText]`
@@ -204,13 +198,12 @@ Browser-side modules shipped to the reader's browser. `site.js` is a side-effect
 ### `site.js`
 
 - Network: a dynamic `import()` of the same-origin Pagefind module on first search focus or first non-empty search; no direct fetch. `[site.js:@vite-ignore]`
-- `localStorage`: reads and writes the beta banner key. `[site.js:storageKey]`
 - Clipboard: `navigator.clipboard.writeText` with the current page URL. `[site.js:navigator.clipboard.writeText]`
 - Navigation: assigns `window.location.href` from a jump form and from a selected search result. `[site.js:window.location.href = result.path]`
-- Reads `window.location.origin`, `pathname` and `href`, `window.scrollY` and `window.isSecureContext`. `[site.js:window.location.origin]`
-- Analytics through `trackAnalytics`: `nav_cta_click`, `nav_link_click`, `cta_click`, `outbound_link_click`, `nav_menu_toggle`, `map_state_selected`, `map_header_action_clicked`, `map_federal_link_clicked`, `search_results`, `search_result_selected`, `coverage_search_no_results`. `[site.js:map_header_action_clicked]`
-- DOM: removes the beta banner, toggles navbar classes, rewrites status and anchor text, closes entity menus, creates and removes search options, adds State options and removes `hidden` from the State control, toggles `hidden` on the search panel and empty note, and sets ARIA attributes on the search input. `[site.js:listbox.innerHTML]` `[site.js:stateSelect.append(]`
-- Listeners that are never removed: `click` and `keydown` listeners on `document` and one passive `scroll` listener on `window`. `[site.js:passive: true]`
+- Reads `window.location.origin`, `pathname` and `href`, `window.isSecureContext`. `[site.js:window.location.origin]`
+- Analytics through `trackAnalytics`: `nav_cta_click`, `nav_link_click`, `cta_click`, `outbound_link_click`, `map_state_selected`, `map_header_action_clicked`, `map_federal_link_clicked`, `search_results`, `search_result_selected`, `coverage_search_no_results`. `[site.js:map_header_action_clicked]`
+- DOM: rewrites status and anchor text, closes entity menus, creates and removes search options, adds State options and removes `hidden` from the State control, toggles `hidden` on the search panel and empty note, and sets ARIA attributes on the search input. `[site.js:listbox.innerHTML]` `[site.js:stateSelect.append(]`
+- Listeners that are never removed: `click` and `keydown` listeners on `document`. `[site.js:document.addEventListener("click"]`
 - Timers: `window.setTimeout` and `window.clearTimeout` for copy feedback, search debounce and search measurement. `[site.js:SEARCH_MEASUREMENT_DELAY_MS]`
 - Mutable state lives in the `initSiteSearch` closure (Pagefind module, results, active index, request counter, timers, reporting state); there is no module-level mutable state. `[site.js:completedSearch]`
 - No environment variables, database access, file access or console output. `[site.js:PAGEFIND_MODULE_URL]`

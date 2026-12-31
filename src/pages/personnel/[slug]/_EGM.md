@@ -57,7 +57,7 @@ Astro dynamic page for the routes `/personnel/{slug}/`. It shows one person's pr
 - More than one arrest profile for a person stops the build, because the card shows one profile's count. `[index.astro:the Arrests card shows one profile's count]`
 - The reports metric card shows `report_count` of the person's `public.site_personnel_page` row and links to the stored path of the person's `reports` topic page, and has no link when that topic has no published path. `[index.astro:const reportsTopicPath = data.topics.get("reports")?.path;]`
 - Metric labels, icons and accents come from `metricVisuals` and `metricLabels` in `src/lib/metric-vocabulary.js`; the card type is `MetricCardItem` from `src/components/metric-card-types.js`. `[index.astro:const personnelMetricCards: MetricCardItem[] = []`
-- Counts are formatted with `Intl.NumberFormat("en-US")`. `[index.astro:new Intl.NumberFormat("en-US").format(value);]`
+- Counts are formatted with `formatCount` (`#src/lib/format.js`). `[index.astro:formatCount(reportCount)]`
 - Structured data is a schema.org `@graph` built with `buildWebSite`, `buildContentPageNode`, `buildPublisherOrganization`, `buildGovernmentOrganizationNode` and `buildPersonNode` from `src/lib/structured-data.js`. `[index.astro:buildWebSite(siteUrl),]`
 - The government organization node is built only when the headline agency has a published `page_path`. `[index.astro:currentAgency.page_path]`
 - The person node gets `worksForId` only when the organization node exists and `headline_basis` is `Current`. `[index.astro:organization && hasCurrentAssignment ? organization["@id"] : undefined,]`
