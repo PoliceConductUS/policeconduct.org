@@ -226,7 +226,7 @@ npm run build
 The build pipeline:
 
 1. **Validates** required environment variables (`validate-build-env.mjs`)
-2. **Resolves** `GIT_COMMIT_SHA` and `GIT_COMMIT_DIRTY` from git state
+2. **Resolves** `GIT_COMMIT_DIRTY` from git state
 3. **Builds** the Astro static site with PurgeCSS (production only)
 
 CSS is externalized (`inlineStylesheets: "never"`) and tree-shaken via PurgeCSS
@@ -237,7 +237,6 @@ inlined into every page.
 
 Build metadata is derived from git state automatically:
 
-- `GIT_COMMIT_SHA` defaults to the current git commit.
 - `GIT_COMMIT_DIRTY` defaults to `1` when tracked or untracked changes exist.
 
 The footer shows the first 12 characters of the release ID, with `-dirty`
@@ -245,6 +244,9 @@ added for a dirty build. The release ID is `RELEASE_ID` when set, otherwise the
 current git commit (`src/lib/release-id.js`); a build with neither fails. The
 layout does not emit these values as page meta tags. Record the build's commit
 and clean/dirty state in the verification evidence.
+
+The release ID is also the Sentry release name: the browser reports it on
+every event, and a production build gives its sourcemap upload the same name.
 
 Production deploys also attach build metadata to each uploaded S3 object as
 `build-commit` and `build-dirty`. `build.json` is not part of the standard

@@ -2,6 +2,7 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
 import { stagePersonnelPhotos } from "./src/lib/personnel-photos.js";
+import { releaseId } from "./src/lib/release-id.js";
 import { loadEnv } from "vite";
 
 import { sentryAstro } from "@sentry/astro/integration";
@@ -43,8 +44,6 @@ const sentryProject = (env.SENTRY_PROJECT || "").trim();
 const sentryAuthToken = (env.SENTRY_AUTH_TOKEN || "").trim();
 const recaptchaSiteKey = (env.RECAPTCHA_SITE_KEY || "").trim();
 const gaMeasurementId = (env.PUBLIC_GA_MEASUREMENT_ID || "").trim();
-const sentryRelease =
-  (process.env.GIT_COMMIT_SHA || env.GIT_COMMIT_SHA || "").trim() || undefined;
 // Only a production release build is given the auth token (see
 // scripts/build-release.mjs), so its presence is what turns the upload on.
 const shouldUploadSentrySourcemaps = Boolean(
@@ -104,9 +103,9 @@ export default defineConfig({
       "import.meta.env.PUBLIC_SENTRY_DSN": JSON.stringify(sentryDsn),
       "import.meta.env.PUBLIC_SENTRY_ENVIRONMENT":
         JSON.stringify(sentryEnvironment),
-      "import.meta.env.PUBLIC_SENTRY_RELEASE": JSON.stringify(
-        sentryRelease || "",
-      ),
+      // The browser reports the release ID, the same name the sourcemap
+      // upload gives its Sentry release.
+      "import.meta.env.PUBLIC_SENTRY_RELEASE": JSON.stringify(releaseId),
     },
     build: {
       sourcemap: "hidden",
@@ -167,6 +166,7 @@ export default defineConfig({
       ...(sentryOrg ? { org: sentryOrg } : {}),
       ...(sentryProject ? { project: sentryProject } : {}),
       ...(sentryAuthToken ? { authToken: sentryAuthToken } : {}),
+      release: { name: releaseId },
       sourcemaps: shouldUploadSentrySourcemaps
         ? {
             assets: ["dist/_astro/**/*"],

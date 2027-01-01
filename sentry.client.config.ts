@@ -3,8 +3,7 @@ import { isReleaseHost } from "./src/lib/client/release-host.js";
 
 const dsn = import.meta.env.PUBLIC_SENTRY_DSN.trim();
 const environment = import.meta.env.PUBLIC_SENTRY_ENVIRONMENT.trim();
-const release =
-  (import.meta.env.PUBLIC_SENTRY_RELEASE || "").trim() || undefined;
+const release = import.meta.env.PUBLIC_SENTRY_RELEASE;
 const isProduction = environment === "production";
 type Feedback = ReturnType<typeof Sentry.feedbackIntegration>;
 
@@ -61,7 +60,7 @@ if (!isReleaseHost(window.location.hostname)) {
     },
     dsn,
     environment,
-    ...(release ? { release } : {}),
+    release,
     integrations: [
       Sentry.consoleLoggingIntegration({
         levels: ["log", "warn", "error"],
