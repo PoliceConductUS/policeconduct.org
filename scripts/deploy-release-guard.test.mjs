@@ -120,7 +120,6 @@ if [[ -n "$FAIL" && "${command} $*" == *"$FAIL"* ]]; then exit 42; fi
           FAIL: fail,
           EXISTING: existing,
           TMPDIR: dir,
-          GIT_COMMIT_SHA: "0123456789ab",
           GIT_COMMIT_DIRTY: "false",
           S3_BUCKET: "prod",
           CLOUDFRONT_DIST_ID: "prod-dist",
