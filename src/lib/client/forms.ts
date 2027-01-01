@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/astro";
+import { isBotBlock } from "#src/lib/client/bot-block.js";
 import { postJson } from "#src/lib/client/post-json.ts";
 
 const createSubmissionSuccessMarkup = () => `<div>
@@ -721,6 +722,7 @@ export const submitJsonForm = async (options: SubmitJsonFormOptions) => {
   let submissionCompleted = false;
   let failureStage = "validation";
   let responseStatus: number | null = null;
+  let blockedAsBot = false;
 
   if (form.dataset.submitLocked === "true") {
     event?.preventDefault();
@@ -807,6 +809,7 @@ export const submitJsonForm = async (options: SubmitJsonFormOptions) => {
       } catch (_error) {
         // Ignore malformed error payloads.
       }
+      blockedAsBot = isBotBlock(message);
       throw new Error(message);
     }
 
@@ -883,12 +886,15 @@ export const submitJsonForm = async (options: SubmitJsonFormOptions) => {
     submissionCompleted = true;
     return true;
   } catch (error) {
-    captureSubmitError(error, {
-      formAction: form.getAttribute("action") || "",
-      formName,
-      pagePath: window.location.pathname,
-      recaptchaAction,
-    });
+    // The forms API blocks and logs a low reCAPTCHA score on purpose.
+    if (!blockedAsBot) {
+      captureSubmitError(error, {
+        formAction: form.getAttribute("action") || "",
+        formName,
+        pagePath: window.location.pathname,
+        recaptchaAction,
+      });
+    }
     trackFormAnalytics("form_submit_error", formName, {
       error_name:
         error instanceof Error ? error.name || "Error" : "UnknownError",
