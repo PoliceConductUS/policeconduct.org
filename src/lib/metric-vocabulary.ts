@@ -8,7 +8,6 @@ export const metricLabels = {
   childAgencies: "Child Agencies",
   civilCases: "Civil Cases",
   courts: "Courts",
-  currentSalary: "Current Salary",
   fatalForceIncidents: "Fatal Force Incidents",
   judgments: "Judgments",
   latestCaseActivity: "Latest Case Activity",
@@ -84,11 +83,6 @@ export const metricVisuals = {
     accent: "purple",
     icon: "scales",
     label: metricLabels.civilCases,
-  },
-  currentSalary: {
-    accent: "green",
-    icon: "dollar",
-    label: metricLabels.currentSalary,
   },
   fatalForceIncidents: {
     accent: "red",

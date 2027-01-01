@@ -643,9 +643,11 @@ test("recorded name and former agency label retain exact license relationship", 
       .filter(Boolean)
       .join(" "),
   );
-  await expect(page.locator(".personnel-current-line")).toContainText(
-    "Most recent agency:",
-  );
+  await expect(
+    page
+      .locator(".personnel-profile-aside")
+      .getByText("Most recent agency", { exact: true }),
+  ).toHaveCount(1);
   const { rows: assignments } = await client.query(
     `select a.id, a.license_id, al.name from public.agency_personnel a join public.license l on l.id=a.license_id join public.authority_license al on al.id=l.authority_license_id where a.personnel_id=$1`,
     [person.id],

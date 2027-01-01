@@ -253,9 +253,6 @@ const associatedAgencyCount = new Set(
   assignmentHistory.map((entry) => entry.agency_id),
 ).size;
 const currentAgencyPath: string | null = currentAgency.page_path;
-const currentAgencyLocation = [currentAgency.city, currentAgency.state]
-  .filter(Boolean)
-  .join(", ");
 const statusLabel = isDeceased ? "Deceased" : wording.status;
 const unavailableValue = "--";
 
@@ -272,12 +269,6 @@ const personnelMetricCards: MetricCardItem[] = [
     value: formatCount(associatedAgencyCount),
   },
   {
-    accent: metricVisuals.currentSalary.accent,
-    icon: metricVisuals.currentSalary.icon,
-    label: metricVisuals.currentSalary.label,
-    value: unavailableValue,
-  },
-  {
     ...(civilCasesTopicPath
       ? {
           action: {
@@ -292,12 +283,6 @@ const personnelMetricCards: MetricCardItem[] = [
     icon: metricVisuals.civilCases.icon,
     label: metricVisuals.civilCases.label,
     value: `${formatCount(activeCivilCaseCount)} / ${formatCount(civilCaseCount)}`,
-  },
-  {
-    accent: metricVisuals.liabilityCosts.accent,
-    icon: metricVisuals.liabilityCosts.icon,
-    label: metricVisuals.liabilityCosts.label,
-    value: unavailableValue,
   },
   {
     ...(arrestProfile
@@ -419,27 +404,6 @@ const structuredData = {
     <div class="personnel-profile-hero">
       <div class="personnel-profile-title">
         <h1 class="ipc-page-title">{officerName}</h1>
-        <p class="personnel-current-line">
-          {assignmentStatusLabel}:{" "}
-          {currentAgencyPath ? (
-            <a href={currentAgencyPath}>{currentAgency.name}</a>
-          ) : (
-            currentAgency.name
-          )}
-          <span aria-hidden="true"> · </span>
-          {currentAgencyLocation}
-          {!hasCurrentAssignment && headlineEndDateDisplay ? (
-            <Fragment>
-              <span aria-hidden="true"> · </span>
-              <span class="personnel-assignment-ended">
-                assignment ended {headlineEndDateDisplay}
-              </span>
-            </Fragment>
-          ) : null}
-        </p>
-        <p class="personnel-profile-note">
-          Combined career data aggregated across all known agencies.
-        </p>
         {isDeceased ? (
           <div class="personnel-status-note" role="status">
             <PersonnelDeceasedNotice
@@ -804,28 +768,6 @@ const structuredData = {
     margin: 0;
   }
 
-  .personnel-current-line {
-    color: var(--ipc-color-ink);
-    font-size: 0.95rem;
-    font-weight: 750;
-    line-height: 1.45;
-    margin: 0.7rem 0 0;
-  }
-
-  /* The separation date is part of the employment claim, not a footnote to it,
-     so it keeps the headline's weight instead of being de-emphasised. */
-  .personnel-assignment-ended {
-    white-space: nowrap;
-  }
-
-  .personnel-profile-note {
-    color: var(--ipc-color-ink-soft);
-    font-size: 0.93rem;
-    line-height: 1.45;
-    margin: 0.7rem 0 0;
-  }
-
-  .personnel-current-line a,
   .personnel-profile-aside a {
     color: var(--ipc-color-teal);
     font-weight: 750;
