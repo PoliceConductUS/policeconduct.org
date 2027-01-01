@@ -184,7 +184,6 @@ test("the private snapshot pins the served release, and a publication clears cac
   const service =
     await import("../infrastructure/bootstrap-policeconduct/lambdas/release-api/service.mjs");
   const invoke = service.createHandler({
-    privateBucket: "private-production",
     readCurrent: async () => current,
     verifyPage: async (key) => assert.ok(origin.has("/" + key)),
     invalidate: async (paths) => {
@@ -198,13 +197,7 @@ test("the private snapshot pins the served release, and a publication clears cac
     return cache.get(key);
   };
   const snapshot = await invoke({ operation: "release-snapshot" });
-  assert.deepEqual(snapshot, {
-    releaseId,
-    artifacts: {
-      bucket: "private-production",
-      prefix: "builds/" + releaseId + "/build/",
-    },
-  });
+  assert.deepEqual(snapshot, { releaseId });
   assert.equal(await fetchPage(), "original");
   for (const body of ["first update", "second update"]) {
     origin.set("/" + releaseId + "/profile/index.html", body);

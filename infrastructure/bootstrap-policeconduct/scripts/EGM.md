@@ -32,8 +32,7 @@ in the repo root `README.md`).
   encryption resources; the bucket policies of the state and forms buckets only,
   not of the site and preview buckets; forms KMS keys and aliases; forms Lambda IAM
   roles and policies; the prod and preview forms Lambda functions, Function URLs
-  and permissions). Terraform also applies whatever those targets depend on,
-  such as the release-data buckets the forms Lambdas reference. Any other
+  and permissions). Terraform also applies whatever those targets depend on. Any other
   value prints an error and exits 1. `[apply.sh:PHASE="${PHASE:-full}"]` `[apply.sh:run_foundation_apply]` `[apply.sh:"aws_s3_bucket_policy.terraform_state_tls_only"]`
 - `AWS_PROFILE` (environment): used as set; when empty, the last
   `AWS_PROFILE=` line of the repo root `.env` is read with `sed` (the file is not

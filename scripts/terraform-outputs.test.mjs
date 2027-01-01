@@ -20,7 +20,7 @@ const stackOutputs = {
   "bootstrap-policeconduct": {
     site_bucket_name: "site-bucket",
     site_redirects_kvs_arn: "arn:kvs",
-    release_data_bucket_name: "release-bucket",
+    cloudfront_distribution_id: "distribution",
   },
   "bootstrap-recaptcha": { recaptcha_site_key: "site-key" },
 };
@@ -49,7 +49,7 @@ test("names are resolved from their stack's outputs and set in the environment",
 
 test("each stack is read once", () => {
   const calls = [];
-  resolveTerraformEnv(["S3_BUCKET", "KVS_ARN", "RELEASE_DATA_BUCKET"], {
+  resolveTerraformEnv(["S3_BUCKET", "KVS_ARN", "CLOUDFRONT_DIST_ID"], {
     env: {},
     readOutputs: reader(calls),
   });

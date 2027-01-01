@@ -16,7 +16,7 @@ process.env.EMAIL_VERIFICATION_HMAC_SECRET = "test-hmac-secret";
 // Tests run as the production forms API unless they set another environment.
 process.env.FORMS_ORIGIN_ENVIRONMENT = "production";
 process.env.FORMS_API_VERSION = "0123456789abcdef0123456789abcdef01234567";
-process.env.RELEASE_DATA_BUCKET = "prod-roster";
+process.env.SITE_BUCKET = "prod-site";
 
 const { __testables, handler } = await import("./index.mjs");
 
@@ -517,10 +517,7 @@ test("every submission is saved, and one from an unknown or missing release is l
   const oldProduction = "prod-temp";
   const newProduction = "next-release";
   const previewOnlyFolder = "preview-folder";
-  const releases = new Map([
-    ["prod-roster", [oldProduction, newProduction]],
-    ["preview-roster", [previewOnlyFolder]],
-  ]);
+  const releases = new Map([["prod-site", [oldProduction, newProduction]]]);
   const writes = [];
   t.mock.method(S3Client.prototype, "send", async (command) => {
     const { Bucket, Key, Body } = command.input;
@@ -528,16 +525,26 @@ test("every submission is saved, and one from an unknown or missing release is l
       writes.push(JSON.parse(Body));
       return {};
     }
-    assert.equal(command.constructor.name, "HeadObjectCommand");
-    if (
-      !releases
-        .get(Bucket)
-        ?.some((id) => Key === `builds/${id}/build/release.json`)
-    ) {
+    const missing = () => {
       throw Object.assign(new Error("Not found"), {
         $metadata: { httpStatusCode: 404 },
       });
+    };
+    // Preview reads the marker of the folder its host serves.
+    if (command.constructor.name === "GetObjectCommand") {
+      assert.equal(Bucket, "preview-site");
+      if (Key !== "pr-42/release.json") missing();
+      return {
+        Body: {
+          transformToString: async () =>
+            JSON.stringify({ commit: previewOnlyFolder }),
+        },
+      };
     }
+    assert.equal(command.constructor.name, "HeadObjectCommand");
+    assert.equal(Bucket, "prod-site");
+    if (!releases.get(Bucket).some((id) => Key === `${id}/release.json`))
+      missing();
     return {};
   });
   t.mock.method(
@@ -559,7 +566,7 @@ test("every submission is saved, and one from an unknown or missing release is l
       "projects/1/locations/global/workloadIdentityPools/test/providers/test",
     RECAPTCHA_WIF_AUDIENCE:
       "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/test/providers/test",
-    RELEASE_DATA_BUCKET: "prod-roster",
+    SITE_BUCKET: "prod-site",
   };
   for (const [key, value] of Object.entries(config)) {
     previous[key] = process.env[key];
@@ -575,27 +582,27 @@ test("every submission is saved, and one from an unknown or missing release is l
   t.mock.method(console, "warn", (line) => warnings.push(JSON.parse(line)));
   const sent = [];
   for (const [bucket, origin, releaseId, known] of [
-    ["prod-roster", "https://www.policeconduct.org", oldProduction, true],
+    ["prod-site", "https://www.policeconduct.org", oldProduction, true],
     [
-      "preview-roster",
+      "preview-site",
       "https://pr-42.preview.policeconduct.org",
       previewOnlyFolder,
       true,
     ],
-    ["prod-roster", "https://www.policeconduct.org", previewOnlyFolder, false],
+    ["prod-site", "https://www.policeconduct.org", previewOnlyFolder, false],
     [
-      "preview-roster",
+      "preview-site",
       "https://pr-42.preview.policeconduct.org",
       oldProduction,
       false,
     ],
-    ["prod-roster", "https://www.policeconduct.org", undefined, false],
-    ["prod-roster", "https://www.policeconduct.org", "../bad", false],
-    ["prod-roster", "https://www.policeconduct.org", "missing-folder", false],
+    ["prod-site", "https://www.policeconduct.org", undefined, false],
+    ["prod-site", "https://www.policeconduct.org", "../bad", false],
+    ["prod-site", "https://www.policeconduct.org", "missing-folder", false],
   ]) {
-    process.env.RELEASE_DATA_BUCKET = bucket;
+    process.env.SITE_BUCKET = bucket;
     const response = await withOriginEnvironment(
-      bucket === "preview-roster" ? "preview" : "production",
+      bucket === "preview-site" ? "preview" : "production",
       () =>
         handler(
           apiEvent({
@@ -666,7 +673,7 @@ test("a failed release lookup still saves the submission", async (t) => {
   );
 });
 
-for (const name of ["RELEASE_DATA_BUCKET", "FORMS_API_VERSION"]) {
+for (const name of ["SITE_BUCKET", "FORMS_API_VERSION"]) {
   test(`a missing ${name} fails the submission before anything is stored`, async (t) => {
     setEnv(t, { ...RECAPTCHA_TEST_CONFIG, [name]: undefined });
     mockValidRecaptcha(t);
@@ -728,7 +735,7 @@ test("the release lookup does not wait for reCAPTCHA, and its failure does not o
       "projects/1/locations/global/workloadIdentityPools/test/providers/test",
     RECAPTCHA_WIF_AUDIENCE:
       "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/test/providers/test",
-    RELEASE_DATA_BUCKET: "prod-roster",
+    SITE_BUCKET: "prod-site",
   };
   for (const [key, value] of Object.entries(config)) {
     previous[key] = process.env[key];
@@ -1467,7 +1474,7 @@ const RECAPTCHA_TEST_CONFIG = {
     "projects/1/locations/global/workloadIdentityPools/test/providers/test",
   RECAPTCHA_WIF_AUDIENCE:
     "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/test/providers/test",
-  RELEASE_DATA_BUCKET: "prod-roster",
+  SITE_BUCKET: "prod-site",
 };
 
 function setEnv(t, values) {

@@ -113,11 +113,12 @@ test("a current headline names the agency in the title, hero and worksFor", asyn
       `\\| ${escapeRegExp(sample.agency_name)} \\| PoliceConduct\\.org$`,
     ),
   );
-  await expect(page.locator(".personnel-current-line")).toContainText(
-    `Current agency: ${sample.agency_name}`,
-  );
+  const summary = page.locator(".personnel-profile-aside");
   await expect(
-    page.locator(".personnel-current-line a", { hasText: sample.agency_name }),
+    summary.getByText("Current agency", { exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    summary.locator("a", { hasText: sample.agency_name }),
   ).toHaveAttribute("href", sample.agency_path);
   await expect(
     page.locator(".personnel-profile-aside .personnel-status-pill"),
@@ -138,10 +139,14 @@ test("an ended headline names the most recent agency without worksFor", async ({
       `\\| Most recent: ${escapeRegExp(sample.agency_name)} \\| PoliceConduct\\.org$`,
     ),
   );
-  await expect(page.locator(".personnel-current-line")).toContainText(
-    `Most recent agency: ${sample.agency_name}`,
-  );
-  await expect(page.locator(".personnel-assignment-ended")).toHaveCount(1);
+  const summary = page.locator(".personnel-profile-aside");
+  await expect(
+    summary.getByText("Most recent agency", { exact: true }),
+  ).toHaveCount(1);
+  await expect(summary).toContainText(sample.agency_name);
+  await expect(
+    summary.getByText("Assignment ended", { exact: true }),
+  ).toHaveCount(1);
   await expect(
     page.locator(".personnel-profile-aside .personnel-status-pill"),
   ).toHaveText("Former");

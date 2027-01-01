@@ -24,20 +24,16 @@ runs `npm ci --omit=dev` in this directory before Terraform. The repo root test
 - Environment variables read:
   - `KVS_ARN`: ARN of the CloudFront KeyValueStore that holds the `current`
     pointer. `[index.mjs:process.env.KVS_ARN]`
-  - `RELEASE_DATA_BUCKET`: name of the private release-data bucket returned in
-    the snapshot. `[index.mjs:process.env.RELEASE_DATA_BUCKET]`
   - `S3_BUCKET`: site bucket in which the page file must already exist. `[index.mjs:process.env.S3_BUCKET]`
   - `CLOUDFRONT_DIST_ID`: distribution to invalidate. `[index.mjs:process.env.CLOUDFRONT_DIST_ID]`
 - No defaults exist for any of these variables. `[index.mjs:const KvsARN = process.env.KVS_ARN]`
 
 ### `service.mjs`
 
-- `export function createHandler({ privateBucket, readCurrent, verifyPage, invalidate })`
+- `export function createHandler({ readCurrent, verifyPage, invalidate })`
   returns `async (event) => result`. `[service.mjs:export function createHandler]`
 - Operation `release-snapshot` (`event.operation`): returns
-  `{ releaseId, artifacts: { bucket, prefix } }` where `releaseId` is the current
-  release, `bucket` is `privateBucket` and `prefix` is
-  `builds/<releaseId>/build/`. `[service.mjs:"release-snapshot"]`
+  `{ releaseId }`, where `releaseId` is the current release. `[service.mjs:"release-snapshot"]` `[service.mjs:return { releaseId: current };]`
 - Operation `publish-page`: requires `event.releaseId` and `event.path`; returns
   `{ invalidationId }`. `[service.mjs:"publish-page"]`
 - Errors (thrown, so the Lambda invocation fails):
@@ -78,7 +74,7 @@ runs `npm ci --omit=dev` in this directory before Terraform. The repo root test
   path, `<path>index.html`, `/<releaseId><path>index.html`, and, unless the path is `/`, the path
   without its trailing slash. In the release-prefixed path the release id
   is URI-encoded; in the S3 object key it is not. `[index.mjs:CreateInvalidationCommand]` `[service.mjs:paths.push(path.slice(0, -1))]` `[service.mjs:"/" + encodeURIComponent(current) + file]`
-- `release-snapshot` writes nothing; it only reads the `current` key. `[service.mjs:artifacts:]`
+- `release-snapshot` writes nothing; it only reads the `current` key. `[service.mjs:return { releaseId: current };]`
 - No database tables, disk writes, or log statements. `[service.mjs:return async (event) =>]`
 
 ## Verification

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Called after verification, with the public and private buckets for this host.
+# Called after verification, with the site bucket for this host.
 set -euo pipefail
 namespace="${1:?deployment target}"
 bucket="${2:?site bucket}"
-private_bucket="${3:?release data bucket}"
 release_id="$(cat .release/id)"
 case "${release_id}" in
   ""|.|..|*/*|*\\*) echo "Expected a single deployment folder name." >&2; exit 1 ;;
@@ -27,10 +26,10 @@ fi
 # Checked again right before the upload: a production release always goes into
 # a new folder, and nothing writes into an existing one.
 if [[ "${namespace}" == prod ]]; then
-  bash scripts/require-new-release-folder.sh "${release_id}" "${bucket}" "${private_bucket}"
+  bash scripts/require-new-release-folder.sh "${release_id}" "${bucket}"
 fi
-if [[ "${4:-}" == "--dry-run" ]]; then
-  echo "Would upload dist/ to s3://${bucket}/${prefix}/ and .release/build/ to s3://${private_bucket}/builds/${release_id}/build/."
+if [[ "${3:-}" == "--dry-run" ]]; then
+  echo "Would upload dist/ and release.json to s3://${bucket}/${prefix}/."
   if [[ "${namespace}" == prod ]]; then echo "Would select production release ${release_id}."; fi
   exit 0
 fi
@@ -55,10 +54,7 @@ metadata="build-commit=${release_id},build-dirty=0"
 sync_files dist/ "s3://${bucket}/${prefix}/" --delete --exclude '.prerender/*' --exclude '.DS_Store' --exclude '*/.DS_Store' --cache-control no-cache --metadata "${metadata}"
 # Writes the set deploy.sh checked, after the pages it points to.
 node scripts/build-redirects.mjs "${redirect_target[@]}" --write
-# Build files for the daily job. The daily job's own files are in data/, which a
-# deploy never touches. release.json marks a complete release, so it is last.
-build_files="s3://${private_bucket}/builds/${release_id}/build/"
-sync_files .release/build/ "${build_files}" --delete --exclude release.json --exclude '.DS_Store' --exclude '*/.DS_Store'
-aws s3 cp .release/build/release.json "${build_files}release.json" --only-show-errors
-S3_BUCKET="${bucket}" RELEASE_DATA_BUCKET="${private_bucket}" \
-  bash scripts/promote.sh "${release_id}" "${namespace}"
+# release.json marks a complete release, so it is last. The sync above removed
+# the one from the folder's earlier build.
+aws s3 cp .release/build/release.json "s3://${bucket}/${prefix}/release.json" --cache-control no-cache --metadata "${metadata}" --only-show-errors
+S3_BUCKET="${bucket}" bash scripts/promote.sh "${release_id}" "${namespace}"

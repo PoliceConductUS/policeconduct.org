@@ -18,11 +18,6 @@ const submissionNotifications = "submission-notifications";
 export const TERRAFORM_ENV = {
   S3_BUCKET: [policeconduct, "site_bucket_name"],
   S3_BUCKET_PREVIEW: [policeconduct, "preview_bucket_name"],
-  RELEASE_DATA_BUCKET: [policeconduct, "release_data_bucket_name"],
-  RELEASE_DATA_BUCKET_PREVIEW: [
-    policeconduct,
-    "preview_release_data_bucket_name",
-  ],
   KVS_ARN: [policeconduct, "site_redirects_kvs_arn"],
   CLOUDFRONT_DIST_ID: [policeconduct, "cloudfront_distribution_id"],
   CLOUDFRONT_DIST_PREVIEW: [

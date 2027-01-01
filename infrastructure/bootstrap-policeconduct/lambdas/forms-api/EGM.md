@@ -135,7 +135,7 @@ requestId }`, decided before route matching. `[index.mjs:method === "POST" && !a
   `videoEdit`. `[index.mjs:const FORMS_WITH_EMAIL_VERIFICATION]`
 - Responses, in evaluation order:
   - 500 `Missing SUBMISSIONS_BUCKET`, 500 `Missing SUBMISSIONS_KMS_KEY_ID`,
-    500 `Missing RELEASE_DATA_BUCKET`, 500 `Missing FORMS_API_VERSION`. `[index.mjs:Missing SUBMISSIONS_KMS_KEY_ID]` `[index.mjs:Missing FORMS_API_VERSION]`
+    500 `Missing SITE_BUCKET`, 500 `Missing FORMS_API_VERSION`. `[index.mjs:Missing SUBMISSIONS_KMS_KEY_ID]` `[index.mjs:Missing SITE_BUCKET]` `[index.mjs:Missing FORMS_API_VERSION]`
   - 400 `Missing required formName.` `[index.mjs:"Missing required formName."]`
   - 400 `Unsupported formName.` `[index.mjs:"Unsupported formName."]`
   - 400 `Invalid draftId.` when a given `draftId` is not one safe key segment. `[index.mjs:reason: "invalid_draft_id"]`
@@ -218,7 +218,7 @@ pending`). `[index.mjs:async function getSubmissionStatus]` `[index.mjs:function
 | `SUBMISSIONS_KMS_KEY_ID`               | none                          | 500 from submit, verify and resend                                |
 | `SUBMISSIONS_PREFIX`                   | `submissions/`                | default applies only when unset                                   |
 | `SUBMISSIONS_VERIFY_PREFIX`            | `<SUBMISSIONS_PREFIX>verify/` | default applies only when unset                                   |
-| `RELEASE_DATA_BUCKET`                  | none                          | 500 `Missing RELEASE_DATA_BUCKET`                                 |
+| `SITE_BUCKET`                          | none                          | 500 `Missing SITE_BUCKET`                                         |
 | `FORMS_API_VERSION`                    | none                          | 500 `Missing FORMS_API_VERSION`                                   |
 | `RECAPTCHA_PROJECT_ID`                 | none                          | thrown (500), reported to Sentry                                  |
 | `RECAPTCHA_SITE_KEY`                   | none                          | thrown (500), reported to Sentry                                  |
@@ -245,7 +245,7 @@ Citations for the table, one per variable: `[index.mjs:process.env.DRAFTS_BUCKET
 `[index.mjs:process.env.SUBMISSIONS_KMS_KEY_ID]`
 `[index.mjs:process.env.SUBMISSIONS_PREFIX]`
 `[index.mjs:process.env.SUBMISSIONS_VERIFY_PREFIX]`
-`[index.mjs:process.env.RELEASE_DATA_BUCKET]`
+`[index.mjs:process.env.SITE_BUCKET]`
 `[index.mjs:process.env.RECAPTCHA_PROJECT_ID]`
 `[index.mjs:process.env.RECAPTCHA_SITE_KEY]`
 `[index.mjs:process.env.RECAPTCHA_MIN_SCORE]`
@@ -302,8 +302,10 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
   with fields
   `submissionId`, `formName`, `eventType`, `occurredAt`, `submissionKey`,
   `statutoryClock`, `snsPublished`, `snsReason`. `[index.mjs:function notificationReceiptKey]` `[index.mjs:submissionKey: key]` `[index.mjs:bucket: config.bucket]`
-- Release marker read (not written): `builds/<releaseId>/build/release.json` in
-  `RELEASE_DATA_BUCKET`. `[index.mjs:builds/${releaseId}/build/release.json]`
+- Release completion marker read (not written), in `SITE_BUCKET`:
+  `<releaseId>/release.json` in production, and `<host label>/release.json`
+  when `FORMS_ORIGIN_ENVIRONMENT` is `preview`. The host label is the first
+  label of the request origin's host name, such as `pr-58`. `[index.mjs:${releaseId}/release.json]` `[index.mjs:${label}/release.json]` `[index.mjs:const label = new URL(origin).hostname.split(".")[0];]`
 
 ## Invariants
 
@@ -315,9 +317,12 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
 - The expected reCAPTCHA action is `<formName>Submit`; a score equal to the
   threshold passes. reCAPTCHA applies only to `submitForm`. `[index.mjs:${formName}Submit]`
 - A release id must be a non-empty string that is not `.` or `..` and contains
-  no slash, backslash or control character, and its marker object must exist.
-  The lookup runs concurrently with reCAPTCHA but its result is used only after
-  reCAPTCHA passes. `[index.mjs:async function isKnownFormRelease]`
+  no slash, backslash or control character. In production the release is known
+  when `<releaseId>/release.json` exists. In preview it is known when the
+  `commit` in `<host label>/release.json` equals the release id. A missing
+  marker object means the release is not known. The lookup runs concurrently
+  with reCAPTCHA but its result is used only after reCAPTCHA passes, and it is
+  only logged. `[index.mjs:async function isKnownFormRelease]` `[index.mjs:process.env.FORMS_ORIGIN_ENVIRONMENT !== "preview"]` `[index.mjs:return marker.commit === releaseId;]` `[index.mjs:if (error.$metadata?.httpStatusCode === 404) return false;]` `[index.mjs:The result is only logged: every submission is saved.]`
 - The Google credential is AWS workload identity federation
   (`external_account`); no static Google key is used, and the audience must end
   with the provider resource name. `[index.mjs:function buildRecaptchaWifCredentials]` `[index.mjs:subject_token_type]`
@@ -390,7 +395,8 @@ payload: { formName, releaseId, dataVersion, data }, recaptcha }`, with
 - S3 (`@aws-sdk/client-s3`): only `PutObjectCommand`, `GetObjectCommand` and
   `HeadObjectCommand` are used; nothing is listed or deleted. Writes and reads
   cover the draft, submission, status, verification and receipt objects listed
-  under "S3 object layout"; the `HeadObject` is the release marker check. `[index.mjs:new PutObjectCommand]` `[index.mjs:new GetObjectCommand]` `[index.mjs:new HeadObjectCommand]`
+  under "S3 object layout"; the `HeadObject` is the production release marker
+  check, and the preview check reads the marker with `GetObject`. `[index.mjs:new PutObjectCommand]` `[index.mjs:new GetObjectCommand]` `[index.mjs:new HeadObjectCommand]`
 - SNS: `PublishCommand` to `SUBMISSION_NOTIFICATIONS_TOPIC_ARN` with a subject,
   a text message and string attributes `eventType`, `formName` and
   `statutoryClock`. `[index.mjs:new PublishCommand]` `[index.mjs:MessageAttributes]`

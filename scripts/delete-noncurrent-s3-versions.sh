@@ -18,8 +18,8 @@ Usage:
 
 Options:
   --bucket <name>    S3 bucket name. Required.
-  --folder <commit>  Commit folder to clean, such as <commit> in the site bucket
-                     or builds/<commit> in the release data bucket. Required.
+  --folder <commit>  Commit folder to clean, such as <commit> in the site bucket.
+                     Required.
   --dry-run          Show what would be deleted without deleting anything.
   --execute          Delete the noncurrent object versions and delete markers.
   --help             Show this help message.
@@ -69,7 +69,7 @@ fi
 # The folder becomes a key prefix, so it must name one folder and nothing wider.
 case "/${FOLDER}/" in
   *//*|*/./*|*/../*|*\\*)
-    echo "ERROR: --folder must be a folder path such as <commit> or builds/<commit>." >&2
+    echo "ERROR: --folder must be a folder path such as <commit>." >&2
     exit 1
     ;;
 esac

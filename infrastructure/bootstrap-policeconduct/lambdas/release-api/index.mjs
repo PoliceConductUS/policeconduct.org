@@ -17,7 +17,6 @@ const cloudFront = new CloudFrontClient({ region: "us-east-1" });
 const KvsARN = process.env.KVS_ARN;
 
 export const handler = createHandler({
-  privateBucket: process.env.RELEASE_DATA_BUCKET,
   readCurrent: async () => {
     const result = await store.send(
       new GetKeyCommand({ KvsARN, Key: "current" }),

@@ -9,7 +9,6 @@ set -euo pipefail
 release_id="${1:?usage: promote.sh <release-id> [namespace]}"
 namespace="${2:-prod}"
 : "${S3_BUCKET:?S3_BUCKET is required}"
-: "${RELEASE_DATA_BUCKET:?RELEASE_DATA_BUCKET is required}"
 : "${CLOUDFRONT_DIST_ID:?CLOUDFRONT_DIST_ID is required}"
 [[ "${namespace}" == prod || "${namespace}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || {
   echo "Expected namespace prod or a label of lowercase letters, digits and hyphens, starting and ending with a letter or digit, at most 63 characters." >&2
@@ -28,7 +27,8 @@ if [[ "${namespace}" != prod ]]; then
 else
   : "${KVS_ARN:?KVS_ARN is required}"
 fi
-aws s3api head-object --bucket "${RELEASE_DATA_BUCKET}" --key "builds/${release_id}/build/release.json" >/dev/null
+# The deploy writes this marker last, so it marks a complete release.
+aws s3api head-object --bucket "${S3_BUCKET}" --key "${prefix}/release.json" >/dev/null
 aws s3api head-object --bucket "${S3_BUCKET}" --key "${prefix}/index.html" >/dev/null
 # The redirect build writes this list last, so it marks a complete set.
 aws s3api head-object --bucket "${S3_BUCKET}" --key "${prefix}/_redirect-map.json" >/dev/null
