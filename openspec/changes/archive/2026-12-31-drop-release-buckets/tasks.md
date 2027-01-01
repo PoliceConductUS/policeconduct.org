@@ -29,4 +29,4 @@
 - [x] 6.2a Copy `release.json` into the site folder of each production release that has one (four; `2c594baf` has none)
 - [x] 6.2b Copy the two production daily search job files of `2c594baf`. The three preview data folders were not kept (owner, 2026-12-31: "old preview folders are not needed")
 - [x] 6.3 Apply Terraform after reading the plan; both release data buckets are gone. Applied from this branch before the merge (owner, 2026-12-31: "yes, apply now")
-- [ ] 6.4 A preview deploy and a production promotion of the current release both succeed
+- [x] 6.4 A preview deploy and a production promotion of the current release both succeed
